@@ -43,6 +43,12 @@ const RELATED_CATEGORIES: Record<string, [string, string][]> = {
     ['Cozy Coloring Books', '/category/cozy-coloring-books'],
     ['Best Book Collections', '/collections'],
   ],
+  'cozy-floral-hoodies-for-coloring-lovers': [
+    ['Women Hoodies', '/hoodies/women'],
+    ['All Hoodies', '/hoodies'],
+    ['Floral Coloring Books', '/category/floral-coloring-books'],
+    ['Best Book Collections', '/collections'],
+  ],
   'cozy-cat-lover-t-shirts': [
     ['Our Curated T-Shirts', '/t-shirts'],
     ['Animal Coloring Books', '/category/animal-coloring-books'],
@@ -65,8 +71,12 @@ export async function generateMetadata({ params }: { params: { slug: string } })
       title: { absolute: `${seo.seoTitle} | The Coloring Book Edit` }, description: seo.metaDescription, type: 'article',
       url: `/articles/${a.slug}`, publishedTime: a.date || undefined,
       authors: [a.author || 'The Coloring Book Edit'],
+      ...(a.featuredImage && !a.featuredImage.startsWith('data:') ? { images: [{ url: a.featuredImage, alt: a.title }] } : {}),
     },
-    twitter: { card: 'summary_large_image', title: seo.seoTitle, description: seo.metaDescription },
+    twitter: {
+      card: 'summary_large_image', title: seo.seoTitle, description: seo.metaDescription,
+      ...(a.featuredImage && !a.featuredImage.startsWith('data:') ? { images: [a.featuredImage] } : {}),
+    },
   };
 }
 
@@ -118,9 +128,17 @@ export default async function ArticlePage({ params }: { params: { slug: string }
           <span className="tag">{a.category}</span>
           <h1 style={{ fontSize: 42, margin: '14px 0 10px' }}>{a.title}</h1>
           <p className="meta">{a.date} · {a.author}</p>
-          <div className="article-img" style={{ borderRadius: 18, margin: '24px 0' }} role="img" aria-label={`${a.title} — ${seo.focusKeyword || 'coloring book guide'} artwork`}>
-            <span aria-hidden="true">🌸</span>
-          </div>
+          {a.featuredImage ? (
+            <div className="article-img" style={{ borderRadius: 18, margin: '24px 0', overflow: 'hidden' }}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={a.featuredImage} alt={`${a.title} — original artwork by The Coloring Book Edit`}
+                style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+            </div>
+          ) : (
+            <div className="article-img" style={{ borderRadius: 18, margin: '24px 0' }} role="img" aria-label={`${a.title} — ${seo.focusKeyword || 'coloring book guide'} artwork`}>
+              <span aria-hidden="true">🌸</span>
+            </div>
+          )}
           <div className="prose">{renderContent(a.content)}</div>
           <div className="disclosure"><strong>{DISCLOSURE}</strong> Links to books and T-shirts on this site go to Amazon; we may earn a commission at no extra cost to you.</div>
           {/* AdSense preparation: renders nothing until a valid ca-pub- ID

@@ -149,13 +149,32 @@ export function ArticlesSection({ db, update, notify, kind }: SectionProps & { k
     update((d) => logActivity({ ...d, articles: d.articles.some((a) => a.id === art.id) ? d.articles.map((a) => a.id === art.id ? art : a) : [art, ...d.articles] }, `${kind === 'review' ? 'Review' : 'Article'} saved: ${art.title}`));
     setEditing(null); notify(`${kind === 'review' ? 'Review' : 'Article'} saved as ${art.status}.`);
   };
+  const onFeaturedImageFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]; if (!file || !editing) return;
+    if (!file.type.startsWith('image/')) { notify('Only image files are allowed.'); return; }
+    if (file.size > 1500000) { notify('Image is larger than 1.5 MB. Please compress it first — small images keep the page fast.'); return; }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = String(reader.result);
+      const item: MediaFile = {
+        id: uid(), name: file.name, folder: 'Blog Featured Images',
+        alt: editing.title || file.name.replace(/\.[^.]+$/, '').replace(/[-_]/g, ' '),
+        size: file.size, type: file.type, dataUrl,
+        uploadedAt: new Date().toISOString().slice(0, 10),
+      };
+      update((d) => logActivity({ ...d, media: [item, ...d.media] }, `Media uploaded: ${file.name}`));
+      setEditing({ ...editing, featuredImage: dataUrl });
+      notify('Featured image uploaded and added to the Media Library. Use only artwork you are authorized to use — never copied Amazon images.');
+    };
+    reader.readAsDataURL(file);
+  };
   const fields = [
     { key: 'title', label: kind === 'review' ? 'Review Title' : 'Article Title', required: true },
     { key: 'slug', label: 'Slug (blank = from title)' },
     ...(kind === 'review' ? [{ key: 'bookSlug', label: 'Book Selection', type: 'select' as const, options: db.books.map((b) => b.slug) }] : []),
     { key: 'category', label: 'Category', required: true },
     { key: 'status', label: 'Status', type: 'select' as const, options: ['draft', 'published'] },
-    { key: 'featuredImage', label: 'Featured Image URL', type: 'url' as const },
+    { key: 'featuredImage', label: 'Featured Image URL or site path (e.g. /images/wildflower-floral-hoodie.jpg)', type: 'url' as const, placeholder: 'https://… or /images/… or upload below' },
     { key: 'excerpt', label: 'Excerpt / Introduction', type: 'textarea' as const, required: true, rows: 3 },
     {
       key: 'content',
@@ -205,7 +224,19 @@ export function ArticlesSection({ db, update, notify, kind }: SectionProps & { k
       {editing && <div className="a-panel" style={{ background: '#171B24' }}>
         <h3 style={{ marginBottom: 8 }}>{db.articles.some((a) => a.id === editing.id) ? 'Edit' : 'New'} {kind === 'review' ? 'Review' : 'Article'}</h3>
         {editing.revisions?.length > 0 && <p className="hint">Revision history: {editing.revisions.join(' · ')}</p>}
-        <EntityForm initial={{ ...editing }} onCancel={() => setEditing(null)} saveLabel="Save" onSave={save} fields={fields} />
+        <EntityForm initial={{ ...editing }} externalValues={{ featuredImage: editing.featuredImage }} onCancel={() => setEditing(null)} saveLabel="Save" onSave={save} fields={fields} />
+        <div className="a-form" style={{ marginTop: 6 }}>
+          <div>
+            <label>Or Upload Featured Image (max 1.5 MB, original/authorized artwork only)</label>
+            <input type="file" accept="image/*" onChange={onFeaturedImageFile} />
+          </div>
+          {editing.featuredImage && (
+            <div>
+              <label>Current Featured Image</label>
+              <div className="a-thumb" style={{ maxWidth: 220 }}><img src={editing.featuredImage} alt={editing.title || 'Featured image'} /></div>
+            </div>
+          )}
+        </div>
         <div className="a-row" style={{ marginTop: 12 }}>
           <Link className="a-btn dark" href={kind === 'review' ? `/reviews/${editing.slug}` : `/articles/${editing.slug}`} target="_blank">Preview (published version)</Link>
         </div>

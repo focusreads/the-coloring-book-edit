@@ -37,6 +37,16 @@ function series(db: DB, type: string, days: number) {
   }
   return out;
 }
+/* Analytics labels are historical event text. Only show entries that still
+ * exist in the current catalogue, so deleted/legacy demo items never appear
+ * in admin reports. Visitor/click totals stay as recorded. */
+function existingLabels(db: DB) {
+  return {
+    books: new Set(db.books.map((b) => b.title)),
+    articles: new Set(db.articles.map((a) => a.title)),
+    categories: new Set(db.categories.map((c) => c.name)),
+  };
+}
 function topBy(rows: string[], limit = 5) {
   const counts = new Map<string, number>();
   rows.forEach((r) => counts.set(r, (counts.get(r) || 0) + 1));
@@ -91,9 +101,9 @@ function Dashboard({ db, go }: { db: DB; go: (s: SectionId) => void }) {
           <p className="hint">Clicks are not purchases or earnings. Confirmed sales appear only in Amazon Associates reports.</p></div>
         <div className="a-panel"><BarList title="Traffic Sources" rows={topBy(db.events.filter((e) => e.type === 'pageview').map((e) => e.source))} /></div>
         <div className="a-panel"><BarList title="Top Performing Articles"
-          rows={topBy(db.events.filter((e) => e.type === 'pageview' && (e.path.startsWith('/articles') || e.path.startsWith('/reviews'))).map((e) => e.label))} /></div>
+          rows={topBy(db.events.filter((e) => e.type === 'pageview' && (e.path.startsWith('/articles') || e.path.startsWith('/reviews')) && existingLabels(db).articles.has(e.label)).map((e) => e.label))} /></div>
         <div className="a-panel"><BarList title="Most Viewed Books"
-          rows={topBy(db.events.filter((e) => e.type === 'pageview' && e.path.startsWith('/books')).map((e) => e.label))} /></div>
+          rows={topBy(db.events.filter((e) => e.type === 'pageview' && e.path.startsWith('/books') && existingLabels(db).books.has(e.label)).map((e) => e.label))} /></div>
       </div>
       <div className="a-grid2">
         <div className="a-panel"><h2>Quick Actions</h2>
@@ -165,11 +175,11 @@ function Analytics({ db }: { db: DB }) {
       <div className="a-grid2">
         <div className="a-panel"><LineChart title="Traffic Growth (page views)" points={series({ ...db, events }, 'pageview', Math.min(days, 30))} /></div>
         <div className="a-panel"><LineChart title="Outbound Click Trends" points={series({ ...db, events }, 'amazon_click', Math.min(days, 30))} color="#7BD8A4" /></div>
-        <div className="a-panel"><BarList title="Top Articles" rows={topBy(views.filter((e) => e.path.startsWith('/articles') || e.path.startsWith('/reviews')).map((e) => e.label))} /></div>
-        <div className="a-panel"><BarList title="Top Books" rows={topBy(views.filter((e) => e.path.startsWith('/books')).map((e) => e.label))} /></div>
+        <div className="a-panel"><BarList title="Top Articles" rows={topBy(views.filter((e) => (e.path.startsWith('/articles') || e.path.startsWith('/reviews')) && existingLabels(db).articles.has(e.label)).map((e) => e.label))} /></div>
+        <div className="a-panel"><BarList title="Top Books" rows={topBy(views.filter((e) => e.path.startsWith('/books') && existingLabels(db).books.has(e.label)).map((e) => e.label))} /></div>
         <div className="a-panel"><BarList title="Traffic Source Distribution" rows={topBy(views.map((e) => e.source))} /></div>
         <div className="a-panel"><BarList title="Best Performing Categories"
-          rows={topBy(views.filter((e) => e.path.startsWith('/category')).map((e) => e.label))} /></div>
+          rows={topBy(views.filter((e) => e.path.startsWith('/category') && existingLabels(db).categories.has(e.label)).map((e) => e.label))} /></div>
       </div>
     </>
   );
