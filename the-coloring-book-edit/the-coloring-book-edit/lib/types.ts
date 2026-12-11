@@ -1,0 +1,31 @@
+export type Status = 'draft' | 'published';
+export interface Category { id: string; name: string; slug: string; description: string; imageUrl: string; seoTitle: string; seoDescription: string; }
+export interface Book {
+  id: string; title: string; slug: string; author: string; isbn: string; description: string;
+  categorySlug: string; coverUrl: string; interiorImages: string; format: string; pageCount: string;
+  trimSize: string; amazonUrl: string; affiliateLink: string; editorialRating: string;
+  seoTitle: string; metaDescription: string; featured: boolean; status: Status; demo: boolean; createdAt: string;
+}
+export interface Article {
+  id: string; title: string; slug: string; category: string; featuredImage: string; excerpt: string;
+  content: string; relatedBooks: string; relatedArticles: string; seoTitle: string; metaDescription: string;
+  focusKeyword: string; pinTitle: string; pinDescription: string; pinImage: string; date: string;
+  author: string; status: Status; kind: 'article' | 'review'; bookSlug: string;
+  pros: string; cons: string; whoShouldBuy: string; verdict: string; revisions: string[];
+}
+export interface AffiliateLink { id: string; bookName: string; asin: string; productUrl: string; specialLink: string; trackingId: string; bookSlug: string; articleSlug: string; status: 'active' | 'inactive' | 'unchecked'; lastChecked: string; }
+export interface Pin { id: string; title: string; description: string; imageUrl: string; destinationUrl: string; board: string; articleSlug: string; bookSlug: string; status: 'draft' | 'published'; }
+export interface MediaFile { id: string; name: string; folder: string; alt: string; size: number; type: string; dataUrl: string; uploadedAt: string; }
+export interface Subscriber { id: string; email: string; date: string; consent: 'confirmed' | 'pending' | 'unsubscribed'; }
+export interface Feedback { id: string; name: string; email: string; subject: string; message: string; date: string; status: 'new' | 'read' | 'replied'; kind: string; }
+export interface AdminUser { id: string; name: string; email: string; role: 'Super Admin' | 'Editor' | 'Author'; status: 'active' | 'invited' | 'disabled'; }
+export interface AnalyticsEvent { id: string; type: 'pageview' | 'amazon_click'; path: string; label: string; source: string; date: string; }
+export interface DB {
+  books: Book[]; categories: Category[]; articles: Article[]; affiliateLinks: AffiliateLink[];
+  pins: Pin[]; boards: string[]; media: MediaFile[]; subscribers: Subscriber[]; feedback: Feedback[];
+  users: AdminUser[]; events: AnalyticsEvent[]; activity: { id: string; text: string; date: string }[];
+  settings: Record<string, string>; appearance: Record<string, string>; seo: Record<string, string>;
+  maintenance: boolean;
+}
+export const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36);
+export const slugify = (s: string) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');

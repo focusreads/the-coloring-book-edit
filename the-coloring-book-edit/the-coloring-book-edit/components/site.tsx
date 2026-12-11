@@ -1,0 +1,246 @@
+'use client';
+import Link from 'next/link';
+import { useEffect, useState } from 'react';
+import { Book, Article, Category, uid } from '@/lib/types';
+import { DISCLOSURE } from '@/lib/seed';
+import { track, useDB } from '@/lib/store';
+import { supabaseConfigured } from '@/lib/supabase';
+import { insertSubscriber } from '@/lib/data';
+
+export const MOTIFS: Record<string, string> = {
+  'adult-coloring-books': '🌿', 'floral-coloring-books': '🌸', 'cozy-coloring-books': '☕',
+  'mandala-coloring-books': '🌀', 'kids-coloring-books': '🎈', 'animal-coloring-books': '🦊',
+  'botanical-coloring-books': '🍃', 'seasonal-coloring-books': '🍂',
+};
+
+export function TrackPage({ label }: { label: string }) {
+  useEffect(() => { track('pageview', label); }, [label]);
+  return null;
+}
+
+export function Header() {
+  const [open, setOpen] = useState(false);
+  const [db] = useDB();
+  return (
+    <>
+      {db.maintenance && <div className="maintenance">{db.settings.maintenanceMessage}</div>}
+      <header className="site-header">
+        <div className="header-in">
+          <Link className="logo" href="/">The Coloring Book <em>Edit</em></Link>
+          <button className="burger" aria-label="Open menu" onClick={() => setOpen(!open)}>☰</button>
+          <nav className={'main-nav' + (open ? ' open' : '')} aria-label="Main navigation">
+            <Link href="/">Home</Link>
+            <Link href="/category/adult-coloring-books">Adult Coloring</Link>
+            <Link href="/category/floral-coloring-books">Floral Books</Link>
+            <Link href="/category/cozy-coloring-books">Cozy Books</Link>
+            <Link href="/category/kids-coloring-books">Kids Books</Link>
+            <Link href="/reviews">Book Reviews</Link>
+            <Link href="/comparisons">Comparisons</Link>
+            <Link href="/collections">Collections</Link>
+          </nav>
+          <form className={'search-form' + (open ? ' open' : '')} action="/search" role="search">
+            <input name="q" type="search" placeholder="Search books…" aria-label="Search coloring books" />
+            <button type="submit" aria-label="Search">Search</button>
+          </form>
+        </div>
+      </header>
+    </>
+  );
+}
+
+export function Footer() {
+  const [db] = useDB();
+  return (
+    <footer>
+      <div className="wrap">
+        <div className="footer-grid">
+          <div>
+            <h3>The Coloring Book Edit</h3>
+            <p>{db.appearance.footerText}</p>
+            <p style={{ marginTop: 12 }}>{DISCLOSURE}</p>
+          </div>
+          <div>
+            <h3>Explore</h3>
+            <Link href="/">Home</Link><Link href="/reviews">Book Reviews</Link>
+            <Link href="/comparisons">Book Comparisons</Link><Link href="/collections">Best Book Collections</Link>
+            <Link href="/about">About Us</Link><Link href="/contact">Contact Us</Link>
+          </div>
+          <div>
+            <h3>Categories</h3>
+            {db.categories.slice(0, 6).map((c) => (
+              <Link key={c.id} href={`/category/${c.slug}`}>{c.name}</Link>
+            ))}
+          </div>
+          <div>
+            <h3>Trust &amp; Legal</h3>
+            <Link href="/privacy">Privacy Policy</Link>
+            <Link href="/affiliate-disclosure">Affiliate Disclosure</Link>
+            <Link href="/terms">Terms &amp; Conditions</Link>
+            {db.settings.pinterestUrl && <a href={db.settings.pinterestUrl} target="_blank" rel="noopener noreferrer">Pinterest</a>}
+            {db.settings.instagramUrl && <a href={db.settings.instagramUrl} target="_blank" rel="noopener noreferrer">Instagram</a>}
+            {db.settings.facebookUrl && <a href={db.settings.facebookUrl} target="_blank" rel="noopener noreferrer">Facebook</a>}
+          </div>
+        </div>
+        <p className="copyright">© {new Date().getFullYear()} The Coloring Book Edit. All rights reserved. Amazon and the Amazon logo are trademarks of Amazon.com, Inc. or its affiliates. This site is not endorsed by Amazon.</p>
+      </div>
+    </footer>
+  );
+}
+
+export function BookCover({ book, motif }: { book: Book; motif?: string }) {
+  if (book.coverUrl) return <div className="cover" style={{ padding: 0 }}><img src={book.coverUrl} alt={`Cover of ${book.title}`} loading="lazy" /></div>;
+  return (
+    <div className="cover" role="img" aria-label={`Placeholder cover for ${book.title}`}>
+      <span className="motif" aria-hidden="true">{motif || MOTIFS[book.categorySlug] || '🎨'}</span>
+      <span className="ct">{book.title.replace(/^Demo Entry \d+ — /, '')}</span>
+      {book.demo && <span className="tag demo-badge" style={{ marginTop: 12 }}>Demo entry</span>}
+    </div>
+  );
+}
+
+export function AmazonButton({ book, label = 'View on Amazon' }: { book: Book; label?: string }) {
+  if (!book.affiliateLink) {
+    return <span className="btn disabled" aria-disabled="true" title="The owner has not added a legitimate Amazon Special Link for this book yet">{label} — link coming soon</span>;
+  }
+  return (
+    <a className="btn gold" href={book.affiliateLink} target="_blank" rel="nofollow sponsored noopener noreferrer"
+      onClick={() => track('amazon_click', book.title)}>{label}</a>
+  );
+}
+
+export function BookCard({ book, categoryName }: { book: Book; categoryName?: string }) {
+  return (
+    <article className="card">
+      <BookCover book={book} />
+      <div className="card-body">
+        <span className="tag">{categoryName || book.categorySlug.replace(/-/g, ' ')}</span>
+        <h3>{book.title}</h3>
+        <p className="author">by {book.author}</p>
+        <p className="desc">{book.description}</p>
+        {book.editorialRating && <p className="meta">Our editorial rating: {book.editorialRating} (our own assessment, not a customer rating)</p>}
+        <div className="card-actions">
+          <Link className="btn ghost small" href={`/books/${book.slug}`}>Read Full Review</Link>
+          <AmazonButton book={book} />
+        </div>
+      </div>
+    </article>
+  );
+}
+
+export function ArticleCard({ article }: { article: Article }) {
+  const href = article.kind === 'review' ? `/reviews/${article.slug}` : `/articles/${article.slug}`;
+  return (
+    <article className="card">
+      {article.featuredImage
+        ? <div className="article-img"><img src={article.featuredImage} alt={article.title} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /></div>
+        : <div className="article-img" role="img" aria-label={`Illustration for ${article.title}`}>🎨</div>}
+      <div className="card-body">
+        <span className="tag">{article.category}</span>
+        <h3>{article.title}</h3>
+        <p className="meta">{article.date} · {article.author}</p>
+        <p className="desc">{article.excerpt}</p>
+        <div className="card-actions"><Link className="btn ghost small" href={href}>{article.kind === 'review' ? 'Read Review' : 'Read Article'}</Link></div>
+      </div>
+    </article>
+  );
+}
+
+export function CategoryCard({ category }: { category: Category }) {
+  return (
+    <article className="card cat-card">
+      <span className="motif" aria-hidden="true">{MOTIFS[category.slug] || '🎨'}</span>
+      <h3>{category.name}</h3>
+      <p className="desc">{category.description}</p>
+      <Link className="btn ghost small" href={`/category/${category.slug}`}>Explore</Link>
+    </article>
+  );
+}
+
+export function Newsletter() {
+  const [, update] = useDB();
+  const [email, setEmail] = useState('');
+  const [consent, setConsent] = useState(false);
+  const [msg, setMsg] = useState('');
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { setMsg('Please enter a valid email address.'); return; }
+    if (!consent) { setMsg('Please tick the consent box so we may email you.'); return; }
+    if (supabaseConfigured) {
+      const result = await insertSubscriber(email);
+      if (result === 'error') { setMsg('Sorry — we could not save your subscription right now. Please try again shortly.'); return; }
+      if (result === 'duplicate') { setMsg('That email is already subscribed. Thank you!'); setEmail(''); setConsent(false); return; }
+    } else {
+      update((db) => ({
+        ...db,
+        subscribers: db.subscribers.some((s) => s.email === email.toLowerCase())
+          ? db.subscribers
+          : [...db.subscribers, { id: uid(), email: email.toLowerCase(), date: new Date().toISOString().slice(0, 10), consent: 'pending' as const }],
+      }));
+    }
+    setMsg('Thank you — your subscription is recorded as pending confirmation. We only send email through a properly configured provider with your consent, and you can unsubscribe at any time.');
+    setEmail(''); setConsent(false);
+  };
+  return (
+    <section className="newsletter">
+      <p className="eyebrow">Newsletter</p>
+      <h2>Get Inspired by Beautiful Books</h2>
+      <p>One gentle email with new coloring book finds, reviews and printable inspiration. No spam, ever.</p>
+      <form onSubmit={submit}>
+        <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Your email address" aria-label="Email address" />
+        <button className="btn gold" type="submit">Subscribe</button>
+      </form>
+      <label className="consent">
+        <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
+        I agree to receive emails from The Coloring Book Edit. See our <Link href="/privacy" style={{ color: '#E9DFC8' }}>Privacy Policy</Link>.
+      </label>
+      {msg && <p style={{ marginTop: 16 }} role="status">{msg}</p>}
+    </section>
+  );
+}
+
+export function ShareRow({ title, pinTitle, pinDescription }: { title: string; pinTitle?: string; pinDescription?: string }) {
+  const [copied, setCopied] = useState('');
+  const share = async (kind: string) => {
+    const url = window.location.href;
+    if (kind === 'pinterest') {
+      const u = `https://www.pinterest.com/pin/create/button/?url=${encodeURIComponent(url)}&description=${encodeURIComponent(pinDescription || title)}`;
+      window.open(u, '_blank', 'noopener,noreferrer,width=750,height=700');
+      return;
+    }
+    if (kind === 'copy') {
+      await navigator.clipboard.writeText(`${pinTitle || title}\n${pinDescription || ''}\n${url}`);
+      setCopied('Pin title, description and link copied — paste them into Pinterest when you create your pin.');
+      return;
+    }
+    if (navigator.share) { try { await navigator.share({ title, url }); } catch { /* user cancelled */ } }
+  };
+  return (
+    <div>
+      <div className="share-row">
+        <button className="btn small" onClick={() => share('pinterest')}>📌 Save to Pinterest</button>
+        <button className="btn ghost small" onClick={() => share('copy')}>Copy Pin Title &amp; Description</button>
+        <button className="btn ghost small" onClick={() => share('share')}>Share</button>
+      </div>
+      {copied && <p className="notice" role="status">{copied}</p>}
+    </div>
+  );
+}
+
+export function Breadcrumbs({ items }: { items: { label: string; href?: string }[] }) {
+  return (
+    <nav className="breadcrumbs" aria-label="Breadcrumb">
+      <Link href="/">Home</Link>
+      {items.map((i) => (
+        <span key={i.label}> {'›'} {i.href ? <Link href={i.href}>{i.label}</Link> : <span aria-current="page">{i.label}</span>}</span>
+      ))}
+    </nav>
+  );
+}
+
+export function renderContent(content: string) {
+  return content.split(/\n{2,}/).map((block, i) => {
+    if (block.startsWith('## ')) return <h2 key={i}>{block.slice(3)}</h2>;
+    if (block.startsWith('- ')) return <ul key={i}>{block.split('\n').map((l, j) => <li key={j}>{l.replace(/^- /, '')}</li>)}</ul>;
+    return <p key={i}>{block}</p>;
+  });
+}

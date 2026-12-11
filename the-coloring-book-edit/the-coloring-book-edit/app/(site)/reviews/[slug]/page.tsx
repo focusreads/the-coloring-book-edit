@@ -1,0 +1,47 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { DISCLOSURE } from '@/lib/seed';
+import { fetchPublicContent } from '@/lib/data';
+
+export const dynamic = 'force-dynamic';
+import { AmazonButton, Breadcrumbs, ShareRow, TrackPage } from '@/components/site';
+import { renderContent } from '@/lib/content';
+
+export async function generateMetadata({ params }: { params: { slug: string } }): Promise<Metadata> {
+  const { articles } = await fetchPublicContent();
+  const a = articles.filter((x) => x.kind === 'review').find((x) => x.slug === params.slug);
+  if (!a) return {};
+  return { title: a.seoTitle || a.title, description: a.metaDescription || a.excerpt,
+    alternates: { canonical: `/reviews/${a.slug}` },
+    openGraph: { title: a.pinTitle || a.title, description: a.pinDescription || a.excerpt, type: 'article' } };
+}
+export default async function ReviewPage({ params }: { params: { slug: string } }) {
+  const { articles, books } = await fetchPublicContent();
+  const a = articles.filter((x) => x.kind === 'review').find((x) => x.slug === params.slug);
+  if (!a) notFound();
+  const book = books.find((b) => b.slug === a.bookSlug);
+  return (
+    <div className="narrow">
+      <TrackPage label={a.title} />
+      <Breadcrumbs items={[{ label: 'Book Reviews', href: '/reviews' }, { label: a.title }]} />
+      <article style={{ padding: '30px 0 64px' }}>
+        <span className="tag">{a.category}</span>
+        <h1 style={{ fontSize: 42, margin: '14px 0 10px' }}>{a.title}</h1>
+        <p className="meta">Published {a.date} · {a.author}{book ? <> · Book: <Link href={`/books/${book.slug}`}>{book.title}</Link> by {book.author}</> : null}</p>
+        <div className="disclosure">{DISCLOSURE} If you buy through a link on this page, we may earn a commission at no extra cost to you.</div>
+        <div className="prose">{renderContent(a.content)}</div>
+        {a.pros && <div className="pros-cons">
+          <div><h3>Pros</h3><ul>{a.pros.split('\n').filter(Boolean).map((p) => <li key={p}>{p}</li>)}</ul></div>
+          <div><h3>Cons</h3><ul>{a.cons.split('\n').filter(Boolean).map((p) => <li key={p}>{p}</li>)}</ul></div>
+        </div>}
+        {a.whoShouldBuy && <div className="prose"><h2>Who Should Buy This Book?</h2><p>{a.whoShouldBuy}</p>
+        <h2>Final Verdict</h2><p>{a.verdict}</p></div>}
+        {book && <div className="cta-box"><h2>Check this book on Amazon</h2>
+          <p style={{ margin: '14px 0' }}><AmazonButton book={book} label="Check This Book on Amazon" /></p>
+          <p className="meta" style={{ color: '#CFC9B8' }}>{DISCLOSURE}</p></div>}
+        <ShareRow title={a.title} pinTitle={a.pinTitle} pinDescription={a.pinDescription} />
+      </article>
+    </div>
+  );
+}

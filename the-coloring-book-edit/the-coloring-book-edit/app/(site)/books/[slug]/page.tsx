@@ -1,0 +1,77 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { DISCLOSURE } from '@/lib/seed';
+import { fetchPublicContent } from '@/lib/data';
+
+export const dynamic = 'force-dynamic';
+import { AmazonButton, BookCard, BookCover, Breadcrumbs, ShareRow, TrackPage } from '@/components/site';
+
+export async function generateMetadata({ params }: { params: { slug: string } }): Promise<Metadata> {
+  const { books } = await fetchPublicContent();
+  const b = books.find((x) => x.slug === params.slug);
+  if (!b) return {};
+  return { title: b.seoTitle || b.title, description: b.metaDescription || b.description,
+    alternates: { canonical: `/books/${b.slug}` },
+    openGraph: { title: b.title, description: b.description, type: 'article' } };
+}
+export default async function BookPage({ params }: { params: { slug: string } }) {
+  const { books, categories, articles } = await fetchPublicContent();
+  const b = books.find((x) => x.slug === params.slug);
+  if (!b) notFound();
+  const cat = categories.find((c) => c.slug === b.categorySlug);
+  const review = articles.find((a) => a.kind === 'review' && a.bookSlug === b.slug);
+  const related = books.filter((x) => x.categorySlug === b.categorySlug && x.slug !== b.slug).slice(0, 3);
+  const spec = (label: string, value: string) => (
+    <tr><th>{label}</th><td>{value || 'Not verified yet — the owner will add this from the publisher listing.'}</td></tr>
+  );
+  return (
+    <div className="wrap">
+      <TrackPage label={b.title} />
+      <Breadcrumbs items={[{ label: cat?.name || 'Books', href: cat ? `/category/${cat.slug}` : undefined }, { label: b.title }]} />
+      <div className="detail-grid">
+        <div><BookCover book={b} /></div>
+        <article>
+          <span className="tag">{cat?.name}</span>
+          {b.demo && <span className="tag demo-badge" style={{ marginLeft: 8 }}>Demo entry — replace with a real book</span>}
+          <h1 style={{ fontSize: 42, margin: '14px 0 8px' }}>{b.title}</h1>
+          <p className="author">by {b.author}</p>
+          <div className="prose" style={{ marginTop: 18 }}>
+            <h2>Book Overview</h2>
+            <p>{b.description}</p>
+            <h2>Key Features (verified information only)</h2>
+            <table className="spec-table"><tbody>
+              {spec('Format', b.format)}{spec('Page count', b.pageCount)}{spec('Trim size', b.trimSize)}
+              {spec('ISBN', b.isbn)}{spec('Category', cat?.name || '')}
+              {spec('Our editorial rating', b.editorialRating ? `${b.editorialRating} (our own assessment, not a customer rating)` : '')}
+            </tbody></table>
+            <h2>Inside the Book</h2>
+            <p>{b.interiorImages ? 'Interior preview images are available in the admin media library for this book.' : 'Interior previews will be shown here only when they are legitimately available for use. We do not copy preview images without permission.'}</p>
+            {review && <>
+              <h2>Pros and Cons</h2>
+              <div className="pros-cons">
+                <div><h3>Pros</h3><ul>{review.pros.split('\n').filter(Boolean).map((p) => <li key={p}>{p}</li>)}</ul></div>
+                <div><h3>Cons</h3><ul>{review.cons.split('\n').filter(Boolean).map((p) => <li key={p}>{p}</li>)}</ul></div>
+              </div>
+              <h2>Who Should Buy This Book?</h2><p>{review.whoShouldBuy}</p>
+              <h2>Final Verdict</h2><p>{review.verdict}</p>
+              <p><Link href={`/reviews/${review.slug}`}>Read the full review →</Link></p>
+            </>}
+          </div>
+          <div className="cta-box">
+            <h2>See this book on Amazon</h2>
+            <p>{b.affiliateLink ? 'Check the current details on Amazon before you buy.' : 'The owner has not added a legitimate Amazon Special Link for this book yet, so there is nothing to click — honestly, rather than a fake button.'}</p>
+            <p style={{ marginTop: 18 }}><AmazonButton book={b} label="Check This Book on Amazon" /></p>
+            <p className="meta" style={{ color: '#CFC9B8', marginTop: 14 }}>{DISCLOSURE}</p>
+          </div>
+          <ShareRow title={b.title} pinTitle={`${b.title} | The Coloring Book Edit`} pinDescription={b.description} />
+        </article>
+      </div>
+      {related.length > 0 && (
+        <section className="section" style={{ paddingTop: 0 }}><div className="section-head"><h2>You May Also Like</h2></div>
+          <div className="grid">{related.map((r) => <BookCard key={r.id} book={r} categoryName={cat?.name} />)}</div>
+        </section>
+      )}
+    </div>
+  );
+}

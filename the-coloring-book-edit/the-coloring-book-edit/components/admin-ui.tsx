@@ -1,0 +1,107 @@
+'use client';
+import { useState } from 'react';
+
+export interface FieldDef {
+  key: string; label: string; type?: 'text' | 'textarea' | 'number' | 'date' | 'select' | 'checkbox' | 'url' | 'email';
+  options?: string[]; required?: boolean; rows?: number; full?: boolean; placeholder?: string;
+}
+export function EntityForm({ fields, initial, onSave, onCancel, saveLabel = 'Save' }: {
+  fields: FieldDef[]; initial: Record<string, unknown>;
+  onSave: (values: Record<string, unknown>) => string | void; onCancel: () => void; saveLabel?: string;
+}) {
+  const [values, setValues] = useState<Record<string, unknown>>({ ...initial });
+  const [error, setError] = useState('');
+  const set = (k: string, v: unknown) => setValues({ ...values, [k]: v });
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    for (const f of fields) {
+      const v = values[f.key];
+      if (f.required && (v === undefined || String(v).trim() === '')) { setError(`${f.label} is required.`); return; }
+      if (f.type === 'url' && v && !/^https?:\/\/.+/i.test(String(v))) { setError(`${f.label} must start with http:// or https://`); return; }
+      if (f.type === 'email' && v && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(v))) { setError(`${f.label} must be a valid email address.`); return; }
+    }
+    const err = onSave(values);
+    if (err) setError(err);
+  };
+  return (
+    <form className="a-form" onSubmit={submit}>
+      {fields.map((f) => (
+        <div key={f.key} className={f.full || f.type === 'textarea' ? 'full' : ''}>
+          <label htmlFor={'f-' + f.key}>{f.label}{f.required ? ' *' : ''}</label>
+          {f.type === 'textarea' ? (
+            <textarea id={'f-' + f.key} rows={f.rows || 4} value={String(values[f.key] ?? '')}
+              onChange={(e) => set(f.key, e.target.value)} placeholder={f.placeholder} />
+          ) : f.type === 'select' ? (
+            <select id={'f-' + f.key} value={String(values[f.key] ?? '')} onChange={(e) => set(f.key, e.target.value)}>
+              {(f.options || []).map((o) => <option key={o} value={o}>{o}</option>)}
+            </select>
+          ) : f.type === 'checkbox' ? (
+            <label className="toggle"><input id={'f-' + f.key} type="checkbox" checked={Boolean(values[f.key])}
+              onChange={(e) => set(f.key, e.target.checked)} /> Yes</label>
+          ) : (
+            <input id={'f-' + f.key} type={f.type || 'text'} value={String(values[f.key] ?? '')}
+              onChange={(e) => set(f.key, e.target.value)} placeholder={f.placeholder} />
+          )}
+        </div>
+      ))}
+      {error && <p className="a-msg err full" role="alert">{error}</p>}
+      <div className="a-row full" style={{ marginTop: 20 }}>
+        <button className="a-btn" type="submit">{saveLabel}</button>
+        <button className="a-btn dark" type="button" onClick={onCancel}>Cancel</button>
+      </div>
+    </form>
+  );
+}
+
+export function SearchBar({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
+  return <input className="a-search" style={{ marginLeft: 0 }} type="search" value={value}
+    onChange={(e) => onChange(e.target.value)} placeholder={placeholder} aria-label={placeholder} />;
+}
+
+export function LineChart({ title, points, color = '#B9A27A' }: { title: string; points: { label: string; value: number }[]; color?: string }) {
+  const max = Math.max(1, ...points.map((p) => p.value));
+  const w = 560, h = 180, pad = 28;
+  const step = points.length > 1 ? (w - pad * 2) / (points.length - 1) : 0;
+  const coords = points.map((p, i) => [pad + i * step, h - pad - (p.value / max) * (h - pad * 2)] as const);
+  const path = coords.map((c, i) => `${i ? 'L' : 'M'}${c[0].toFixed(1)},${c[1].toFixed(1)}`).join(' ');
+  return (
+    <div>
+      <h3 style={{ marginBottom: 10 }}>{title}</h3>
+      <svg className="chart" viewBox={`0 0 ${w} ${h}`} role="img" aria-label={title}>
+        <line x1={pad} y1={h - pad} x2={w - pad} y2={h - pad} stroke="#2C3345" />
+        <path d={path} fill="none" stroke={color} strokeWidth="3" strokeLinejoin="round" />
+        {coords.map((c, i) => <circle key={i} cx={c[0]} cy={c[1]} r="4" fill={color}><title>{points[i].label}: {points[i].value}</title></circle>)}
+        {points.map((p, i) => (i % Math.ceil(points.length / 7 || 1) === 0) && (
+          <text key={'t' + i} x={coords[i][0]} y={h - 6} fill="#A0A6B2" fontSize="11" textAnchor="middle">{p.label}</text>
+        ))}
+      </svg>
+    </div>
+  );
+}
+
+export function BarList({ title, rows }: { title: string; rows: { label: string; value: number }[] }) {
+  const max = Math.max(1, ...rows.map((r) => r.value));
+  return (
+    <div><h3 style={{ marginBottom: 12 }}>{title}</h3>
+      {rows.length ? rows.map((r) => (
+        <div className="bar-row" key={r.label}>
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.label}</span>
+          <span className="bar-track"><span className="bar-fill" style={{ display: 'block', width: `${(r.value / max) * 100}%` }} /></span>
+          <strong>{r.value}</strong>
+        </div>
+      )) : <p style={{ color: '#A0A6B2' }}>No recorded data yet.</p>}
+    </div>
+  );
+}
+
+export function download(name: string, content: string, type = 'application/json') {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([content], { type }));
+  a.download = name; a.click();
+  URL.revokeObjectURL(a.href);
+}
+export const badge = (status: string) => (
+  <span className={'a-badge ' + (status === 'published' || status === 'active' || status === 'confirmed' ? 'green'
+    : status === 'draft' || status === 'pending' || status === 'unchecked' || status === 'new' ? 'amber'
+    : status === 'unsubscribed' || status === 'disabled' || status === 'inactive' ? 'red' : '')}>{status}</span>
+);

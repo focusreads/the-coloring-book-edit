@@ -1,0 +1,439 @@
+import { getSupabase, supabaseConfigured } from './supabase';
+import { seedDB, books as seedBooks, articles as seedArticles, reviews as seedReviews } from './seed';
+import {
+  DB, Book, Article, Category, AffiliateLink, Pin, MediaFile, Subscriber,
+  Feedback, AdminUser, AnalyticsEvent,
+} from './types';
+
+/**
+ * Supabase data layer.
+ *
+ * Two modes, decided purely by env vars:
+ *  - Supabase mode (NEXT_PUBLIC_SUPABASE_URL + NEXT_PUBLIC_SUPABASE_ANON_KEY
+ *    set): public pages read published rows; admin CRUD writes to the tables;
+ *    analytics / newsletter / contact insert into their tables.
+ *  - Local demo mode (env absent): everything falls back to the clearly
+ *    labeled seed data + localStorage, so local build/preview always works.
+ *
+ * If Supabase is configured but a content table is still empty (schema just
+ * run, nothing added yet), public pages fall back to the labeled demo seed
+ * for that collection instead of showing a blank site. On first admin login
+ * the demo books/articles/reviews are imported once into Supabase (still
+ * labeled demo) so admin and public site show exactly the same content and
+ * every edit/delete is real.
+ */
+
+type Row = Record<string, any>;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const isUuid = (id: string) => UUID.test(id || '');
+const s = (v: any) => (v === null || v === undefined ? '' : String(v));
+const dateOnly = (v: any) => s(v).slice(0, 10);
+
+/* ---------------- row -> app mappers ---------------- */
+const mapCategory = (r: Row): Category => ({
+  id: r.id, name: s(r.name), slug: s(r.slug), description: s(r.description),
+  imageUrl: s(r.image_url), seoTitle: s(r.seo_title), seoDescription: s(r.seo_description),
+});
+const mapBook = (r: Row): Book => ({
+  id: r.id, title: s(r.title), slug: s(r.slug), author: s(r.author), isbn: s(r.isbn),
+  description: s(r.description), categorySlug: s(r.category_slug), coverUrl: s(r.cover_url),
+  interiorImages: Array.isArray(r.interior_images) ? r.interior_images.join(', ') : s(r.interior_images),
+  format: s(r.format), pageCount: r.page_count ? String(r.page_count) : '', trimSize: s(r.trim_size),
+  amazonUrl: s(r.amazon_product_url), affiliateLink: s(r.affiliate_link),
+  editorialRating: r.editorial_rating !== null && r.editorial_rating !== undefined ? String(r.editorial_rating) : '',
+  seoTitle: s(r.seo_title), metaDescription: s(r.meta_description),
+  featured: Boolean(r.featured), status: r.status === 'published' ? 'published' : 'draft',
+  demo: Boolean(r.is_demo), createdAt: dateOnly(r.created_at),
+});
+const mapArticle = (r: Row): Article => ({
+  id: r.id, title: s(r.title), slug: s(r.slug), category: s(r.category) || 'Guides',
+  featuredImage: s(r.featured_image_url), excerpt: s(r.excerpt), content: s(r.content),
+  relatedBooks: s(r.related_books), relatedArticles: s(r.related_articles),
+  seoTitle: s(r.seo_title), metaDescription: s(r.meta_description), focusKeyword: s(r.focus_keyword),
+  pinTitle: s(r.pin_title), pinDescription: s(r.pin_description), pinImage: s(r.pin_image_url),
+  date: dateOnly(r.published_at || r.created_at), author: s(r.author_name) || 'The Coloring Book Edit',
+  status: r.status === 'published' ? 'published' : 'draft', kind: 'article', bookSlug: '',
+  pros: '', cons: '', whoShouldBuy: '', verdict: '', revisions: [],
+});
+const mapReview = (r: Row, bookSlugById: Map<string, string>): Article => ({
+  id: r.id, title: s(r.title), slug: s(r.slug), category: s(r.category) || 'Book Reviews',
+  featuredImage: s(r.featured_image_url), excerpt: s(r.excerpt),
+  content: s(r.content) || [r.introduction, r.overview, r.key_features].filter(Boolean).join('\n\n'),
+  relatedBooks: '', relatedArticles: '',
+  seoTitle: s(r.seo_title), metaDescription: s(r.meta_description), focusKeyword: s(r.focus_keyword),
+  pinTitle: s(r.pin_title), pinDescription: s(r.pin_description), pinImage: s(r.pin_image_url),
+  date: dateOnly(r.published_at || r.created_at), author: s(r.author_name) || 'The Coloring Book Edit',
+  status: r.status === 'published' ? 'published' : 'draft', kind: 'review',
+  bookSlug: s(r.book_slug) || bookSlugById.get(r.book_id) || '',
+  pros: s(r.pros), cons: s(r.cons), whoShouldBuy: s(r.who_should_buy), verdict: s(r.verdict),
+  revisions: Array.isArray(r.revisions) ? r.revisions : [],
+});
+const mapLink = (r: Row): AffiliateLink => ({
+  id: r.id, bookName: s(r.book_name), asin: s(r.asin), productUrl: s(r.amazon_product_url),
+  specialLink: s(r.special_link), trackingId: s(r.tracking_id), bookSlug: s(r.book_slug),
+  articleSlug: s(r.article_slug), status: r.status || 'unchecked', lastChecked: dateOnly(r.last_checked_at),
+});
+const mapPin = (r: Row, boardById: Map<string, string>): Pin => ({
+  id: r.id, title: s(r.title), description: s(r.description), imageUrl: s(r.image_url),
+  destinationUrl: s(r.destination_url), board: s(r.board_name) || boardById.get(r.board_id) || '',
+  articleSlug: s(r.article_slug), bookSlug: s(r.book_slug),
+  status: r.status === 'published' ? 'published' : 'draft',
+});
+const mapMedia = (r: Row): MediaFile => ({
+  id: r.id, name: s(r.name), folder: s(r.folder), alt: s(r.alt_text),
+  size: Number(r.size_bytes || 0), type: s(r.mime_type), dataUrl: s(r.url || r.storage_path),
+  uploadedAt: dateOnly(r.created_at),
+});
+const mapSubscriber = (r: Row): Subscriber => ({
+  id: r.id, email: s(r.email), date: dateOnly(r.created_at), consent: r.consent_status || 'pending',
+});
+const mapFeedback = (r: Row): Feedback => ({
+  id: r.id, name: s(r.name), email: s(r.email), subject: s(r.subject), message: s(r.message),
+  date: dateOnly(r.created_at), status: r.status || 'new', kind: s(r.kind) || 'contact',
+});
+const mapEvent = (r: Row): AnalyticsEvent => ({
+  id: r.id, type: r.event_type, path: s(r.path), label: s(r.label), source: s(r.source) || 'Direct',
+  date: s(r.created_at),
+});
+
+function applySettings(db: DB, rows: Row[]) {
+  for (const r of rows) {
+    if (r.key === 'settings' && r.value) db.settings = { ...db.settings, ...r.value };
+    if (r.key === 'appearance' && r.value) db.appearance = { ...db.appearance, ...r.value };
+    if (r.key === 'seo' && r.value) db.seo = { ...db.seo, ...r.value };
+    if (r.key === 'maintenance') db.maintenance = Boolean(r.value?.enabled);
+  }
+}
+
+/* ---------------- public fetch (server + client) ---------------- */
+export async function fetchPublicContent(): Promise<DB> {
+  const seed = seedDB();
+  const sb = getSupabase();
+  if (!sb) return seed;
+  try {
+    const [cats, books, arts, revs, settings] = await Promise.all([
+      sb.from('categories').select('*').order('created_at'),
+      sb.from('books').select('*').eq('status', 'published').order('created_at', { ascending: false }),
+      sb.from('articles').select('*').eq('status', 'published').order('created_at', { ascending: false }),
+      sb.from('book_reviews').select('*').eq('status', 'published').order('created_at', { ascending: false }),
+      sb.from('site_settings').select('*').eq('is_secret', false),
+    ]);
+    if (cats.error && books.error) return seed; // schema not run yet: labeled demo fallback
+    const db = seed;
+    if (cats.data?.length) db.categories = cats.data.map(mapCategory);
+    if (books.data?.length) db.books = books.data.map(mapBook);
+    const slugById = new Map((books.data || []).map((b: Row) => [b.id, b.slug]));
+    const guides = (arts.data || []).map(mapArticle);
+    const reviews = (revs.data || []).map((r: Row) => mapReview(r, slugById));
+    if (guides.length || reviews.length) {
+      db.articles = [
+        ...(guides.length ? guides : seed.articles.filter((a) => a.kind === 'article')),
+        ...(reviews.length ? reviews : seed.articles.filter((a) => a.kind === 'review')),
+      ];
+    }
+    if (settings.data?.length) applySettings(db, settings.data);
+    return db;
+  } catch {
+    return seed;
+  }
+}
+
+/* ---------------- admin fetch (authenticated) ---------------- */
+export async function fetchAdminDB(): Promise<DB> {
+  const sb = getSupabase();
+  const seed = seedDB();
+  if (!sb) return seed;
+  const q = (t: string) => sb.from(t).select('*').order('created_at', { ascending: false });
+  const [cats, books, arts, revs, links, boards, pins, media, subs, feedback, users, roles, events, activity, settings] =
+    await Promise.all([
+      sb.from('categories').select('*').order('created_at'), q('books'), q('articles'), q('book_reviews'),
+      q('affiliate_links'), sb.from('pinterest_boards').select('*').order('created_at'), q('pinterest_pins'),
+      q('media_files'), q('newsletter_subscribers'), q('feedback'), q('users'), sb.from('roles').select('*'),
+      sb.from('analytics_events').select('*').order('created_at', { ascending: false }).limit(5000),
+      sb.from('activity_logs').select('*').order('created_at', { ascending: false }).limit(100),
+      sb.from('site_settings').select('*'),
+    ]);
+  const firstError = [cats, books, arts, revs, settings].find((r) => r.error);
+  if (firstError?.error) throw new Error(`Supabase read failed: ${firstError.error.message}. Has schema.sql been run once in the SQL Editor?`);
+  const db = seed;
+  if (cats.data?.length) db.categories = cats.data.map(mapCategory);
+  db.books = (books.data || []).map(mapBook);
+  const slugById = new Map((books.data || []).map((b: Row) => [b.id, b.slug]));
+  db.articles = [
+    ...(arts.data || []).map(mapArticle),
+    ...(revs.data || []).map((r: Row) => mapReview(r, slugById)),
+  ];
+  db.affiliateLinks = (links.data || []).map(mapLink);
+  if (boards.data?.length) db.boards = boards.data.map((b: Row) => b.name);
+  const boardById = new Map((boards.data || []).map((b: Row) => [b.id, b.name]));
+  db.pins = (pins.data || []).map((r: Row) => mapPin(r, boardById));
+  db.media = (media.data || []).map(mapMedia);
+  db.subscribers = (subs.data || []).map(mapSubscriber);
+  db.feedback = (feedback.data || []).map(mapFeedback);
+  const roleById = new Map((roles.data || []).map((r: Row) => [r.id, r.name]));
+  db.users = (users.data || []).map((r: Row): AdminUser => ({
+    id: r.id, name: s(r.display_name) || s(r.email), email: s(r.email),
+    role: (roleById.get(r.role_id) as AdminUser['role']) || 'Author', status: r.status || 'active',
+  }));
+  db.events = (events.data || []).map(mapEvent).reverse();
+  db.activity = (activity.data || []).map((r: Row) => ({ id: r.id, text: s(r.action), date: s(r.created_at) }));
+  if (settings.data?.length) applySettings(db, settings.data);
+  return db;
+}
+
+/* -------- one-time demo import so admin == public from day one -------- */
+export async function ensureSeedContent(db: DB): Promise<boolean> {
+  const sb = getSupabase();
+  if (!sb) return false;
+  let changed = false;
+  if (!db.books.length) {
+    const rows = seedBooks.map((b) => bookToRow(b, {}));
+    const { error } = await sb.from('books').insert(rows);
+    if (error) throw new Error(`Demo book import failed: ${error.message}`);
+    changed = true;
+  }
+  if (!db.articles.some((a) => a.kind === 'article')) {
+    const { error } = await sb.from('articles').insert(seedArticles.map((a) => articleToRow(a)));
+    if (error) throw new Error(`Guide import failed: ${error.message}`);
+    changed = true;
+  }
+  if (changed || !db.articles.some((a) => a.kind === 'review')) {
+    const { data: bookRows } = await sb.from('books').select('id,slug');
+    const idBySlug = new Map((bookRows || []).map((b: Row) => [b.slug, b.id]));
+    const rows = seedReviews
+      .filter((r) => idBySlug.has(r.bookSlug))
+      .map((r) => reviewToRow(r, { bookIdBySlug: idBySlug }));
+    if (rows.length && !db.articles.some((a) => a.kind === 'review')) {
+      const { error } = await sb.from('book_reviews').insert(rows);
+      if (error) throw new Error(`Review template import failed: ${error.message}`);
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+/* ---------------- app -> row mappers ---------------- */
+interface Ctx {
+  bookIdBySlug?: Map<string, string>; articleIdBySlug?: Map<string, string>;
+  categoryIdBySlug?: Map<string, string>; boardIdByName?: Map<string, string>;
+  roleIdByName?: Map<string, string>;
+}
+const withId = (row: Row, id: string) => (isUuid(id) ? { id, ...row } : row);
+const numOrNull = (v: string) => { const n = parseFloat(v); return v && !Number.isNaN(n) ? n : null; };
+const intOrNull = (v: string) => { const n = parseInt(v, 10); return v && !Number.isNaN(n) ? n : null; };
+
+function categoryToRow(c: Category): Row {
+  return withId({ name: c.name, slug: c.slug, description: c.description || null, image_url: c.imageUrl || null,
+    seo_title: c.seoTitle || null, seo_description: c.seoDescription || null }, c.id);
+}
+function bookToRow(b: Book, _ctx: Ctx): Row {
+  return withId({
+    title: b.title, slug: b.slug, author: b.author, isbn: b.isbn || null, description: b.description || null,
+    category_slug: b.categorySlug || null, cover_url: b.coverUrl || null,
+    interior_images: b.interiorImages ? b.interiorImages.split(',').map((x) => x.trim()).filter(Boolean) : [],
+    format: b.format || null, page_count: intOrNull(b.pageCount), trim_size: b.trimSize || null,
+    amazon_product_url: b.amazonUrl || null, affiliate_link: b.affiliateLink || null,
+    editorial_rating: numOrNull(b.editorialRating), seo_title: b.seoTitle || null,
+    meta_description: b.metaDescription || null, featured: b.featured, is_demo: b.demo, status: b.status,
+  }, b.id);
+}
+function articleToRow(a: Article): Row {
+  return withId({
+    title: a.title, slug: a.slug, category: a.category || null, featured_image_url: a.featuredImage || null,
+    excerpt: a.excerpt || null, content: a.content, related_books: a.relatedBooks || null,
+    related_articles: a.relatedArticles || null, seo_title: a.seoTitle || null,
+    meta_description: a.metaDescription || null, focus_keyword: a.focusKeyword || null,
+    pin_title: a.pinTitle || null, pin_description: a.pinDescription || null, pin_image_url: a.pinImage || null,
+    author_name: a.author || null, status: a.status,
+    published_at: a.status === 'published' && a.date ? `${a.date}T00:00:00Z` : null,
+  }, a.id);
+}
+function reviewToRow(a: Article, ctx: Ctx): Row {
+  return withId({
+    book_id: ctx.bookIdBySlug?.get(a.bookSlug) || null, book_slug: a.bookSlug || null,
+    title: a.title, slug: a.slug, category: a.category || null, featured_image_url: a.featuredImage || null,
+    excerpt: a.excerpt || null, content: a.content, introduction: a.excerpt || null, overview: a.content,
+    pros: a.pros || null, cons: a.cons || null, who_should_buy: a.whoShouldBuy || null, verdict: a.verdict || null,
+    seo_title: a.seoTitle || null, meta_description: a.metaDescription || null, focus_keyword: a.focusKeyword || null,
+    pin_title: a.pinTitle || null, pin_description: a.pinDescription || null, pin_image_url: a.pinImage || null,
+    author_name: a.author || null, status: a.status, revisions: a.revisions || [],
+    published_at: a.status === 'published' && a.date ? `${a.date}T00:00:00Z` : null,
+  }, a.id);
+}
+function linkToRow(l: AffiliateLink, ctx: Ctx): Row {
+  return withId({
+    book_name: l.bookName, asin: l.asin || null, amazon_product_url: l.productUrl || null,
+    special_link: l.specialLink || null, tracking_id: l.trackingId || null,
+    book_id: ctx.bookIdBySlug?.get(l.bookSlug) || null, book_slug: l.bookSlug || null,
+    article_id: ctx.articleIdBySlug?.get(l.articleSlug) || null, article_slug: l.articleSlug || null,
+    status: l.status, last_checked_at: l.lastChecked ? `${l.lastChecked}T00:00:00Z` : null,
+  }, l.id);
+}
+function pinToRow(p: Pin, ctx: Ctx): Row {
+  return withId({
+    title: p.title, description: p.description || null, image_url: p.imageUrl || null,
+    destination_url: p.destinationUrl, board_id: ctx.boardIdByName?.get(p.board) || null,
+    board_name: p.board || null, article_slug: p.articleSlug || null, book_slug: p.bookSlug || null,
+    article_id: ctx.articleIdBySlug?.get(p.articleSlug) || null,
+    book_id: ctx.bookIdBySlug?.get(p.bookSlug) || null, status: p.status,
+    published_at: p.status === 'published' ? new Date().toISOString() : null,
+  }, p.id);
+}
+function mediaToRow(m: MediaFile): Row {
+  return withId({ name: m.name, folder: m.folder, storage_path: m.dataUrl?.startsWith('http') ? m.dataUrl : m.name,
+    url: m.dataUrl || null, alt_text: m.alt || null, mime_type: m.type || null, size_bytes: m.size || null }, m.id);
+}
+function subscriberToRow(x: Subscriber): Row {
+  return withId({ email: x.email, consent_status: x.consent,
+    consent_at: x.consent === 'confirmed' ? new Date().toISOString() : null,
+    unsubscribed_at: x.consent === 'unsubscribed' ? new Date().toISOString() : null }, x.id);
+}
+function feedbackToRow(f: Feedback): Row {
+  return withId({ name: f.name, email: f.email, subject: f.subject || null, message: f.message,
+    status: f.status, kind: f.kind || 'contact' }, f.id);
+}
+function userToRow(u: AdminUser, ctx: Ctx): Row {
+  return withId({ email: u.email, display_name: u.name, role_id: ctx.roleIdByName?.get(u.role) || null,
+    status: u.status }, u.id);
+}
+
+/* ---------------- diff sync (admin update -> Supabase) ---------------- */
+async function syncCollection<T extends { id: string }>(
+  table: string, prev: T[], next: T[], toRow: (item: T) => Row, errors: string[]
+) {
+  const sb = getSupabase(); if (!sb) return;
+  const prevById = new Map(prev.map((x) => [x.id, x]));
+  const nextIds = new Set(next.map((x) => x.id));
+  for (const item of next) {
+    const before = prevById.get(item.id);
+    if (before && JSON.stringify(before) === JSON.stringify(item)) continue;
+    const row = toRow(item);
+    const { error } = isUuid(item.id)
+      ? await sb.from(table).upsert(row, { onConflict: 'id' })
+      : await sb.from(table).insert(row);
+    if (error) errors.push(`${table}: ${error.message}`);
+  }
+  for (const item of prev) {
+    if (nextIds.has(item.id) || !isUuid(item.id)) continue;
+    const { error } = await sb.from(table).delete().eq('id', item.id);
+    if (error) errors.push(`${table} delete: ${error.message}`);
+  }
+}
+
+export async function syncDiff(prev: DB, next: DB): Promise<void> {
+  const sb = getSupabase();
+  if (!sb) return;
+  const errors: string[] = [];
+
+  // Lookup maps from current server state (for slug -> uuid foreign keys).
+  const [bookRows, artRows, catRows, boardRows, roleRows] = await Promise.all([
+    sb.from('books').select('id,slug'), sb.from('articles').select('id,slug'),
+    sb.from('categories').select('id,slug'), sb.from('pinterest_boards').select('id,name'),
+    sb.from('roles').select('id,name'),
+  ]);
+  const ctx: Ctx = {
+    bookIdBySlug: new Map((bookRows.data || []).map((r: Row) => [r.slug, r.id])),
+    articleIdBySlug: new Map((artRows.data || []).map((r: Row) => [r.slug, r.id])),
+    categoryIdBySlug: new Map((catRows.data || []).map((r: Row) => [r.slug, r.id])),
+    boardIdByName: new Map((boardRows.data || []).map((r: Row) => [r.name, r.id])),
+    roleIdByName: new Map((roleRows.data || []).map((r: Row) => [r.name, r.id])),
+  };
+  // Include not-yet-synced local items so FK lookups succeed after insert order below.
+  next.books.forEach((b) => { if (isUuid(b.id)) ctx.bookIdBySlug!.set(b.slug, b.id); });
+
+  await syncCollection('categories', prev.categories, next.categories, categoryToRow, errors);
+  await syncCollection('books', prev.books, next.books, (b) => bookToRow(b, ctx), errors);
+  // Refresh book ids (new books just inserted) before reviews/links/pins.
+  const fresh = await sb.from('books').select('id,slug');
+  (fresh.data || []).forEach((r: Row) => ctx.bookIdBySlug!.set(r.slug, r.id));
+
+  const prevGuides = prev.articles.filter((a) => a.kind === 'article');
+  const nextGuides = next.articles.filter((a) => a.kind === 'article');
+  const prevReviews = prev.articles.filter((a) => a.kind === 'review');
+  const nextReviews = next.articles.filter((a) => a.kind === 'review');
+  await syncCollection('articles', prevGuides, nextGuides, articleToRow, errors);
+  const freshArt = await sb.from('articles').select('id,slug');
+  (freshArt.data || []).forEach((r: Row) => ctx.articleIdBySlug!.set(r.slug, r.id));
+  await syncCollection('book_reviews', prevReviews, nextReviews, (a) => reviewToRow(a, ctx), errors);
+
+  // Boards are a name list in the app.
+  for (const name of next.boards) {
+    if (!prev.boards.includes(name)) {
+      const { error } = await sb.from('pinterest_boards').upsert({ name }, { onConflict: 'name' });
+      if (error) errors.push(`pinterest_boards: ${error.message}`);
+    }
+  }
+  for (const name of prev.boards) {
+    if (!next.boards.includes(name)) {
+      const { error } = await sb.from('pinterest_boards').delete().eq('name', name);
+      if (error) errors.push(`pinterest_boards delete: ${error.message}`);
+    }
+  }
+  const freshBoards = await sb.from('pinterest_boards').select('id,name');
+  (freshBoards.data || []).forEach((r: Row) => ctx.boardIdByName!.set(r.name, r.id));
+
+  await syncCollection('pinterest_pins', prev.pins, next.pins, (p) => pinToRow(p, ctx), errors);
+  await syncCollection('affiliate_links', prev.affiliateLinks, next.affiliateLinks, (l) => linkToRow(l, ctx), errors);
+  await syncCollection('media_files', prev.media, next.media, mediaToRow, errors);
+  await syncCollection('newsletter_subscribers', prev.subscribers, next.subscribers, subscriberToRow, errors);
+  await syncCollection('feedback', prev.feedback, next.feedback, feedbackToRow, errors);
+  await syncCollection('users', prev.users, next.users, (u) => userToRow(u, ctx), errors);
+
+  // Book <-> category join rows for books that exist server-side.
+  const freshCats = await sb.from('categories').select('id,slug');
+  (freshCats.data || []).forEach((r: Row) => ctx.categoryIdBySlug!.set(r.slug, r.id));
+  for (const b of next.books) {
+    const bookId = ctx.bookIdBySlug!.get(b.slug);
+    const catId = ctx.categoryIdBySlug!.get(b.categorySlug);
+    if (bookId && catId) {
+      await sb.from('book_categories').upsert(
+        { book_id: bookId, category_id: catId }, { onConflict: 'book_id,category_id' });
+    }
+  }
+
+  // Settings / appearance / SEO / maintenance as key-value rows.
+  const settingRows: Row[] = [];
+  if (JSON.stringify(prev.settings) !== JSON.stringify(next.settings))
+    settingRows.push({ key: 'settings', value: next.settings, is_secret: false });
+  if (JSON.stringify(prev.appearance) !== JSON.stringify(next.appearance))
+    settingRows.push({ key: 'appearance', value: next.appearance, is_secret: false });
+  if (JSON.stringify(prev.seo) !== JSON.stringify(next.seo))
+    settingRows.push({ key: 'seo', value: next.seo, is_secret: false });
+  if (prev.maintenance !== next.maintenance)
+    settingRows.push({ key: 'maintenance', value: { enabled: next.maintenance }, is_secret: false });
+  if (settingRows.length) {
+    const { error } = await sb.from('site_settings').upsert(settingRows, { onConflict: 'key' });
+    if (error) errors.push(`site_settings: ${error.message}`);
+  }
+
+  // New activity entries only.
+  const prevActivity = new Set(prev.activity.map((a) => a.id));
+  const newActivity = next.activity.filter((a) => !prevActivity.has(a.id));
+  if (newActivity.length) {
+    const { error } = await sb.from('activity_logs').insert(
+      newActivity.map((a) => ({ action: a.text, resource: 'admin' })));
+    if (error) errors.push(`activity_logs: ${error.message}`);
+  }
+
+  if (errors.length) throw new Error(errors.join(' · '));
+}
+
+/* ---------------- public inserts ---------------- */
+export async function insertAnalyticsEvent(type: 'pageview' | 'amazon_click', label: string, path: string, source: string) {
+  const sb = getSupabase(); if (!sb) return;
+  await sb.from('analytics_events').insert({ event_type: type, label, path, source });
+}
+export async function insertSubscriber(email: string): Promise<'ok' | 'duplicate' | 'error'> {
+  const sb = getSupabase(); if (!sb) return 'error';
+  const { error } = await sb.from('newsletter_subscribers')
+    .insert({ email: email.toLowerCase(), consent_status: 'pending', consent_at: new Date().toISOString() });
+  if (!error) return 'ok';
+  return error.code === '23505' ? 'duplicate' : 'error';
+}
+export async function insertFeedback(f: { name: string; email: string; subject: string; message: string }) {
+  const sb = getSupabase(); if (!sb) return false;
+  const { error } = await sb.from('feedback').insert({ ...f, status: 'new', kind: 'contact' });
+  return !error;
+}
+
+export { supabaseConfigured };

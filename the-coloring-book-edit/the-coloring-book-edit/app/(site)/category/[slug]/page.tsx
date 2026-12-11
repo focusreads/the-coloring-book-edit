@@ -1,0 +1,34 @@
+import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
+import { DISCLOSURE } from '@/lib/seed';
+import { fetchPublicContent } from '@/lib/data';
+
+export const dynamic = 'force-dynamic';
+import { BookCard, Breadcrumbs, Newsletter, TrackPage } from '@/components/site';
+
+export async function generateMetadata({ params }: { params: { slug: string } }): Promise<Metadata> {
+  const { categories } = await fetchPublicContent();
+  const c = categories.find((x) => x.slug === params.slug);
+  if (!c) return {};
+  return { title: { absolute: c.seoTitle }, description: c.seoDescription, alternates: { canonical: `/category/${c.slug}` },
+    openGraph: { title: c.seoTitle, description: c.seoDescription, type: 'website' } };
+}
+export default async function CategoryPage({ params }: { params: { slug: string } }) {
+  const { books, categories } = await fetchPublicContent();
+  const c = categories.find((x) => x.slug === params.slug);
+  if (!c) notFound();
+  const list = books.filter((b) => b.categorySlug === c.slug && b.status === 'published');
+  return (
+    <>
+      <TrackPage label={c.name} />
+      <div className="wrap"><Breadcrumbs items={[{ label: 'Categories' }, { label: c.name }]} /></div>
+      <section className="section" style={{ paddingTop: 28 }}><div className="wrap">
+        <div className="section-head"><p className="eyebrow">Collection</p><h1 style={{ fontSize: 44 }}>{c.name}</h1><p>{c.description}</p>
+        <p className="meta">{DISCLOSURE}</p></div>
+        {list.length ? <div className="grid">{list.map((b) => <BookCard key={b.id} book={b} categoryName={c.name} />)}</div>
+          : <p style={{ textAlign: 'center' }}>No books have been added to this category yet. The owner can add real books in the admin panel.</p>}
+      </div></section>
+      <Newsletter />
+    </>
+  );
+}
