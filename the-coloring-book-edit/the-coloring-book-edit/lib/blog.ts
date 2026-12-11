@@ -1,0 +1,91 @@
+import type { Article } from './types';
+
+/** Articles shown on each /blog page (Page 1, Page 2, …). */
+export const ARTICLES_PER_PAGE = 9;
+
+/** Published blog guides only — draft/hidden articles never reach readers. */
+export const publishedGuides = (articles: Article[]): Article[] =>
+  articles.filter((a) => a.kind === 'article' && a.status === 'published');
+
+/** Parse ?page= — returns null for anything that is not a positive integer. */
+export function parseBlogPage(raw: string | string[] | undefined): number | null {
+  if (raw === undefined) return 1;
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  if (!/^\d+$/.test(value)) return null;
+  const page = Number(value);
+  return page >= 1 ? page : null;
+}
+
+export interface BlogPage<T> {
+  items: T[];
+  page: number;
+  totalPages: number;
+  totalItems: number;
+  /** 0-based index of the first item on this page (for ItemList positions). */
+  startIndex: number;
+}
+
+/** Slice one page; returns null when the page does not exist. */
+export function paginateBlog<T>(items: T[], page: number, perPage = ARTICLES_PER_PAGE): BlogPage<T> | null {
+  const totalPages = Math.max(1, Math.ceil(items.length / perPage));
+  if (page < 1 || page > totalPages) return null;
+  const startIndex = (page - 1) * perPage;
+  return {
+    items: items.slice(startIndex, startIndex + perPage),
+    page,
+    totalPages,
+    totalItems: items.length,
+    startIndex,
+  };
+}
+
+/** Canonical blog URL: page 1 is plain /blog, later pages keep ?page=n. */
+export const blogPageHref = (page: number): string => (page <= 1 ? '/blog' : `/blog?page=${page}`);
+
+/**
+ * Neighbours in blog-list order (newest first, as fetchPublicContent returns
+ * them): "previous" is the article listed before this one, "next" the one
+ * listed after it — the same order readers meet on the paginated /blog.
+ */
+export function articleNeighbors(guides: Article[], slug: string): { previous: Article | null; next: Article | null } {
+  const index = guides.findIndex((a) => a.slug === slug);
+  if (index === -1) return { previous: null, next: null };
+  return {
+    previous: index > 0 ? guides[index - 1] : null,
+    next: index < guides.length - 1 ? guides[index + 1] : null,
+  };
+}
+
+const STOP_WORDS = new Set(['the', 'and', 'for', 'with', 'your', 'you', 'how', 'what', 'best', 'book', 'books', 'coloring', 'colouring']);
+const tokens = (text: string): Set<string> =>
+  new Set(text.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !STOP_WORDS.has(w)));
+
+/**
+ * Related published guides for the end of an article: admin-set
+ * relatedArticles first, then same category, then shared focus-keyword /
+ * title words. Remaining slots fill with the newest other guides so the
+ * reader always has a next page to open. Hidden/draft articles are
+ * excluded because callers pass publishedGuides() output.
+ */
+export function relatedArticles(guides: Article[], current: Article, limit = 3, excludeSlugs: string[] = []): Article[] {
+  const excluded = new Set([current.slug, ...excludeSlugs]);
+  const adminPicked = new Set(
+    (current.relatedArticles || '').split(/[\s,]+/).map((s) => s.trim()).filter(Boolean),
+  );
+  const currentTokens = tokens(`${current.category} ${current.focusKeyword} ${current.title}`);
+  const scored = guides
+    .filter((a) => !excluded.has(a.slug))
+    .map((a, order) => {
+      let score = 0;
+      if (adminPicked.has(a.slug)) score += 100;
+      if (a.category && current.category && a.category.toLowerCase() === current.category.toLowerCase()) score += 10;
+      if (a.focusKeyword && current.focusKeyword
+        && a.focusKeyword.toLowerCase() === current.focusKeyword.toLowerCase()) score += 8;
+      const shared = [...tokens(`${a.category} ${a.focusKeyword} ${a.title}`)]
+        .filter((w) => currentTokens.has(w)).length;
+      score += Math.min(shared, 6);
+      return { a, order, score };
+    })
+    .sort((x, y) => y.score - x.score || x.order - y.order);
+  return scored.slice(0, limit).map((s) => s.a);
+}

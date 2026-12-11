@@ -6,7 +6,8 @@ import { fetchPublicContent } from '@/lib/data';
 import { articleSeo, siteBase } from '@/lib/seo';
 
 export const dynamic = 'force-dynamic';
-import { BookCard, Breadcrumbs, Newsletter, ShareRow, TrackPage } from '@/components/site';
+import { ArticleCard, BookCard, Breadcrumbs, Newsletter, ShareRow, TrackPage } from '@/components/site';
+import { articleNeighbors, publishedGuides, relatedArticles } from '@/lib/blog';
 import { renderContent, parseFaq } from '@/lib/content';
 import { AdSenseArticleAds } from '@/components/adsense';
 
@@ -100,6 +101,10 @@ export default async function ArticlePage({ params }: { params: { slug: string }
   const published = books.filter((b) => b.status === 'published');
   const featured = published.filter((b) => b.featured);
   const related = (featured.length ? featured : published).slice(0, 3);
+  const guides = publishedGuides(articles);
+  const { previous: previousArticle, next: nextArticle } = articleNeighbors(guides, a.slug);
+  const moreArticles = relatedArticles(guides, a, 3,
+    [previousArticle?.slug, nextArticle?.slug].filter((x): x is string => Boolean(x)));
   const secretGarden = published.find((b) => b.slug === 'secret-garden-10th-anniversary-special-edition');
   const categoryLinks = RELATED_CATEGORIES[a.slug] || [
     ['Adult Coloring Books', '/category/adult-coloring-books'],
@@ -165,9 +170,33 @@ export default async function ArticlePage({ params }: { params: { slug: string }
               <Link href={`/books/${secretGarden.slug}`}>{secretGarden.title}</Link> by {secretGarden.author}</>}.
           </p>
           <ShareRow title={a.title} pinTitle={a.pinTitle} pinDescription={a.pinDescription} />
+          {(previousArticle || nextArticle) && (
+            <nav className="article-nav" aria-label="More blog articles">
+              {previousArticle ? (
+                <Link className="article-nav-card" href={`/articles/${previousArticle.slug}`} rel="prev">
+                  <span className="article-nav-label">← Previous Article</span>
+                  <strong>{previousArticle.title}</strong>
+                  <span className="meta">{previousArticle.category}</span>
+                </Link>
+              ) : <span />}
+              {nextArticle ? (
+                <Link className="article-nav-card next" href={`/articles/${nextArticle.slug}`} rel="next">
+                  <span className="article-nav-label">Next Article →</span>
+                  <strong>{nextArticle.title}</strong>
+                  <span className="meta">{nextArticle.category}</span>
+                </Link>
+              ) : <span />}
+            </nav>
+          )}
           <p><Link href="/blog">← Back to the Blog</Link> · <Link href="/reviews">Book reviews</Link></p>
         </article>
       </div>
+      {moreArticles.length > 0 && (
+        <section className="section"><div className="wrap">
+          <div className="section-head"><p className="eyebrow">Keep reading</p><h2>Related Articles</h2></div>
+          <div className="grid">{moreArticles.map((x) => <ArticleCard key={x.id} article={x} />)}</div>
+        </div></section>
+      )}
       {related.length > 0 && (
         <section className="section alt"><div className="wrap">
           <div className="section-head"><h2>Editor&apos;s Picks</h2></div>
