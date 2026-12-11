@@ -33,7 +33,7 @@ export interface TShirt {
 }
 export interface DB {
   books: Book[]; categories: Category[]; articles: Article[]; affiliateLinks: AffiliateLink[];
-  tshirts: TShirt[];
+  tshirts: TShirt[]; hoodies: TShirt[];
   pins: Pin[]; boards: string[]; media: MediaFile[]; subscribers: Subscriber[]; feedback: Feedback[];
   users: AdminUser[]; events: AnalyticsEvent[]; activity: { id: string; text: string; date: string }[];
   settings: Record<string, string>; appearance: Record<string, string>; seo: Record<string, string>;

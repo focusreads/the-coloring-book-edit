@@ -150,8 +150,8 @@ function applySettings(db: DB, rows: Row[]) {
     if (r.key === 'appearance' && r.value) db.appearance = { ...db.appearance, ...r.value };
     if (r.key === 'seo' && r.value) db.seo = { ...db.seo, ...r.value };
     if (r.key === 'maintenance') db.maintenance = Boolean(r.value?.enabled);
-    if (r.key === 'tshirts' && Array.isArray(r.value)) {
-      db.tshirts = r.value
+    if ((r.key === 'tshirts' || r.key === 'hoodies') && Array.isArray(r.value)) {
+      db[r.key as 'tshirts' | 'hoodies'] = r.value
         .filter((x: Row) => x && typeof x.title === 'string')
         .map((x: Row) => ({
           id: s(x.id), title: s(x.title), description: s(x.description),
@@ -497,6 +497,8 @@ export async function syncDiff(prev: DB, next: DB): Promise<void> {
     settingRows.push({ key: 'maintenance', value: { enabled: next.maintenance }, is_secret: false });
   if (JSON.stringify(prev.tshirts) !== JSON.stringify(next.tshirts))
     settingRows.push({ key: 'tshirts', value: next.tshirts.slice(0, 30), is_secret: false });
+  if (JSON.stringify(prev.hoodies) !== JSON.stringify(next.hoodies))
+    settingRows.push({ key: 'hoodies', value: next.hoodies.slice(0, 30), is_secret: false });
   if (settingRows.length) {
     const { error } = await sb.from('site_settings').upsert(settingRows, { onConflict: 'key' });
     if (error) errors.push(`site_settings: ${error.message}`);
