@@ -35,9 +35,9 @@ Primary traffic source: Pinterest. Secondary: Google organic search.
    account** with your email + a strong password. The first account
    automatically becomes **Super Admin**. (If Supabase email confirmation
    is on, confirm from your inbox first, then sign in.) On first sign-in,
-   the clearly labeled demo books/articles are imported into Supabase once
-   so admin and website show the same content — replace or delete them as
-   you add real books.
+   only the 4 real guide articles are imported into Supabase if the
+   articles table is empty. There is no placeholder/demo content anywhere:
+   books and reviews appear only when real ones are added.
 5. **Verify live by clicking:** home, a category, a book page, `/admin`,
    `/sitemap.xml`, `/robots.txt` — before calling anything "live".
 
@@ -55,11 +55,12 @@ Google Analytics + Search Console IDs (Admin → SEO Manager / Settings).
   newsletter signups (consent = pending) and contact messages insert into
   `analytics_events`, `newsletter_subscribers` and `feedback`. The admin
   header shows a green "Supabase mode" banner and any save error.
-  If a content table is still empty, public pages fall back to the clearly
-  labeled demo seed for that collection instead of showing a blank site.
-- **Local demo mode** (env vars absent): everything runs from labeled seed
-  data + `localStorage`, with a first-visit local admin gate, so local
-  build/preview always works. The admin shows an amber "Local demo mode"
+  If a content table is empty, public pages show an honest empty state
+  ("new picks are being added") — never invented books or reviews. Any
+  legacy row flagged `is_demo` is filtered out of public pages.
+- **Local mode** (env vars absent): categories + the 4 real guide articles
+  + `localStorage`, with a first-visit local admin gate, so local
+  build/preview always works. The admin shows an amber "Local mode"
   banner. No credentials are hardcoded in either mode.
 
 ## Stack
@@ -116,13 +117,12 @@ writes back to Supabase in Supabase mode — maintenance toggle, system
 health, activity log). CRUD with validation, search/filter, publish/draft,
 duplicate, delete with confirmation, copy-link, CSV export. No dead buttons.
 
-**Honesty rules kept everywhere:** the 12 seed books are clearly labeled
-**demo entries** with placeholder covers, no invented metadata, ratings or
-prices, and **no Amazon link** — the button honestly says the link is
-coming soon until the owner adds a legitimate Amazon Special Link. The 4
-educational articles are original and generic; review entries are labeled
-templates. Charts show real recorded events (an optional chart preview is
-clearly labeled DEMO). **Clicks are never presented as purchases or
+**Honesty rules kept everywhere:** authentic content only — no demo or
+placeholder entries at all. Books appear only when the owner adds real
+ones with verified details and a legitimate Amazon Special Link; until
+then shelves show an honest "being curated" empty state. The 4
+educational articles are original. Charts show real recorded events only.
+**Clicks are never presented as purchases or
 earnings** — confirmed sales appear only in Amazon Associates reports.
 Disclosure — "As an Amazon Associate I earn from qualifying purchases." —
 appears on the homepage, book/review pages, footer and the Affiliate
@@ -158,7 +158,7 @@ clearly labeled in Admin → Settings / SEO Manager.
 ## Admin usage guide (short)
 
 1. `/admin` → create/sign in to your account (first account = Super Admin).
-2. **Books:** replace demo entries with real books; paste the Amazon Special
+2. **Books:** add real books with verified details; paste the Amazon Special
    Link; tick Featured for Editor's Picks; Publish.
 3. **Articles/Reviews:** write original content, fill SEO + Pinterest
    fields, Save Draft or Publish.
@@ -182,8 +182,11 @@ clearly labeled in Admin → Settings / SEO Manager.
 - Editor/Author permissions are seeded and profiles are role-based, but
   RLS currently grants write access to any *active* admin profile; tighten
   per-role policies before giving accounts to other people.
-- Demo books have no Amazon links, prices, ratings or verified metadata
-  until the owner replaces them.
+- Shelves with no real books yet show an honest empty state; the
+  T-Shirts page (`/t-shirts`, header link) likewise stays empty until the
+  owner publishes real designs in Admin → T-Shirts (max 30 on one page,
+  stored as JSON in `site_settings` key `tshirts` — no schema change).
+  No fake products, prices, ratings or copied images.
 - Newsletter email cannot be sent until an email provider is configured;
   signups are stored as pending with consent.
 - Analytics are first-party events in Supabase; add GA4 in Admin → SEO

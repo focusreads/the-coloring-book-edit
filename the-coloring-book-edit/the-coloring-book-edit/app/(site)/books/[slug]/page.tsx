@@ -21,9 +21,9 @@ export default async function BookPage({ params }: { params: { slug: string } })
   if (!b) notFound();
   const cat = categories.find((c) => c.slug === b.categorySlug);
   const review = articles.find((a) => a.kind === 'review' && a.bookSlug === b.slug);
-  const related = books.filter((x) => x.categorySlug === b.categorySlug && x.slug !== b.slug).slice(0, 3);
+  const related = books.filter((x) => x.status === 'published' && x.categorySlug === b.categorySlug && x.slug !== b.slug).slice(0, 3);
   const spec = (label: string, value: string) => (
-    <tr><th>{label}</th><td>{value || 'Not verified yet — the owner will add this from the publisher listing.'}</td></tr>
+    <tr><th>{label}</th><td>{value || 'Not verified yet.'}</td></tr>
   );
   return (
     <div className="wrap">
@@ -33,7 +33,6 @@ export default async function BookPage({ params }: { params: { slug: string } })
         <div><BookCover book={b} /></div>
         <article>
           <span className="tag">{cat?.name}</span>
-          {b.demo && <span className="tag demo-badge" style={{ marginLeft: 8 }}>Demo entry — replace with a real book</span>}
           <h1 style={{ fontSize: 42, margin: '14px 0 8px' }}>{b.title}</h1>
           <p className="author">by {b.author}</p>
           <div className="prose" style={{ marginTop: 18 }}>
@@ -60,7 +59,7 @@ export default async function BookPage({ params }: { params: { slug: string } })
           </div>
           <div className="cta-box">
             <h2>See this book on Amazon</h2>
-            <p>{b.affiliateLink ? 'Check the current details on Amazon before you buy.' : 'The owner has not added a legitimate Amazon Special Link for this book yet, so there is nothing to click — honestly, rather than a fake button.'}</p>
+            <p>{b.affiliateLink ? 'Check the current details on Amazon before you buy.' : 'A legitimate Amazon link for this book is being added. We would rather show nothing than a button that does not help you.'}</p>
             <p style={{ marginTop: 18 }}><AmazonButton book={b} label="Check This Book on Amazon" /></p>
             <p className="meta" style={{ color: '#CFC9B8', marginTop: 14 }}>{DISCLOSURE}</p>
           </div>

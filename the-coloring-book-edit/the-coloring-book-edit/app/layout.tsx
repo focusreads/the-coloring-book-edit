@@ -11,6 +11,12 @@ export const metadata: Metadata = {
   openGraph: { type: 'website', siteName: 'The Coloring Book Edit', title: 'The Coloring Book Edit', description: 'Discover Beautiful Books. Find Your Next Favorite.' },
   twitter: { card: 'summary_large_image', title: 'The Coloring Book Edit', description: 'Discover Beautiful Books. Find Your Next Favorite.' },
   robots: { index: true, follow: true },
+  icons: {
+    icon: [
+      { url: '/icon.svg', type: 'image/svg+xml', sizes: 'any' },
+    ],
+    apple: [{ url: '/icon.svg', type: 'image/svg+xml' }],
+  },
   other: { 'p:domain_verify': '207fba710aa375847268b7a7ef53f263' },
 };
 

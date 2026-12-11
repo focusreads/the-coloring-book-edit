@@ -4,20 +4,27 @@ import { DB, AdminUser, MediaFile, uid } from '@/lib/types';
 import { seedDB } from '@/lib/seed';
 import { logActivity } from '@/lib/store';
 import { supabaseConfigured } from '@/lib/supabase';
-import { EntityForm, SearchBar, badge, download } from './admin-ui';
+import { isValidAdsensePublisherId, isValidAdsenseSlotId } from '@/lib/adsense';
+import { EntityForm, SearchBar, badge, download, useConfirm } from './admin-ui';
 import type { SectionProps } from './admin-content';
 
 const FOLDERS = ['Book Covers', 'Floral Images', 'Cozy Images', 'Kids Images', 'Pinterest Pins', 'Blog Featured Images', 'Website Assets'];
 
-function SettingsForm({ db, update, notify, storeKey, fields, title, hint }: SectionProps & {
+function SettingsForm({ db, update, notify, storeKey, fields, title, hint, validate }: SectionProps & {
   storeKey: 'settings' | 'seo' | 'appearance'; title: string; hint: string;
-  fields: { key: string; label: string; type?: 'text' | 'textarea' | 'url' | 'email' | 'select'; options?: string[]; rows?: number }[];
+  fields: { key: string; label: string; type?: 'text' | 'textarea' | 'url' | 'email' | 'select'; options?: string[]; rows?: number; placeholder?: string }[];
+  validate?: (values: Record<string, unknown>) => string | void;
 }) {
   return (
     <div className="a-panel">
       <h2>{title}</h2><p className="hint">{hint}</p>
       <EntityForm initial={{ ...db[storeKey] }} onCancel={() => notify('No changes saved.')} saveLabel="Save Changes"
-        onSave={(v) => { update((d) => logActivity({ ...d, [storeKey]: { ...d[storeKey], ...v } }, `${title} updated`)); notify(`${title} saved.`); }}
+        onSave={(v) => {
+          const err = validate?.(v);
+          if (err) return err;
+          update((d) => logActivity({ ...d, [storeKey]: { ...d[storeKey], ...v } }, `${title} updated`));
+          notify(`${title} saved.`);
+        }}
         fields={fields} />
     </div>
   );
@@ -62,6 +69,7 @@ export function SeoSection(props: SectionProps) {
 }
 
 export function MediaSection({ db, update, notify }: SectionProps) {
+  const confirm = useConfirm();
   const [q, setQ] = useState(''); const [folder, setFolder] = useState('All');
   const [alt, setAlt] = useState(''); const [upFolder, setUpFolder] = useState(FOLDERS[0]);
   const list = db.media.filter((m) => (folder === 'All' || m.folder === folder) && m.name.toLowerCase().includes(q.toLowerCase()));
@@ -106,7 +114,7 @@ export function MediaSection({ db, update, notify }: SectionProps) {
             <p style={{ color: '#A0A6B2', fontSize: 13 }}>{m.folder} · {(m.size / 1024).toFixed(0)} KB · {m.type} · {m.uploadedAt}<br />ALT: {m.alt}</p>
             <div className="a-row" style={{ marginTop: 12 }}>
               <button className="a-btn dark small" onClick={async () => { await navigator.clipboard.writeText(m.name); notify('File name copied. In production this copies the Supabase Storage URL.'); }}>Copy Reference</button>
-              <button className="a-btn danger small" onClick={() => { if (confirm(`Delete ${m.name}?`)) { update((d) => ({ ...d, media: d.media.filter((x) => x.id !== m.id) })); notify('Image deleted.'); } }}>Delete</button>
+              <button className="a-btn danger small" onClick={() => confirm({ title: 'Delete this image?', message: `“${m.name}” will be permanently deleted. This cannot be undone.`, onConfirm: () => { update((d) => ({ ...d, media: d.media.filter((x) => x.id !== m.id) })); notify('Image deleted.'); } })}>Delete</button>
             </div>
           </div>
         ))}
@@ -117,6 +125,7 @@ export function MediaSection({ db, update, notify }: SectionProps) {
 }
 
 export function NewsletterSection({ db, update, notify }: SectionProps) {
+  const confirm = useConfirm();
   const [q, setQ] = useState('');
   const list = db.subscribers.filter((s) => s.email.includes(q.toLowerCase()));
   const exportCsv = () => {
@@ -142,7 +151,7 @@ export function NewsletterSection({ db, update, notify }: SectionProps) {
                 <button className="a-btn dark small" onClick={() => { update((d) => ({ ...d, subscribers: d.subscribers.map((x) => x.id === s.id ? { ...x, consent: 'confirmed' } : x) })); notify('Subscriber confirmed.'); }}>Confirm</button>}
               {s.consent !== 'unsubscribed' &&
                 <button className="a-btn dark small" onClick={() => { update((d) => ({ ...d, subscribers: d.subscribers.map((x) => x.id === s.id ? { ...x, consent: 'unsubscribed' } : x) })); notify('Subscriber unsubscribed.'); }}>Unsubscribe</button>}
-              <button className="a-btn danger small" onClick={() => { if (confirm(`Remove ${s.email}?`)) { update((d) => ({ ...d, subscribers: d.subscribers.filter((x) => x.id !== s.id) })); notify('Subscriber removed.'); } }}>Delete</button>
+              <button className="a-btn danger small" onClick={() => confirm({ title: 'Remove this subscriber?', message: `${s.email} will be permanently removed. This cannot be undone.`, confirmLabel: 'Remove permanently', onConfirm: () => { update((d) => ({ ...d, subscribers: d.subscribers.filter((x) => x.id !== s.id) })); notify('Subscriber removed.'); } })}>Delete</button>
             </div></td></tr>))}
         </tbody></table></div>
       {!list.length && <p style={{ color: '#A0A6B2', marginTop: 14 }}>No subscribers yet. They will appear here after visitors subscribe with consent.</p>}
@@ -151,6 +160,7 @@ export function NewsletterSection({ db, update, notify }: SectionProps) {
 }
 
 export function FeedbackSection({ db, update, notify }: SectionProps) {
+  const confirm = useConfirm();
   return (
     <div className="a-panel">
       <h2>Comments &amp; Feedback</h2>
@@ -163,7 +173,7 @@ export function FeedbackSection({ db, update, notify }: SectionProps) {
             <td><div className="a-row">
               <button className="a-btn dark small" onClick={() => { update((d) => ({ ...d, feedback: d.feedback.map((x) => x.id === f.id ? { ...x, status: 'read' } : x) })); notify('Marked as read.'); }}>Mark Read</button>
               <a className="a-btn dark small" href={`mailto:${f.email}?subject=${encodeURIComponent('Re: ' + (f.subject || 'Your message'))}`}>Reply by Email</a>
-              <button className="a-btn danger small" onClick={() => { if (confirm('Delete this message?')) { update((d) => ({ ...d, feedback: d.feedback.filter((x) => x.id !== f.id) })); notify('Message deleted.'); } }}>Delete</button>
+              <button className="a-btn danger small" onClick={() => confirm({ title: 'Delete this message?', message: 'This message will be permanently deleted. This cannot be undone.', onConfirm: () => { update((d) => ({ ...d, feedback: d.feedback.filter((x) => x.id !== f.id) })); notify('Message deleted.'); } })}>Delete</button>
             </div></td></tr>))}
         </tbody></table></div>
       {!db.feedback.length && <p style={{ color: '#A0A6B2', marginTop: 14 }}>No messages yet. Send a test message from the Contact page to see it appear here.</p>}
@@ -201,6 +211,7 @@ export function AppearanceSection(props: SectionProps) {
 }
 
 export function UsersSection({ db, update, notify }: SectionProps) {
+  const confirm = useConfirm();
   const [editing, setEditing] = useState<AdminUser | null>(null);
   const blank = (): AdminUser => ({ id: uid(), name: '', email: '', role: 'Author', status: 'invited' });
   return (
@@ -229,13 +240,13 @@ export function UsersSection({ db, update, notify }: SectionProps) {
           <tr key={u.id}><td><strong>{u.name}</strong></td><td>{u.email}</td><td>{u.role}</td><td>{badge(u.status)}</td>
             <td><div className="a-row">
               <button className="a-btn dark small" onClick={() => setEditing({ ...u })}>Edit</button>
-              <button className="a-btn danger small" onClick={() => { if (confirm(`Remove user ${u.email}?`)) { update((d) => ({ ...d, users: d.users.filter((x) => x.id !== u.id) })); notify('User removed.'); } }}>Delete</button>
+              <button className="a-btn danger small" onClick={() => confirm({ title: 'Remove this user?', message: `${u.email} will be permanently removed. This cannot be undone.`, confirmLabel: 'Remove permanently', onConfirm: () => { update((d) => ({ ...d, users: d.users.filter((x) => x.id !== u.id) })); notify('User removed.'); } })}>Delete</button>
             </div></td></tr>))}
         </tbody></table></div>
       {!db.users.length && <p style={{ color: '#A0A6B2', marginTop: 14 }}>No admin profiles yet. The first Supabase Auth account becomes Super Admin; add editors and authors here (they also need a Supabase Auth account with the same email to sign in).</p>}
       <div className="a-panel" style={{ background: '#171B24', marginTop: 20 }}>
         <h3>Security</h3>
-        <p className="hint" style={{ marginTop: 8 }}>{supabaseConfigured ? 'Supabase Auth login, session logout, role-based profiles, Row Level Security on every table, input validation on every form, and activity logging. Secrets are never exposed in frontend code.' : 'Local demo mode: hashed-password gate in this browser, session logout, role-based access, input validation and activity logging. Set the Supabase env vars for production Auth + RLS.'}</p>
+        <p className="hint" style={{ marginTop: 8 }}>{supabaseConfigured ? 'Supabase Auth login, session logout, role-based profiles, Row Level Security on every table, input validation on every form, and activity logging. Secrets are never exposed in frontend code.' : 'Local mode: hashed-password gate in this browser, session logout, role-based access, input validation and activity logging. Set the Supabase env vars for production Auth + RLS.'}</p>
       </div>
     </div>
   );
@@ -257,15 +268,29 @@ export function SettingsSection(props: SectionProps) {
         { key: 'pinterestUrl', label: 'Pinterest URL', type: 'url' },
         { key: 'instagramUrl', label: 'Instagram URL', type: 'url' },
         { key: 'facebookUrl', label: 'Facebook URL', type: 'url' },
+        { key: 'moreWebsiteName', label: 'Footer “Our More Websites” — Website Name (clear to hide)' },
+        { key: 'moreWebsiteUrl', label: 'Footer “Our More Websites” — Website URL', type: 'url', placeholder: 'https://teamitcenter.com' },
+        { key: 'moreWebsiteDescription', label: 'Footer “Our More Websites” — Short Description' },
         { key: 'adminEmail', label: 'Admin Email', type: 'email' },
         { key: 'newsletterProvider', label: 'Newsletter Provider (name only; API key stays on server)' },
         { key: 'gaId', label: 'Google Analytics ID' },
         { key: 'searchConsole', label: 'Google Search Console (property / verification)' },
-      ]} />
+        { key: 'adsensePublisherId', label: 'Google AdSense Publisher ID (leave empty until approved; ads show on blog articles only)', placeholder: 'ca-pub-0000000000000000' },
+        { key: 'adsenseSlotId', label: 'Google AdSense Article Ad Slot ID (optional, numbers only)', placeholder: '1234567890' },
+      ]}
+      validate={(v) => {
+        const pub = String(v.adsensePublisherId || '').trim();
+        if (pub && !isValidAdsensePublisherId(pub)) return 'AdSense Publisher ID must look like ca-pub-1234567890123456, or be left empty.';
+        const slot = String(v.adsenseSlotId || '').trim();
+        if (slot && !isValidAdsenseSlotId(slot)) return 'AdSense Slot ID must be numbers only, or be left empty.';
+        const moreUrl = String(v.moreWebsiteUrl || '').trim();
+        if (moreUrl && !/^https:\/\/[^\s]+$/.test(moreUrl)) return '“Our More Websites” URL must start with https://, or be left empty to hide it.';
+      }} />
   );
 }
 
 export function BackupSection({ db, update, notify }: SectionProps) {
+  const confirm = useConfirm();
   const exportAll = () => {
     download(`coloring-book-edit-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(db, null, 2));
     update((d) => logActivity(d, 'Backup exported (JSON)'));
@@ -277,9 +302,12 @@ export function BackupSection({ db, update, notify }: SectionProps) {
       try {
         const parsed = JSON.parse(text) as DB;
         if (!Array.isArray(parsed.books) || !Array.isArray(parsed.categories)) throw new Error('shape');
-        if (!confirm('Restore this backup? Current local content will be replaced.')) return;
-        update(() => logActivity({ ...seedDB(), ...parsed }, 'Backup restored from JSON'));
-        notify('Backup restored successfully.');
+        confirm({ title: 'Restore this backup?', message: 'Current content will be replaced by the backup. This cannot be undone.',
+          confirmLabel: 'Restore backup',
+          onConfirm: () => {
+            update(() => logActivity({ ...seedDB(), ...parsed }, 'Backup restored from JSON'));
+            notify('Backup restored successfully.');
+          } });
       } catch { notify('That file is not a valid Coloring Book Edit backup.'); }
     });
   };
@@ -307,7 +335,7 @@ export function BackupSection({ db, update, notify }: SectionProps) {
         <p style={{ margin: '10px 0' }}>✅ Public site and admin loaded</p>
         <p style={{ margin: '10px 0' }}>{db.settings.amazonAssociatesId ? '✅' : '⚠️'} Amazon Associates ID {db.settings.amazonAssociatesId ? 'configured' : 'not added yet'}</p>
         <p style={{ margin: '10px 0' }}>{db.affiliateLinks.length ? '✅' : '⚠️'} {db.affiliateLinks.length} affiliate link(s) configured</p>
-        <p style={{ margin: '10px 0' }}>{supabaseConfigured ? '✅ Supabase mode — data saves to your Supabase database.' : '⚠️ Local demo mode — Supabase env vars are not set, data stays in this browser.'}</p>
+        <p style={{ margin: '10px 0' }}>{supabaseConfigured ? '✅ Supabase mode — data saves to your Supabase database.' : '⚠️ Local mode — Supabase env vars are not set, data stays in this browser.'}</p>
         <h3 style={{ marginTop: 20 }}>Recent Activity / Error Log</h3>
         {db.activity.length ? db.activity.slice(0, 12).map((a) => (
           <p key={a.id} style={{ color: '#A0A6B2', margin: '7px 0', fontSize: 14 }}>{new Date(a.date).toLocaleString()} — {a.text}</p>

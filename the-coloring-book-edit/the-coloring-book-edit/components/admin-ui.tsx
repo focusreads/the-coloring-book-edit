@@ -1,9 +1,12 @@
 'use client';
-import { useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 
 export interface FieldDef {
   key: string; label: string; type?: 'text' | 'textarea' | 'number' | 'date' | 'select' | 'checkbox' | 'url' | 'email';
   options?: string[]; required?: boolean; rows?: number; full?: boolean; placeholder?: string;
+  /** Optional one-click helpers under a textarea: appends `snippet` to the
+   *  field value (used for internal-link markup in article content). */
+  insertLinks?: { label: string; snippet: string }[];
 }
 export function EntityForm({ fields, initial, onSave, onCancel, saveLabel = 'Save' }: {
   fields: FieldDef[]; initial: Record<string, unknown>;
@@ -29,8 +32,22 @@ export function EntityForm({ fields, initial, onSave, onCancel, saveLabel = 'Sav
         <div key={f.key} className={f.full || f.type === 'textarea' ? 'full' : ''}>
           <label htmlFor={'f-' + f.key}>{f.label}{f.required ? ' *' : ''}</label>
           {f.type === 'textarea' ? (
-            <textarea id={'f-' + f.key} rows={f.rows || 4} value={String(values[f.key] ?? '')}
-              onChange={(e) => set(f.key, e.target.value)} placeholder={f.placeholder} />
+            <>
+              <textarea id={'f-' + f.key} rows={f.rows || 4} value={String(values[f.key] ?? '')}
+                onChange={(e) => set(f.key, e.target.value)} placeholder={f.placeholder} />
+              {f.insertLinks && f.insertLinks.length > 0 && (
+                <div className="a-row" style={{ marginTop: 8, flexWrap: 'wrap' }}>
+                  <span style={{ color: '#A0A6B2', fontSize: 13 }}>Insert internal link:</span>
+                  {f.insertLinks.map((l) => (
+                    <button key={l.snippet} type="button" className="a-btn dark small"
+                      onClick={() => {
+                        const cur = String(values[f.key] ?? '');
+                        set(f.key, cur + (cur && !/\s$/.test(cur) ? ' ' : '') + l.snippet);
+                      }}>{l.label}</button>
+                  ))}
+                </div>
+              )}
+            </>
           ) : f.type === 'select' ? (
             <select id={'f-' + f.key} value={String(values[f.key] ?? '')} onChange={(e) => set(f.key, e.target.value)}>
               {(f.options || []).map((o) => <option key={o} value={o}>{o}</option>)}
@@ -105,3 +122,51 @@ export const badge = (status: string) => (
     : status === 'draft' || status === 'pending' || status === 'unchecked' || status === 'new' ? 'amber'
     : status === 'unsubscribed' || status === 'disabled' || status === 'inactive' ? 'red' : '')}>{status}</span>
 );
+
+/* In-app confirmation modal (replaces native window.confirm, which some
+   browsers/automation auto-cancel). Same dark SaaS style as the admin. */
+export interface ConfirmOptions {
+  title: string;
+  message: string;
+  confirmLabel?: string;
+  onConfirm: () => void;
+}
+const ConfirmContext = createContext<((opts: ConfirmOptions) => void) | null>(null);
+
+export function useConfirm() {
+  const confirm = useContext(ConfirmContext);
+  if (!confirm) throw new Error('useConfirm must be used inside <ConfirmProvider>');
+  return confirm;
+}
+
+export function ConfirmProvider({ children }: { children: React.ReactNode }) {
+  const [pending, setPending] = useState<ConfirmOptions | null>(null);
+  const ask = useCallback((opts: ConfirmOptions) => setPending(opts), []);
+  const close = useCallback(() => setPending(null), []);
+  useEffect(() => {
+    if (!pending) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [pending, close]);
+  return (
+    <ConfirmContext.Provider value={ask}>
+      {children}
+      {pending && (
+        <div className="a-modal-overlay" onClick={close}>
+          <div className="a-modal" role="dialog" aria-modal="true" aria-labelledby="a-modal-title"
+            onClick={(e) => e.stopPropagation()}>
+            <h2 id="a-modal-title">{pending.title}</h2>
+            <p>{pending.message}</p>
+            <div className="a-row" style={{ justifyContent: 'flex-end', marginTop: 22 }}>
+              <button className="a-btn dark" onClick={close} autoFocus>Cancel</button>
+              <button className="a-btn danger" onClick={() => { const fn = pending.onConfirm; close(); fn(); }}>
+                {pending.confirmLabel || 'Delete permanently'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </ConfirmContext.Provider>
+  );
+}

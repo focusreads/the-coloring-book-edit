@@ -4,7 +4,10 @@ export interface Book {
   id: string; title: string; slug: string; author: string; isbn: string; description: string;
   categorySlug: string; coverUrl: string; interiorImages: string; format: string; pageCount: string;
   trimSize: string; amazonUrl: string; affiliateLink: string; editorialRating: string;
-  seoTitle: string; metaDescription: string; featured: boolean; status: Status; demo: boolean; createdAt: string;
+  seoTitle: string; metaDescription: string; featured: boolean; status: Status;
+  /** Legacy flag from the removed placeholder content. Always false for real books;
+   *  public pages filter out any row still flagged, as a safety net. */
+  demo: boolean; createdAt: string;
 }
 export interface Article {
   id: string; title: string; slug: string; category: string; featuredImage: string; excerpt: string;
@@ -20,8 +23,17 @@ export interface Subscriber { id: string; email: string; date: string; consent: 
 export interface Feedback { id: string; name: string; email: string; subject: string; message: string; date: string; status: 'new' | 'read' | 'replied'; kind: string; }
 export interface AdminUser { id: string; name: string; email: string; role: 'Super Admin' | 'Editor' | 'Author'; status: 'active' | 'invited' | 'disabled'; }
 export interface AnalyticsEvent { id: string; type: 'pageview' | 'amazon_click'; path: string; label: string; source: string; date: string; }
+export interface TShirt {
+  id: string; title: string; description: string;
+  /** Original/authorized artwork only — never a copied Amazon image. */
+  imageUrl: string;
+  /** Legitimate Amazon Special Link from SiteStripe (must contain tag=). */
+  affiliateLink: string;
+  status: Status; sortOrder: number;
+}
 export interface DB {
   books: Book[]; categories: Category[]; articles: Article[]; affiliateLinks: AffiliateLink[];
+  tshirts: TShirt[];
   pins: Pin[]; boards: string[]; media: MediaFile[]; subscribers: Subscriber[]; feedback: Feedback[];
   users: AdminUser[]; events: AnalyticsEvent[]; activity: { id: string; text: string; date: string }[];
   settings: Record<string, string>; appearance: Record<string, string>; seo: Record<string, string>;

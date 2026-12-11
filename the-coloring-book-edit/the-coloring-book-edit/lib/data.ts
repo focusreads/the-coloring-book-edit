@@ -1,5 +1,5 @@
 import { getSupabase, supabaseConfigured } from './supabase';
-import { seedDB, books as seedBooks, articles as seedArticles, reviews as seedReviews } from './seed';
+import { seedDB, articles as seedArticles } from './seed';
 import {
   DB, Book, Article, Category, AffiliateLink, Pin, MediaFile, Subscriber,
   Feedback, AdminUser, AnalyticsEvent,
@@ -12,16 +12,64 @@ import {
  *  - Supabase mode (NEXT_PUBLIC_SUPABASE_URL + NEXT_PUBLIC_SUPABASE_ANON_KEY
  *    set): public pages read published rows; admin CRUD writes to the tables;
  *    analytics / newsletter / contact insert into their tables.
- *  - Local demo mode (env absent): everything falls back to the clearly
- *    labeled seed data + localStorage, so local build/preview always works.
+ *  - Local mode (env absent): categories and the real guide articles from
+ *    lib/seed.ts plus localStorage, so local build/preview always works.
  *
- * If Supabase is configured but a content table is still empty (schema just
- * run, nothing added yet), public pages fall back to the labeled demo seed
- * for that collection instead of showing a blank site. On first admin login
- * the demo books/articles/reviews are imported once into Supabase (still
- * labeled demo) so admin and public site show exactly the same content and
- * every edit/delete is real.
+ * Authentic content only: there is no placeholder/demo content anywhere.
+ * Public pages never fall back to invented books or reviews — an empty
+ * table shows an honest empty state. As a safety net, any legacy row
+ * flagged is_demo (or a review slug starting with review-demo-) is filtered
+ * out of public content.
+ *
+ * New seed articles (PENDING_SEED_ARTICLE_SLUGS): the 4 original guides are
+ * already rows in Supabase, so a newly added seed article would not appear
+ * publicly until imported. To avoid any SQL/manual step, public fetch
+ * merges those specific seed articles when their slug is missing from the
+ * published rows AND not yet marked imported. On the next admin login,
+ * ensureSeedContent() inserts any missing seed articles into Supabase
+ * (never overwriting existing rows) and records the imported slugs in
+ * site_settings ('seedArticlesImported'). From then on the database alone
+ * governs those articles, so admin edits, unpublish and delete are fully
+ * respected and nothing resurrects. When adding future seed articles, add
+ * their slugs to PENDING_SEED_ARTICLE_SLUGS.
  */
+export const PENDING_SEED_ARTICLE_SLUGS = [
+  'wildflower-t-shirts-for-garden-lovers',
+  'cozy-book-lover-t-shirts',
+  'cozy-cat-lover-t-shirts',
+];
+const SEED_IMPORTED_KEY = 'seedArticlesImported';
+
+/**
+ * Versioned seed-content update (2026-12-11 keyword/FAQ refresh).
+ * The 7 seed articles may already be Supabase rows. Their refreshed seed
+ * content (researched search phrases + FAQ sections) must reach public
+ * pages with no SQL, but must never overwrite owner admin edits.
+ * Safety rule: a database article is refreshed ONLY when its stored
+ * content still hashes exactly to the previous seed version below —
+ * proof it was never edited in admin. Any edited article is left
+ * completely untouched (public merge skips it; ensureSeedContent skips
+ * its row). Only the content column is updated; title/SEO/pin fields
+ * the owner may have edited are never overwritten.
+ */
+export const SEED_CONTENT_VERSION = '2026-12-11-keywords-faq';
+const PREVIOUS_SEED_CONTENT_HASH: Record<string, string> = {
+  'how-to-choose-an-adult-coloring-book': 'fe8e3d99',
+  'what-makes-a-good-floral-coloring-book': '5d12568a',
+  'colored-pencils-vs-markers': '44560bc2',
+  'how-to-start-coloring-as-a-beginner': 'd34d73af',
+  'wildflower-t-shirts-for-garden-lovers': '9ecd6ae0',
+  'cozy-book-lover-t-shirts': '037246ca',
+  'cozy-cat-lover-t-shirts': 'a9a5682a',
+};
+export function contentHash(text: string): string {
+  let h = 5381;
+  for (let i = 0; i < text.length; i++) h = ((h * 33) ^ text.charCodeAt(i)) >>> 0;
+  return h.toString(16).padStart(8, '0');
+}
+const isPreviousSeedContent = (slug: string, content: string) =>
+  PREVIOUS_SEED_CONTENT_HASH[slug] !== undefined &&
+  contentHash(content || '') === PREVIOUS_SEED_CONTENT_HASH[slug];
 
 type Row = Record<string, any>;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -102,6 +150,16 @@ function applySettings(db: DB, rows: Row[]) {
     if (r.key === 'appearance' && r.value) db.appearance = { ...db.appearance, ...r.value };
     if (r.key === 'seo' && r.value) db.seo = { ...db.seo, ...r.value };
     if (r.key === 'maintenance') db.maintenance = Boolean(r.value?.enabled);
+    if (r.key === 'tshirts' && Array.isArray(r.value)) {
+      db.tshirts = r.value
+        .filter((x: Row) => x && typeof x.title === 'string')
+        .map((x: Row) => ({
+          id: s(x.id), title: s(x.title), description: s(x.description),
+          imageUrl: s(x.imageUrl), affiliateLink: s(x.affiliateLink),
+          status: x.status === 'published' ? 'published' as const : 'draft' as const,
+          sortOrder: Number(x.sortOrder) || 0,
+        }));
+    }
   }
 }
 
@@ -118,19 +176,34 @@ export async function fetchPublicContent(): Promise<DB> {
       sb.from('book_reviews').select('*').eq('status', 'published').order('created_at', { ascending: false }),
       sb.from('site_settings').select('*').eq('is_secret', false),
     ]);
-    if (cats.error && books.error) return seed; // schema not run yet: labeled demo fallback
+    if (cats.error && books.error) return seed; // schema not run yet: categories + real guides only, no books
     const db = seed;
     if (cats.data?.length) db.categories = cats.data.map(mapCategory);
-    if (books.data?.length) db.books = books.data.map(mapBook);
-    const slugById = new Map((books.data || []).map((b: Row) => [b.id, b.slug]));
+    // Trust the database for books/articles/reviews, even when empty.
+    // Safety net: legacy demo-flagged rows never reach public pages.
+    db.books = (books.data || []).map(mapBook).filter((b) => !b.demo);
+    const slugById = new Map(db.books.map((b) => [b.id, b.slug]));
     const guides = (arts.data || []).map(mapArticle);
-    const reviews = (revs.data || []).map((r: Row) => mapReview(r, slugById));
-    if (guides.length || reviews.length) {
-      db.articles = [
-        ...(guides.length ? guides : seed.articles.filter((a) => a.kind === 'article')),
-        ...(reviews.length ? reviews : seed.articles.filter((a) => a.kind === 'review')),
-      ];
-    }
+    const reviews = (revs.data || []).map((r: Row) => mapReview(r, slugById))
+      .filter((a) => !a.slug.startsWith('review-demo-'));
+    // Merge newly added seed articles that are not in Supabase yet, so they
+    // are public immediately after deployment with no SQL. Once imported
+    // (marker in site_settings), the database row alone governs the article,
+    // so admin unpublish/delete is respected. See header comment.
+    const importedRow = (settings.data || []).find((r: Row) => r.key === SEED_IMPORTED_KEY);
+    const imported = new Set<string>(Array.isArray(importedRow?.value) ? importedRow.value : []);
+    const guideSlugs = new Set(guides.map((a) => a.slug));
+    const pendingSeed = seedArticles.filter((a) =>
+      a.status === 'published' && PENDING_SEED_ARTICLE_SLUGS.includes(a.slug)
+      && !guideSlugs.has(a.slug) && !imported.has(a.slug));
+    // Versioned refresh: unedited rows still carrying the previous seed
+    // content show the refreshed seed content immediately (read-only).
+    const refreshedGuides = guides.map((g) => {
+      if (!isPreviousSeedContent(g.slug, g.content)) return g;
+      const seedCopy = seedArticles.find((a) => a.slug === g.slug);
+      return seedCopy ? { ...g, content: seedCopy.content } : g;
+    });
+    db.articles = [...refreshedGuides, ...pendingSeed.map((a) => ({ ...a })), ...reviews];
     if (settings.data?.length) applySettings(db, settings.data);
     return db;
   } catch {
@@ -181,35 +254,56 @@ export async function fetchAdminDB(): Promise<DB> {
   return db;
 }
 
-/* -------- one-time demo import so admin == public from day one -------- */
+/* -------- import of missing seed articles (admin login) --------
+ * Inserts any seed article whose slug is not yet a Supabase row, so new
+ * guides/T-shirt articles become fully admin-editable with no SQL.
+ * Existing rows are never overwritten (upsert ignoreDuplicates on slug),
+ * so admin edits are preserved. Also records PENDING slugs as imported in
+ * site_settings, after which public fetch stops merging the seed copy and
+ * the database row (publish/unpublish/delete) fully governs. Returns true
+ * when rows were inserted, so the caller refetches admin data. */
 export async function ensureSeedContent(db: DB): Promise<boolean> {
   const sb = getSupabase();
   if (!sb) return false;
-  let changed = false;
-  if (!db.books.length) {
-    const rows = seedBooks.map((b) => bookToRow(b, {}));
-    const { error } = await sb.from('books').insert(rows);
-    if (error) throw new Error(`Demo book import failed: ${error.message}`);
-    changed = true;
-  }
-  if (!db.articles.some((a) => a.kind === 'article')) {
-    const { error } = await sb.from('articles').insert(seedArticles.map((a) => articleToRow(a)));
+  const [artRows, markerRow] = await Promise.all([
+    sb.from('articles').select('slug, content'),
+    sb.from('site_settings').select('value').eq('key', SEED_IMPORTED_KEY).maybeSingle(),
+  ]);
+  if (artRows.error) throw new Error(`Guide import check failed: ${artRows.error.message}`);
+  const existing = new Set((artRows.data || []).map((r: Row) => s(r.slug)));
+  // db is a fallback in case the slug query raced a just-created row.
+  db.articles.filter((a) => a.kind === 'article').forEach((a) => existing.add(a.slug));
+  const missing = seedArticles.filter((a) => !existing.has(a.slug));
+  let inserted = false;
+  if (missing.length) {
+    const { error } = await sb.from('articles')
+      .upsert(missing.map((a) => articleToRow(a)), { onConflict: 'slug', ignoreDuplicates: true });
     if (error) throw new Error(`Guide import failed: ${error.message}`);
-    changed = true;
+    inserted = true;
+    missing.forEach((a) => existing.add(a.slug));
   }
-  if (changed || !db.articles.some((a) => a.kind === 'review')) {
-    const { data: bookRows } = await sb.from('books').select('id,slug');
-    const idBySlug = new Map((bookRows || []).map((b: Row) => [b.slug, b.id]));
-    const rows = seedReviews
-      .filter((r) => idBySlug.has(r.bookSlug))
-      .map((r) => reviewToRow(r, { bookIdBySlug: idBySlug }));
-    if (rows.length && !db.articles.some((a) => a.kind === 'review')) {
-      const { error } = await sb.from('book_reviews').insert(rows);
-      if (error) throw new Error(`Review template import failed: ${error.message}`);
-      changed = true;
-    }
+  // Versioned refresh of unedited rows (see PREVIOUS_SEED_CONTENT_HASH):
+  // update only the content column, only where the stored content is
+  // still the previous seed version. Owner-edited articles are skipped.
+  for (const row of artRows.data || []) {
+    const slug = s(row.slug);
+    if (!isPreviousSeedContent(slug, s(row.content))) continue;
+    const seedCopy = seedArticles.find((a) => a.slug === slug);
+    if (!seedCopy) continue;
+    const { error } = await sb.from('articles')
+      .update({ content: seedCopy.content }).eq('slug', slug);
+    if (error) throw new Error(`Guide content refresh failed: ${error.message}`);
+    inserted = true;
   }
-  return changed;
+  const imported = new Set<string>(Array.isArray(markerRow.data?.value) ? markerRow.data.value : []);
+  const before = imported.size;
+  PENDING_SEED_ARTICLE_SLUGS.forEach((slug) => { if (existing.has(slug)) imported.add(slug); });
+  if (imported.size !== before) {
+    const { error } = await sb.from('site_settings')
+      .upsert({ key: SEED_IMPORTED_KEY, value: [...imported], is_secret: false }, { onConflict: 'key' });
+    if (error) throw new Error(`Guide import marker failed: ${error.message}`);
+  }
+  return inserted;
 }
 
 /* ---------------- app -> row mappers ---------------- */
@@ -234,7 +328,7 @@ function bookToRow(b: Book, _ctx: Ctx): Row {
     format: b.format || null, page_count: intOrNull(b.pageCount), trim_size: b.trimSize || null,
     amazon_product_url: b.amazonUrl || null, affiliate_link: b.affiliateLink || null,
     editorial_rating: numOrNull(b.editorialRating), seo_title: b.seoTitle || null,
-    meta_description: b.metaDescription || null, featured: b.featured, is_demo: b.demo, status: b.status,
+    meta_description: b.metaDescription || null, featured: b.featured, is_demo: false, status: b.status,
   }, b.id);
 }
 function articleToRow(a: Article): Row {
@@ -401,6 +495,8 @@ export async function syncDiff(prev: DB, next: DB): Promise<void> {
     settingRows.push({ key: 'seo', value: next.seo, is_secret: false });
   if (prev.maintenance !== next.maintenance)
     settingRows.push({ key: 'maintenance', value: { enabled: next.maintenance }, is_secret: false });
+  if (JSON.stringify(prev.tshirts) !== JSON.stringify(next.tshirts))
+    settingRows.push({ key: 'tshirts', value: next.tshirts.slice(0, 30), is_secret: false });
   if (settingRows.length) {
     const { error } = await sb.from('site_settings').upsert(settingRows, { onConflict: 'key' });
     if (error) errors.push(`site_settings: ${error.message}`);

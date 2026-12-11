@@ -3,47 +3,148 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { DISCLOSURE } from '@/lib/seed';
 import { fetchPublicContent } from '@/lib/data';
+import { articleSeo, siteBase } from '@/lib/seo';
 
 export const dynamic = 'force-dynamic';
 import { BookCard, Breadcrumbs, Newsletter, ShareRow, TrackPage } from '@/components/site';
-import { renderContent } from '@/lib/content';
+import { renderContent, parseFaq } from '@/lib/content';
+import { AdSenseArticleAds } from '@/components/adsense';
+
+/* Relevant category shelves for internal linking, per guide. */
+const RELATED_CATEGORIES: Record<string, [string, string][]> = {
+  'how-to-choose-an-adult-coloring-book': [
+    ['Adult Coloring Books', '/category/adult-coloring-books'],
+    ['Floral Coloring Books', '/category/floral-coloring-books'],
+    ['Cozy Coloring Books', '/category/cozy-coloring-books'],
+  ],
+  'what-makes-a-good-floral-coloring-book': [
+    ['Floral Coloring Books', '/category/floral-coloring-books'],
+    ['Botanical Coloring Books', '/category/botanical-coloring-books'],
+    ['Best Book Collections', '/collections'],
+  ],
+  'colored-pencils-vs-markers': [
+    ['Adult Coloring Books', '/category/adult-coloring-books'],
+    ['Mandala Coloring Books', '/category/mandala-coloring-books'],
+    ['Kids Coloring Books', '/category/kids-coloring-books'],
+  ],
+  'how-to-start-coloring-as-a-beginner': [
+    ['Adult Coloring Books', '/category/adult-coloring-books'],
+    ['Cozy Coloring Books', '/category/cozy-coloring-books'],
+    ['Kids Coloring Books', '/category/kids-coloring-books'],
+  ],
+  'wildflower-t-shirts-for-garden-lovers': [
+    ['Our Curated T-Shirts', '/t-shirts'],
+    ['Floral Coloring Books', '/category/floral-coloring-books'],
+    ['Botanical Coloring Books', '/category/botanical-coloring-books'],
+    ['Best Book Collections', '/collections'],
+  ],
+  'cozy-book-lover-t-shirts': [
+    ['Our Curated T-Shirts', '/t-shirts'],
+    ['Cozy Coloring Books', '/category/cozy-coloring-books'],
+    ['Best Book Collections', '/collections'],
+  ],
+  'cozy-cat-lover-t-shirts': [
+    ['Our Curated T-Shirts', '/t-shirts'],
+    ['Animal Coloring Books', '/category/animal-coloring-books'],
+    ['Cozy Coloring Books', '/category/cozy-coloring-books'],
+    ['Best Book Collections', '/collections'],
+  ],
+};
 
 export async function generateMetadata({ params }: { params: { slug: string } }): Promise<Metadata> {
   const { articles } = await fetchPublicContent();
   const a = articles.filter((x) => x.kind === 'article').find((x) => x.slug === params.slug);
   if (!a) return {};
-  return { title: a.seoTitle || a.title, description: a.metaDescription || a.excerpt,
+  const seo = articleSeo(a);
+  return {
+    title: { absolute: `${seo.seoTitle} | The Coloring Book Edit` },
+    description: seo.metaDescription,
+    keywords: seo.keywords.length ? seo.keywords : undefined,
     alternates: { canonical: `/articles/${a.slug}` },
-    openGraph: { title: a.pinTitle || a.title, description: a.pinDescription || a.excerpt, type: 'article' },
-    twitter: { card: 'summary_large_image', title: a.pinTitle || a.title, description: a.pinDescription || a.excerpt } };
+    openGraph: {
+      title: { absolute: `${seo.seoTitle} | The Coloring Book Edit` }, description: seo.metaDescription, type: 'article',
+      url: `/articles/${a.slug}`, publishedTime: a.date || undefined,
+      authors: [a.author || 'The Coloring Book Edit'],
+    },
+    twitter: { card: 'summary_large_image', title: seo.seoTitle, description: seo.metaDescription },
+  };
 }
+
 export default async function ArticlePage({ params }: { params: { slug: string } }) {
-  const { articles, books } = await fetchPublicContent();
+  const { articles, books, settings } = await fetchPublicContent();
   const a = articles.filter((x) => x.kind === 'article').find((x) => x.slug === params.slug);
   if (!a) notFound();
-  const related = books.filter((b) => b.featured).slice(0, 3);
+  const seo = articleSeo(a);
+  const base = siteBase();
+  const published = books.filter((b) => b.status === 'published');
+  const featured = published.filter((b) => b.featured);
+  const related = (featured.length ? featured : published).slice(0, 3);
+  const secretGarden = published.find((b) => b.slug === 'secret-garden-10th-anniversary-special-edition');
+  const categoryLinks = RELATED_CATEGORIES[a.slug] || [
+    ['Adult Coloring Books', '/category/adult-coloring-books'],
+    ['Best Book Collections', '/collections'],
+  ] as [string, string][];
+  const faqs = parseFaq(a.content);
+  const articleLd = {
+    '@type': 'Article',
+    headline: a.title,
+    description: seo.metaDescription,
+    keywords: seo.keywords.length ? seo.keywords.join(', ') : undefined,
+    author: { '@type': 'Organization', name: a.author || 'The Coloring Book Edit', url: base },
+    publisher: { '@type': 'Organization', name: 'The Coloring Book Edit', url: base },
+    datePublished: a.date || undefined,
+    mainEntityOfPage: { '@type': 'WebPage', '@id': `${base}/articles/${a.slug}` },
+    articleSection: a.category || 'Guides',
+  };
+  // FAQPage schema mirrors the visible FAQ section exactly (parseFaq
+  // reads it from the article content readers see). No Review/rating schema.
+  const jsonLd = faqs.length ? {
+    '@context': 'https://schema.org',
+    '@graph': [articleLd, {
+      '@type': 'FAQPage',
+      mainEntity: faqs.map((f) => ({
+        '@type': 'Question', name: f.question,
+        acceptedAnswer: { '@type': 'Answer', text: f.answer },
+      })),
+    }],
+  } : { '@context': 'https://schema.org', ...articleLd };
   return (
     <>
       <div className="narrow">
         <TrackPage label={a.title} />
-        <Breadcrumbs items={[{ label: 'Guides', href: '/reviews' }, { label: a.title }]} />
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+        <Breadcrumbs items={[{ label: 'Blog', href: '/blog' }, { label: a.title }]} />
         <article style={{ padding: '30px 0 50px' }}>
           <span className="tag">{a.category}</span>
           <h1 style={{ fontSize: 42, margin: '14px 0 10px' }}>{a.title}</h1>
           <p className="meta">{a.date} · {a.author}</p>
-          <div className="article-img" style={{ borderRadius: 18, margin: '24px 0' }} role="img" aria-label={`Vertical Pinterest image placeholder for ${a.title}. Recommended pin size 1000 by 1500 pixels.`}>
+          <div className="article-img" style={{ borderRadius: 18, margin: '24px 0' }} role="img" aria-label={`${a.title} — ${seo.focusKeyword || 'coloring book guide'} artwork`}>
             <span aria-hidden="true">🌸</span>
           </div>
           <div className="prose">{renderContent(a.content)}</div>
-          <div className="disclosure">{DISCLOSURE}</div>
+          <div className="disclosure"><strong>{DISCLOSURE}</strong> Links to books and T-shirts on this site go to Amazon; we may earn a commission at no extra cost to you.</div>
+          {/* AdSense preparation: renders nothing until a valid ca-pub- ID
+              is saved in Admin → Settings. Article pages only. */}
+          <AdSenseArticleAds publisherId={settings.adsensePublisherId} slotId={settings.adsenseSlotId} />
+          <h2 style={{ fontSize: 26, margin: '30px 0 12px' }}>Keep Exploring</h2>
+          <p>
+            Browse {categoryLinks.map(([label, href], i) => (
+              <span key={href}>{i > 0 && (i === categoryLinks.length - 1 ? ' and ' : ', ')}
+                <Link href={href}>{label}</Link></span>
+            ))}
+            {secretGarden && <> — or start with our pick,{' '}
+              <Link href={`/books/${secretGarden.slug}`}>{secretGarden.title}</Link> by {secretGarden.author}</>}.
+          </p>
           <ShareRow title={a.title} pinTitle={a.pinTitle} pinDescription={a.pinDescription} />
-          <p><Link href="/reviews">← More reviews and guides</Link></p>
+          <p><Link href="/blog">← Back to the Blog</Link> · <Link href="/reviews">Book reviews</Link></p>
         </article>
       </div>
-      <section className="section alt"><div className="wrap">
-        <div className="section-head"><h2>Editor&apos;s Picks</h2></div>
-        <div className="grid">{related.map((b) => <BookCard key={b.id} book={b} />)}</div>
-      </div></section>
+      {related.length > 0 && (
+        <section className="section alt"><div className="wrap">
+          <div className="section-head"><h2>Editor&apos;s Picks</h2></div>
+          <div className="grid">{related.map((b) => <BookCard key={b.id} book={b} />)}</div>
+        </div></section>
+      )}
       <Newsletter />
     </>
   );

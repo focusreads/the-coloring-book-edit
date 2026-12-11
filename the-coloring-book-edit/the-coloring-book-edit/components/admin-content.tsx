@@ -1,9 +1,10 @@
 'use client';
 import Link from 'next/link';
 import { useState } from 'react';
-import { DB, Book, Article, Category, AffiliateLink, Pin, uid, slugify } from '@/lib/types';
+import { DB, Book, Article, Category, AffiliateLink, MediaFile, Pin, TShirt, uid, slugify } from '@/lib/types';
+import { MAX_TSHIRTS } from '@/lib/tshirts';
 import { logActivity } from '@/lib/store';
-import { EntityForm, SearchBar, badge } from './admin-ui';
+import { EntityForm, SearchBar, badge, useConfirm } from './admin-ui';
 
 export type Update = (updater: (db: DB) => DB) => void;
 export interface SectionProps { db: DB; update: Update; notify: (m: string) => void; }
@@ -12,6 +13,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 
 /* ---------------- Books ---------------- */
 export function BooksSection({ db, update, notify }: SectionProps) {
+  const confirm = useConfirm();
   const [q, setQ] = useState(''); const [editing, setEditing] = useState<Book | null>(null);
   const list = db.books.filter((b) => `${b.title} ${b.author} ${b.categorySlug}`.toLowerCase().includes(q.toLowerCase()));
   const blank = (): Book => ({ id: uid(), title: '', slug: '', author: '', isbn: '', description: '', categorySlug: db.categories[0]?.slug || '', coverUrl: '', interiorImages: '', format: '', pageCount: '', trimSize: '', amazonUrl: '', affiliateLink: '', editorialRating: '', seoTitle: '', metaDescription: '', featured: false, status: 'draft', demo: false, createdAt: today() });
@@ -26,7 +28,7 @@ export function BooksSection({ db, update, notify }: SectionProps) {
   return (
     <div className="a-panel">
       <h2>Books Management</h2>
-      <p className="hint">Add real books with verified details only. Never invent metadata, ratings or prices. Demo entries are labeled and have no Amazon link.</p>
+      <p className="hint">Add real books with verified details only. Never invent metadata, ratings or prices. Every book here is a real, authentic entry.</p>
       <div className="a-row" style={{ marginBottom: 16 }}>
         <SearchBar value={q} onChange={setQ} placeholder="Search books…" />
         <button className="a-btn" onClick={() => setEditing(blank())}>+ Add New Book</button>
@@ -54,7 +56,6 @@ export function BooksSection({ db, update, notify }: SectionProps) {
               { key: 'seoTitle', label: 'SEO Title' },
               { key: 'metaDescription', label: 'Meta Description', type: 'textarea', rows: 2 },
               { key: 'featured', label: 'Featured Book (Editor’s Picks)', type: 'checkbox' },
-              { key: 'demo', label: 'Demo Entry', type: 'checkbox' },
             ]} />
           <div className="a-row" style={{ marginTop: 12 }}>
             <button className="a-btn dark" onClick={() => editing && save({ ...editing }, 'draft')}>Save Draft</button>
@@ -68,7 +69,7 @@ export function BooksSection({ db, update, notify }: SectionProps) {
         <tbody>{list.map((b) => (
           <tr key={b.id}>
             <td><div className="a-cover">{b.coverUrl ? <img src={b.coverUrl} alt="" /> : '🎨'}</div></td>
-            <td><strong>{b.title}</strong>{b.demo && <> <span className="a-badge amber">Demo</span></>}<br /><small style={{ color: '#A0A6B2' }}>/{b.slug}</small></td>
+            <td><strong>{b.title}</strong><br /><small style={{ color: '#A0A6B2' }}>/{b.slug}</small></td>
             <td>{b.author}</td><td>{db.categories.find((c) => c.slug === b.categorySlug)?.name || b.categorySlug}</td>
             <td>{b.createdAt}</td><td>{badge(b.status)}</td>
             <td>{b.affiliateLink ? badge('active') : <span className="a-badge amber">No link yet</span>}</td>
@@ -77,7 +78,7 @@ export function BooksSection({ db, update, notify }: SectionProps) {
               <button className="a-btn dark small" onClick={() => setEditing({ ...b })}>Edit</button>
               <button className="a-btn dark small" onClick={() => { const copy = { ...b, id: uid(), title: b.title + ' (Copy)', slug: b.slug + '-copy-' + uid().slice(0, 4), status: 'draft' as const }; update((d) => ({ ...d, books: [copy, ...d.books] })); notify('Book duplicated as draft.'); }}>Duplicate</button>
               <button className="a-btn dark small" onClick={() => { update((d) => ({ ...d, books: d.books.map((x) => x.id === b.id ? { ...x, status: x.status === 'published' ? 'draft' : 'published' } : x) })); notify(b.status === 'published' ? 'Book unpublished.' : 'Book published.'); }}>{b.status === 'published' ? 'Unpublish' : 'Publish'}</button>
-              <button className="a-btn danger small" onClick={() => { if (confirm(`Delete “${b.title}”?`)) { update((d) => ({ ...d, books: d.books.filter((x) => x.id !== b.id) })); notify('Book deleted.'); } }}>Delete</button>
+              <button className="a-btn danger small" onClick={() => confirm({ title: 'Delete this book?', message: `“${b.title}” will be permanently deleted. This cannot be undone.`, onConfirm: () => { update((d) => ({ ...d, books: d.books.filter((x) => x.id !== b.id) })); notify('Book deleted.'); } })}>Delete</button>
             </div></td>
           </tr>))}
         </tbody></table></div>
@@ -88,6 +89,7 @@ export function BooksSection({ db, update, notify }: SectionProps) {
 
 /* ---------------- Categories ---------------- */
 export function CategoriesSection({ db, update, notify }: SectionProps) {
+  const confirm = useConfirm();
   const [editing, setEditing] = useState<Category | null>(null);
   const blank = (): Category => ({ id: uid(), name: '', slug: '', description: '', imageUrl: '', seoTitle: '', seoDescription: '' });
   return (
@@ -124,7 +126,7 @@ export function CategoriesSection({ db, update, notify }: SectionProps) {
               <button className="a-btn dark small" onClick={() => setEditing({ ...c })}>Edit</button>
               <button className="a-btn danger small" onClick={() => {
                 if (bookCount > 0) { notify(`Cannot delete: ${bookCount} book(s) still use this category. Reassign them first.`); return; }
-                if (confirm(`Delete category “${c.name}”?`)) { update((d) => ({ ...d, categories: d.categories.filter((x) => x.id !== c.id) })); notify('Category deleted.'); }
+                confirm({ title: 'Delete this category?', message: `“${c.name}” will be permanently deleted. This cannot be undone.`, onConfirm: () => { update((d) => ({ ...d, categories: d.categories.filter((x) => x.id !== c.id) })); notify('Category deleted.'); } });
               }}>Delete</button>
             </div></td></tr>;
         })}</tbody></table></div>
@@ -134,6 +136,7 @@ export function CategoriesSection({ db, update, notify }: SectionProps) {
 
 /* ---------------- Articles & Reviews ---------------- */
 export function ArticlesSection({ db, update, notify, kind }: SectionProps & { kind: 'article' | 'review' }) {
+  const confirm = useConfirm();
   const [q, setQ] = useState(''); const [editing, setEditing] = useState<Article | null>(null);
   const list = db.articles.filter((a) => a.kind === kind && `${a.title} ${a.category}`.toLowerCase().includes(q.toLowerCase()));
   const blank = (): Article => ({ id: uid(), title: '', slug: '', category: kind === 'review' ? 'Book Reviews' : 'Guides', featuredImage: '', excerpt: '', content: '', relatedBooks: '', relatedArticles: '', seoTitle: '', metaDescription: '', focusKeyword: '', pinTitle: '', pinDescription: '', pinImage: '', date: today(), author: 'The Coloring Book Edit', status: 'draft', kind, bookSlug: db.books[0]?.slug || '', pros: '', cons: '', whoShouldBuy: '', verdict: '', revisions: [] });
@@ -154,7 +157,23 @@ export function ArticlesSection({ db, update, notify, kind }: SectionProps & { k
     { key: 'status', label: 'Status', type: 'select' as const, options: ['draft', 'published'] },
     { key: 'featuredImage', label: 'Featured Image URL', type: 'url' as const },
     { key: 'excerpt', label: 'Excerpt / Introduction', type: 'textarea' as const, required: true, rows: 3 },
-    { key: 'content', label: kind === 'review' ? 'Book Overview & Review (blank line = paragraph, ## = heading)' : 'Main Content (blank line = paragraph, ## = heading, - = bullet)', type: 'textarea' as const, required: true, rows: 12 },
+    {
+      key: 'content',
+      label: kind === 'review'
+        ? 'Book Overview & Review (blank line = paragraph, ## = heading, [text](/page) = internal link)'
+        : 'Main Content (blank line = paragraph, ## = heading, - = bullet, [text](/page) = internal link)',
+      type: 'textarea' as const, required: true, rows: 12,
+      // One-click internal links, fully editable in the content afterwards.
+      insertLinks: [
+        { label: 'T-Shirts page', snippet: '[our curated T-Shirts page](/t-shirts)' },
+        { label: 'Collections', snippet: '[our best book collections](/collections)' },
+        { label: 'Blog', snippet: '[the Blog](/blog)' },
+        ...db.categories.map((c) => ({ label: c.name, snippet: `[${c.name}](/category/${c.slug})` })),
+        ...db.books.filter((b) => b.slug).map((b) => ({ label: `Book: ${b.title}`, snippet: `[${b.title}](/books/${b.slug})` })),
+        ...db.articles.filter((a) => a.kind === 'article' && a.slug && a.id !== editing?.id)
+          .map((a) => ({ label: `Article: ${a.title}`, snippet: `[${a.title}](/articles/${a.slug})` })),
+      ],
+    },
     ...(kind === 'review' ? [
       { key: 'pros', label: 'Pros (one per line)', type: 'textarea' as const, rows: 4 },
       { key: 'cons', label: 'Cons (one per line)', type: 'textarea' as const, rows: 4 },
@@ -200,7 +219,7 @@ export function ArticlesSection({ db, update, notify, kind }: SectionProps & { k
               <Link className="a-btn dark small" href={kind === 'review' ? `/reviews/${a.slug}` : `/articles/${a.slug}`} target="_blank">View</Link>
               <button className="a-btn dark small" onClick={() => setEditing({ ...a })}>Edit</button>
               <button className="a-btn dark small" onClick={() => { update((d) => ({ ...d, articles: d.articles.map((x) => x.id === a.id ? { ...x, status: x.status === 'published' ? 'draft' : 'published' } : x) })); notify(a.status === 'published' ? 'Moved to draft.' : 'Published.'); }}>{a.status === 'published' ? 'Unpublish' : 'Publish'}</button>
-              <button className="a-btn danger small" onClick={() => { if (confirm(`Delete “${a.title}”?`)) { update((d) => ({ ...d, articles: d.articles.filter((x) => x.id !== a.id) })); notify('Deleted.'); } }}>Delete</button>
+              <button className="a-btn danger small" onClick={() => confirm({ title: kind === 'review' ? 'Delete this review?' : 'Delete this article?', message: `“${a.title}” will be permanently deleted. This cannot be undone.`, onConfirm: () => { update((d) => ({ ...d, articles: d.articles.filter((x) => x.id !== a.id) })); notify('Deleted.'); } })}>Delete</button>
             </div></td></tr>))}
         </tbody></table></div>
       {!list.length && <p style={{ color: '#A0A6B2', marginTop: 14 }}>Nothing here yet.</p>}
@@ -210,6 +229,7 @@ export function ArticlesSection({ db, update, notify, kind }: SectionProps & { k
 
 /* ---------------- Affiliate Links ---------------- */
 export function AffiliateSection({ db, update, notify }: SectionProps) {
+  const confirm = useConfirm();
   const [editing, setEditing] = useState<AffiliateLink | null>(null);
   const blank = (): AffiliateLink => ({ id: uid(), bookName: '', asin: '', productUrl: '', specialLink: '', trackingId: db.settings.trackingId || '', bookSlug: db.books[0]?.slug || '', articleSlug: '', status: 'unchecked', lastChecked: '' });
   const clicksFor = (slug: string) => db.events.filter((e) => e.type === 'amazon_click' && db.books.find((b) => b.slug === slug)?.title === e.label).length;
@@ -253,7 +273,7 @@ export function AffiliateSection({ db, update, notify }: SectionProps) {
                 update((d) => ({ ...d, affiliateLinks: d.affiliateLinks.map((x) => x.id === l.id ? { ...x, status: ok ? 'active' : 'inactive', lastChecked: today() } : x) }));
                 notify(ok ? 'Link format looks like an Amazon link; marked active. Full broken-link checks run server-side in production.' : 'This does not look like an Amazon link; marked inactive.');
               }}>Check Link</button>
-              <button className="a-btn danger small" onClick={() => { if (confirm('Delete this affiliate link?')) { update((d) => ({ ...d, affiliateLinks: d.affiliateLinks.filter((x) => x.id !== l.id) })); notify('Link deleted.'); } }}>Delete</button>
+              <button className="a-btn danger small" onClick={() => confirm({ title: 'Delete this affiliate link?', message: 'This affiliate link will be permanently deleted. This cannot be undone.', onConfirm: () => { update((d) => ({ ...d, affiliateLinks: d.affiliateLinks.filter((x) => x.id !== l.id) })); notify('Link deleted.'); } })}>Delete</button>
             </div></td></tr>))}
         </tbody></table></div>
       {!db.affiliateLinks.length && <p style={{ color: '#A0A6B2', marginTop: 14 }}>No affiliate links yet. Add your first legitimate Amazon Special Link after Associates approval.</p>}
@@ -264,6 +284,7 @@ export function AffiliateSection({ db, update, notify }: SectionProps) {
 
 /* ---------------- Pinterest ---------------- */
 export function PinterestSection({ db, update, notify }: SectionProps) {
+  const confirm = useConfirm();
   const [editing, setEditing] = useState<Pin | null>(null);
   const [newBoard, setNewBoard] = useState('');
   const blank = (): Pin => ({ id: uid(), title: '', description: '', imageUrl: '', destinationUrl: '', board: db.boards[0] || '', articleSlug: '', bookSlug: '', status: 'draft' });
@@ -305,12 +326,140 @@ export function PinterestSection({ db, update, notify }: SectionProps) {
               <button className="a-btn dark small" onClick={async () => { await navigator.clipboard.writeText(`${p.title}\n${p.description}\n${p.destinationUrl}`); notify('Pin content copied.'); }}>Copy Pin Content</button>
               <button className="a-btn dark small" onClick={() => setEditing({ ...p })}>Edit</button>
               <button className="a-btn dark small" onClick={() => { update((d) => ({ ...d, pins: d.pins.map((x) => x.id === p.id ? { ...x, status: x.status === 'published' ? 'draft' : 'published' } : x) })); notify(p.status === 'published' ? 'Pin marked as draft.' : 'Pin marked as published (published by you on Pinterest).'); }}>{p.status === 'published' ? 'Mark Draft' : 'Mark Published'}</button>
-              <button className="a-btn danger small" onClick={() => { if (confirm('Delete this pin draft?')) { update((d) => ({ ...d, pins: d.pins.filter((x) => x.id !== p.id) })); notify('Pin deleted.'); } }}>Delete</button>
+              <button className="a-btn danger small" onClick={() => confirm({ title: 'Delete this pin?', message: 'This pin draft will be permanently deleted. This cannot be undone.', onConfirm: () => { update((d) => ({ ...d, pins: d.pins.filter((x) => x.id !== p.id) })); notify('Pin deleted.'); } })}>Delete</button>
             </div>
           </div>
         ))}
       </div>
       {!db.pins.length && <p style={{ color: '#A0A6B2' }}>No pins planned yet. Create your first pin draft above.</p>}
+    </div>
+  );
+}
+
+/* ---------------- T-Shirts (stored in site_settings JSON, key 'tshirts') ---------------- */
+export function TShirtsSection({ db, update, notify }: SectionProps) {
+  const confirm = useConfirm();
+  const [q, setQ] = useState(''); const [editing, setEditing] = useState<TShirt | null>(null);
+  const list = [...db.tshirts]
+    .sort((a, b) => a.sortOrder - b.sortOrder || a.title.localeCompare(b.title))
+    .filter((x) => x.title.toLowerCase().includes(q.toLowerCase()));
+  const atCap = db.tshirts.length >= MAX_TSHIRTS;
+  const blank = (): TShirt => ({
+    id: uid(), title: '', description: '', imageUrl: '', affiliateLink: '',
+    status: 'draft', sortOrder: db.tshirts.length + 1,
+  });
+  const save = (v: Record<string, unknown>) => {
+    const tee = { ...(editing as TShirt), ...v, sortOrder: Number(v.sortOrder) || 0 } as TShirt;
+    const isNew = !db.tshirts.some((x) => x.id === tee.id);
+    if (isNew && atCap) return `Maximum ${MAX_TSHIRTS} T-shirts on one page. Delete or replace an existing design first.`;
+    if (tee.affiliateLink) {
+      let ok = false;
+      try {
+        const u = new URL(tee.affiliateLink);
+        ok = /(^|\.)amazon\.com$/i.test(u.hostname) && u.searchParams.has('tag');
+      } catch { ok = false; }
+      if (!ok) return 'Affiliate link must be a full amazon.com SiteStripe Special Link containing tag= (your Associates ID).';
+    }
+    if (tee.status === 'published' && !tee.affiliateLink) {
+      return 'Add the Amazon affiliate Special Link before publishing, or save as draft.';
+    }
+    update((d) => logActivity({
+      ...d,
+      tshirts: d.tshirts.some((x) => x.id === tee.id)
+        ? d.tshirts.map((x) => x.id === tee.id ? tee : x)
+        : [...d.tshirts, tee].slice(0, MAX_TSHIRTS),
+    }, `T-Shirt saved: ${tee.title}`));
+    setEditing(null); notify(`T-Shirt saved as ${tee.status}: ${tee.title}`);
+  };
+  const onImageFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]; if (!file || !editing) return;
+    if (!file.type.startsWith('image/')) { notify('Only image files are allowed.'); return; }
+    if (file.size > 1500000) { notify('Image is larger than 1.5 MB. Please compress it first — small images keep the page fast.'); return; }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = String(reader.result);
+      const item: MediaFile = {
+        id: uid(), name: file.name, folder: 'Website Assets',
+        alt: editing.title || file.name.replace(/\.[^.]+$/, '').replace(/[-_]/g, ' '),
+        size: file.size, type: file.type, dataUrl,
+        uploadedAt: new Date().toISOString().slice(0, 10),
+      };
+      update((d) => logActivity({ ...d, media: [item, ...d.media] }, `Media uploaded: ${file.name}`));
+      setEditing({ ...editing, imageUrl: dataUrl });
+      notify('Design image uploaded and added to the Media Library. Use only artwork you are authorized to use — never copied Amazon images.');
+    };
+    reader.readAsDataURL(file);
+  };
+  return (
+    <div className="a-panel">
+      <h2>T-Shirts</h2>
+      <p className="hint">
+        One page, maximum {MAX_TSHIRTS} designs ({db.tshirts.length}/{MAX_TSHIRTS} added).
+        Real designs only, with a legitimate Amazon SiteStripe Special Link containing your tag=.
+        No prices or ratings are shown. Stored in site settings — no extra setup needed.
+      </p>
+      <div className="a-row" style={{ marginBottom: 16 }}>
+        <SearchBar value={q} onChange={setQ} placeholder="Search T-shirts…" />
+        <button className="a-btn" disabled={atCap}
+          onClick={() => atCap
+            ? notify(`Maximum ${MAX_TSHIRTS} T-shirts reached. Delete or replace an existing design first.`)
+            : setEditing(blank())}>
+          + Add New T-Shirt
+        </button>
+        {atCap && <span className="a-badge amber">Page full — {MAX_TSHIRTS}/{MAX_TSHIRTS}</span>}
+      </div>
+      {editing && (
+        <div className="a-panel" style={{ background: '#171B24' }}>
+          <h3 style={{ marginBottom: 8 }}>{db.tshirts.some((x) => x.id === editing.id) ? 'Edit T-Shirt' : 'Add New T-Shirt'}</h3>
+          <EntityForm initial={{ ...editing }} onCancel={() => setEditing(null)} saveLabel="Save T-Shirt"
+            onSave={(v) => save(v)} fields={[
+              { key: 'title', label: 'T-Shirt Title', required: true },
+              { key: 'description', label: 'Short Description', type: 'textarea', rows: 3, required: true },
+              { key: 'imageUrl', label: 'Design Image URL (original/authorized artwork only)', placeholder: 'https://… or upload below' },
+              { key: 'affiliateLink', label: 'Amazon Affiliate Special Link (must contain tag=)', type: 'url', placeholder: 'https://www.amazon.com/…&tag=yourtag-20' },
+              { key: 'status', label: 'Publication Status', type: 'select', options: ['draft', 'published'] },
+              { key: 'sortOrder', label: 'Sort Order (1 = first)', type: 'number' },
+            ]} />
+          <div className="a-form" style={{ marginTop: 6 }}>
+            <div>
+              <label>Or Upload Design Image (max 1.5 MB)</label>
+              <input type="file" accept="image/*" onChange={onImageFile} />
+            </div>
+            {editing.imageUrl && (
+              <div>
+                <label>Current Image</label>
+                <div className="a-thumb" style={{ maxWidth: 180 }}><img src={editing.imageUrl} alt={editing.title || 'T-Shirt design'} /></div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+      <div className="a-table-wrap"><table className="a-table">
+        <thead><tr><th>Design</th><th>Title</th><th>Order</th><th>Status</th><th>Amazon Link</th><th>Actions</th></tr></thead>
+        <tbody>{list.map((tee) => (
+          <tr key={tee.id}>
+            <td><div className="a-cover">{tee.imageUrl ? <img src={tee.imageUrl} alt="" /> : '👕'}</div></td>
+            <td><strong>{tee.title}</strong><br /><small style={{ color: '#A0A6B2' }}>{tee.description}</small></td>
+            <td>{tee.sortOrder}</td><td>{badge(tee.status)}</td>
+            <td>{tee.affiliateLink ? badge('active') : <span className="a-badge amber">No link yet</span>}</td>
+            <td><div className="a-row">
+              <button className="a-btn dark small" onClick={() => setEditing({ ...tee })}>Edit</button>
+              <button className="a-btn dark small" onClick={() => {
+                if (tee.status !== 'published' && !tee.affiliateLink) { notify('Add the Amazon affiliate Special Link before publishing.'); return; }
+                update((d) => ({ ...d, tshirts: d.tshirts.map((x) => x.id === tee.id ? { ...x, status: x.status === 'published' ? 'draft' as const : 'published' as const } : x) }));
+                notify(tee.status === 'published' ? 'T-Shirt unpublished.' : 'T-Shirt published.');
+              }}>{tee.status === 'published' ? 'Unpublish' : 'Publish'}</button>
+              <button className="a-btn danger small" onClick={() => confirm({
+                title: 'Delete this T-Shirt?',
+                message: `“${tee.title}” will be permanently deleted. This cannot be undone.`,
+                onConfirm: () => { update((d) => ({ ...d, tshirts: d.tshirts.filter((x) => x.id !== tee.id) })); notify('T-Shirt deleted.'); },
+              })}>Delete</button>
+            </div></td>
+          </tr>))}
+        </tbody></table></div>
+      {!list.length && <p style={{ color: '#A0A6B2', marginTop: 14 }}>
+        No T-shirts yet. Add your first real design with its Amazon SiteStripe link — the public page shows an honest empty state until one is published.
+      </p>}
     </div>
   );
 }

@@ -3,46 +3,21 @@ import { DB, Book, Article, Category } from './types';
 export const DISCLOSURE = 'As an Amazon Associate I earn from qualifying purchases.';
 
 export const categories: Category[] = [
-  ['Adult Coloring Books', 'adult-coloring-books', 'Relaxing, detailed designs made for grown-up coloring time.'],
-  ['Floral Coloring Books', 'floral-coloring-books', 'Botanical pages filled with flowers, leaves and garden scenes.'],
-  ['Cozy Coloring Books', 'cozy-coloring-books', 'Warm, gentle scenes for slow evenings and quiet weekends.'],
-  ['Mandala Coloring Books', 'mandala-coloring-books', 'Symmetrical patterns for calm, focused coloring sessions.'],
-  ['Kids Coloring Books', 'kids-coloring-books', 'Friendly, simple pages young artists can enjoy with confidence.'],
-  ['Animal Coloring Books', 'animal-coloring-books', 'From woodland creatures to beloved pets, in every style.'],
-  ['Botanical Coloring Books', 'botanical-coloring-books', 'Plants, herbs and nature studies to color leaf by leaf.'],
-  ['Seasonal Coloring Books', 'seasonal-coloring-books', 'Pages that celebrate the seasons and special occasions.'],
+  ['Adult Coloring Books', 'adult-coloring-books', 'The best adult coloring books for stress relief and relaxation — detailed, calming designs made for grown-up coloring time.'],
+  ['Floral Coloring Books', 'floral-coloring-books', 'Floral and flower coloring books for adults: botanical blooms, wildflowers, bouquets and garden scenes to color.'],
+  ['Cozy Coloring Books', 'cozy-coloring-books', 'Cozy coloring books with cute, bold-and-easy scenes — reading nooks, cafés and hygge corners for slow evenings.'],
+  ['Mandala Coloring Books', 'mandala-coloring-books', 'Mandala coloring books for adults: relaxing symmetrical patterns, from bold-and-easy beginner pages to intricate designs.'],
+  ['Kids Coloring Books', 'kids-coloring-books', 'The best coloring books for kids ages 4-8 and beyond: cute animals, simple bold pages and gift-ready favorites.'],
+  ['Animal Coloring Books', 'animal-coloring-books', 'Animal coloring books from cute cats and woodland creatures to beloved pets, in easy and detailed styles.'],
+  ['Botanical Coloring Books', 'botanical-coloring-books', 'Botanical coloring books of plants, herbs, wildflowers and nature studies to color leaf by leaf.'],
+  ['Seasonal Coloring Books', 'seasonal-coloring-books', 'Seasonal coloring books for Christmas, autumn, spring and special occasions — cozy pages for every time of year.'],
 ].map(([name, slug, description], i) => ({
   id: 'cat-' + (i + 1), name, slug, description, imageUrl: '',
   seoTitle: `${name} | The Coloring Book Edit`,
   seoDescription: `${description} Browse curated picks and original editorial notes.`,
 }));
 
-const demoBook = (n: number, theme: string, categorySlug: string, featured = false): Book => ({
-  id: 'book-demo-' + n,
-  title: `Demo Entry ${n} — ${theme} Coloring Book`,
-  slug: `demo-${theme.toLowerCase().replace(/[^a-z]+/g, '-')}-coloring-book-${n}`,
-  author: 'To be added by the owner',
-  isbn: '', demo: true, featured, status: 'published',
-  description: 'This is a clearly labeled demo entry so the design and admin tools can be tested. Replace it in the admin panel with a real book, its verified details, an authorized cover image, and a legitimate Amazon Special Link before promoting it.',
-  categorySlug, coverUrl: '', interiorImages: '', format: '', pageCount: '', trimSize: '',
-  amazonUrl: '', affiliateLink: '', editorialRating: '',
-  seoTitle: '', metaDescription: '', createdAt: '2026-12-11',
-});
-
-export const books: Book[] = [
-  demoBook(1, 'Floral', 'floral-coloring-books', true),
-  demoBook(2, 'Botanical Garden', 'botanical-coloring-books', true),
-  demoBook(3, 'Cozy Cottage', 'cozy-coloring-books', true),
-  demoBook(4, 'Relaxing Mandala', 'mandala-coloring-books'),
-  demoBook(5, 'Woodland Animal', 'animal-coloring-books'),
-  demoBook(6, 'Cute Kids', 'kids-coloring-books'),
-  demoBook(7, 'Adult Relaxation', 'adult-coloring-books', true),
-  demoBook(8, 'Seasonal', 'seasonal-coloring-books'),
-  demoBook(9, 'Floral Wreath', 'floral-coloring-books'),
-  demoBook(10, 'Cozy Reading Nook', 'cozy-coloring-books'),
-  demoBook(11, 'Mandala Garden', 'mandala-coloring-books'),
-  demoBook(12, 'Kids Animal Friends', 'kids-coloring-books'),
-];
+export const books: Book[] = [];
 
 const article = (a: Partial<Article> & Pick<Article, 'id' | 'title' | 'slug' | 'excerpt' | 'content'>): Article => ({
   category: 'Guides', featuredImage: '', relatedBooks: '', relatedArticles: '', seoTitle: '',
@@ -57,13 +32,20 @@ export const articles: Article[] = [
     id: 'art-1', title: 'How to Choose an Adult Coloring Book', slug: 'how-to-choose-an-adult-coloring-book',
     excerpt: 'Paper, binding, line weight and design style — a calm, practical checklist before you buy your next coloring book.',
     focusKeyword: 'adult coloring books',
-    content: `Choosing an adult coloring book is easier when you start with how you actually like to color, rather than with the prettiest cover.
+    seoTitle: 'How to Choose an Adult Coloring Book | Adult Coloring Books Guide',
+    metaDescription: 'Choosing among the best adult coloring books for stress relief? Compare paper, binding, line weight and design style with this calm checklist before you buy.',
+    pinTitle: 'How to Choose an Adult Coloring Book for Stress Relief',
+    pinDescription: 'Best adult coloring books for anxiety and relaxation: paper, single-sided pages, bold-and-easy vs detailed designs, and a simple buying checklist. Contains affiliate links.',
+    content: `Choosing an adult coloring book is easier when you start with how you actually like to color, rather than with the prettiest cover. Whether you are searching for the best adult coloring books for stress relief, an easy coloring book for adults to unwind with after work, or a thoughtful coloring book gift for women, the same few checks separate a book you finish from one that gathers dust.
 
 ## Start with the designs you will finish
 Look for themes you naturally return to: flowers, cozy interiors, animals, patterns or landscapes. A book you open often is worth more than a famous book that stays on the shelf. Check whether the pages feel varied enough to stay interesting, but consistent enough that the book has a clear mood.
 
 ## Check the paper and the tools you own
 Colored pencils work on most papers. Water-based markers need thicker paper and a protective sheet behind the page, while alcohol markers usually bleed through ordinary coloring-book paper. If you love markers, look for single-sided pages and paper described by the publisher as suitable for your tools. Always test on a corner or a spare page first.
+
+## Bold and easy, detailed, or large print?
+Line weight and detail decide how a page feels. Bold and easy coloring books with thick outlines and big open spaces are the most relaxing on tired evenings, and large print coloring books are a kind choice for seniors or anyone who dislikes squinting at tiny details. Intricate floral and mandala pages reward a slow, focused session. Many colorists keep one of each.
 
 ## Look at line weight and detail
 Fine lines and tiny spaces reward patience and sharp pencils. Bolder lines and larger shapes are more relaxing when you are tired or coloring in short sessions. Neither is better; the right choice is the one that matches your eyes, your tools and your available time.
@@ -72,13 +54,27 @@ Fine lines and tiny spaces reward patience and sharp pencils. Bolder lines and l
 A book that lies flat is easier to color near the center. Spiral and lay-flat bindings are comfortable on a desk, while glued bindings can feel more like a keepsake book. Think about whether you color at a table, on the sofa, or while traveling.
 
 ## A simple buying checklist
-Before you buy, confirm the format, page count and trim size from the publisher listing, look at any legitimate preview pages, and read the description for paper and printing details. Then choose one book, finish a few pages, and let that experience guide your next purchase.`,
+Before you buy, confirm the format, page count and trim size from the publisher listing, look at any legitimate preview pages, and read the description for paper and printing details. Then choose one book, finish a few pages, and let that experience guide your next purchase.
+
+## Frequently asked questions
+### Are adult coloring books good for anxiety and stress relief?
+Many people find coloring calming because it gives the mind one gentle, absorbing task. It is a relaxing hobby, not a medical treatment — choose pages you can finish, like bold and easy designs, on anxious evenings.
+
+### Do markers bleed through coloring book pages?
+Alcohol markers usually bleed through ordinary coloring-book paper. Water-based markers are gentler but can still show through thin pages, so look for single-sided pages and slip a spare sheet behind the page you are coloring.
+
+### What is a good coloring book gift for mom or grandma?
+Match the book to her eyes and interests: large print floral or garden designs for easy, cheerful sessions, or a cozy scene book if she loves home and baking themes. Add a small set of colored pencils and the gift is complete.`, 
   }),
   article({
     id: 'art-2', title: 'What Makes a Good Floral Coloring Book?', slug: 'what-makes-a-good-floral-coloring-book',
     excerpt: 'From botanical accuracy to page composition, here is what separates a satisfying floral coloring book from a frustrating one.',
     focusKeyword: 'floral coloring books',
-    content: `A good floral coloring book balances beauty with breathing room. The flowers should invite color, not fight it.
+    seoTitle: 'What Makes a Good Floral Coloring Book? | Floral Coloring Books',
+    metaDescription: 'What separates the best flower coloring books for adults from frustrating ones? Botanical composition, wildflowers, line quality and paper for layering.',
+    pinTitle: 'What Makes a Good Floral Coloring Book for Adults?',
+    pinDescription: 'Floral and botanical coloring books explained: bouquets, wildflowers, garden scenes, line quality and paper that layers beautifully. Contains affiliate links.',
+    content: `A good floral coloring book balances beauty with breathing room. The best flower coloring books for adults — whether botanical studies, wildflower meadows or a whole garden to wander — share the same quiet qualities, and knowing them makes choosing your next floral coloring book much easier. The flowers should invite color, not fight it.
 
 ## Composition you can read at a glance
 Strong floral pages have a clear focal flower or bouquet, supporting leaves, and some quiet background space. When every centimeter is equally detailed, the finished page can look busy no matter how carefully you color. White space is not emptiness; it is what makes the colored flowers glow.
@@ -92,14 +88,31 @@ The most satisfying floral books mix single large blooms, wreaths, bouquets, gar
 ## Paper for layering
 Flowers invite layering: a pale base, a deeper shadow, and a bright edge. Paper with a little tooth holds colored pencil layers well. If you prefer markers, prioritize single-sided printing and thicker stock, and always place a spare sheet behind the page.
 
+## Botanical, wildflower, or garden scenes?
+Botanical coloring books suit gardeners who love recognizable plants. Wildflower books feel freer and more meadow-like, with mixed blooms and butterflies. Garden scene books tell a small story on every page — a gate, a path, a bench among roses. None is better; pick the mood you want to sit inside.
+
 ## Choosing your first floral book
-Start with the flowers you love in real life. Gardeners often enjoy botanical accuracy, while decorative colorists may prefer stylized bouquets and patterns. Either way, choose a book whose pages you can imagine finishing — that is the real test of a good floral coloring book.`,
+Start with the flowers you love in real life. Gardeners often enjoy botanical accuracy, while decorative colorists may prefer stylized bouquets and patterns. Either way, choose a book whose pages you can imagine finishing — that is the real test of a good floral coloring book.
+
+## Frequently asked questions
+### What is the best flower coloring book for adults?
+The best one is the style you will finish: botanical accuracy for gardeners, loose wildflowers for a free, summery feel, or detailed garden scenes for slow, absorbing sessions. Check preview pages for line quality before you buy.
+
+### Are floral coloring books relaxing?
+Yes — flowers are forgiving to color, because petals can be any shade you like and leaves are happy in almost any green. That freedom makes floral pages a gentle choice for stress relief.
+
+### Colored pencils or markers for flower pages?
+Pencils layer petals beautifully and rarely bleed through. Markers give bold, flat blooms but need single-sided pages and a protective sheet behind the page.`, 
   }),
   article({
     id: 'art-3', title: 'Colored Pencils vs. Markers: Which Should You Use?', slug: 'colored-pencils-vs-markers',
     excerpt: 'Pencils layer and blend; markers are bold and fast. A friendly comparison to help you pick tools for each coloring book.',
     focusKeyword: 'coloring books for adults',
-    content: `Colored pencils and markers create very different coloring experiences. Many colorists end up loving both, for different pages.
+    seoTitle: 'Colored Pencils vs. Markers for Coloring Books for Adults',
+    metaDescription: 'Colored pencils vs markers for coloring books for adults: which is better, bleed-through, water-based vs alcohol markers, and what beginners should buy first.',
+    pinTitle: 'Colored Pencils vs Markers: Which Is Better for Coloring Books?',
+    pinDescription: 'Do markers bleed through coloring book pages? Pencils vs water-based and alcohol markers, gel pens, and matching the tool to the paper. Contains affiliate links.',
+    content: `Colored pencils vs markers is the first question most new colorists ask, and the honest answer is that they create very different coloring experiences. The best markers for coloring books and the best colored pencils for adult coloring each win on different pages. Many colorists end up loving both, for different pages.
 
 ## Colored pencils: control and softness
 Pencils let you build color slowly, layer shadows, and blend petals or fur with gentle pressure. They rarely bleed through paper, travel well, and make it easy to stop and restart. The trade-off is speed: filling a large background with pencils takes patience, and very smooth paper can limit how many layers you can add.
@@ -111,13 +124,27 @@ Water-based markers lay down bright, flat color quickly and are wonderful for bo
 Gel pens shine in small details, mandalas and highlights. Fineliners help redefine an edge after coloring. A small set of each can elevate a page without a big investment.
 
 ## Match the tool to the page
-Choose pencils for detailed florals, animals and soft shading. Choose markers for large shapes, cozy scenes with flat color, and pages you want to finish in one sitting. And whatever you choose, test on a hidden corner first — two minutes of testing can save a favorite page.`,
+Choose pencils for detailed florals, animals and soft shading. Choose markers for large shapes, cozy scenes with flat color, and pages you want to finish in one sitting. And whatever you choose, test on a hidden corner first — two minutes of testing can save a favorite page.
+
+## Frequently asked questions
+### Are markers or colored pencils better for coloring books?
+Pencils are the safer all-purpose choice: precise, layerable and almost never bleeding through. Markers are faster and bolder, but the paper decides — they suit single-sided pages and large, open shapes.
+
+### Do alcohol markers bleed through coloring book paper?
+Usually, yes. Alcohol ink soaks into ordinary book paper, so save alcohol markers for single-sided books with a protective sheet underneath, or for pages printed on marker paper.
+
+### What should a beginner buy first?
+A modest set of colored pencils. They work in almost any coloring book, travel well, and teach you layering — then add a few water-based markers later for bold, flat color.`, 
   }),
   article({
     id: 'art-4', title: 'How to Start Coloring as a Beginner', slug: 'how-to-start-coloring-as-a-beginner',
     excerpt: 'A gentle first-week plan: one book, a small set of pencils, good light, and pages you can actually finish.',
-    focusKeyword: 'best coloring books for kids and beginners',
-    content: `Starting to color as an adult should feel restful, not like another hobby you have to be good at. Keep the first week deliberately small.
+    focusKeyword: 'coloring books for beginners',
+    seoTitle: 'How to Start Coloring as a Beginner | Coloring Books for Beginners',
+    metaDescription: 'The best coloring books for beginners are easy and finishable. A gentle first-week plan: one bold-and-easy book, a small pencil set and calm short sessions.',
+    pinTitle: 'How to Start Coloring as a Beginner (Easy First Week)',
+    pinDescription: 'Coloring books for beginners: choose an easy bold-and-easy book, a small pencil set, good light and pages you can actually finish. Contains affiliate links.',
+    content: `Starting to color as an adult should feel restful, not like another hobby you have to be good at. The best coloring books for beginners are easy coloring books for adults with bold lines and generous spaces — pages you can finish and feel proud of. Keep the first week deliberately small.
 
 ## Pick one book and a small tool set
 Choose a theme you already love and a modest set of colored pencils or water-based markers. You do not need a hundred colors to begin; twelve to twenty-four well-chosen colors teach you more than a giant set you feel guilty about.
@@ -132,42 +159,176 @@ Begin with a page that has large shapes and a clear focal point. Finishing a pag
 Fifteen calm minutes counts. Put on music or a podcast, color one flower or one corner, and stop while it still feels good. There is no rule that a page must be finished in one sitting, and no prize for staying inside every line.
 
 ## Notice what you enjoy
-After a few pages you will know whether you prefer pencils or markers, detail or bold shapes, florals or cozy scenes. Let that guide your next book. Coloring works best when it fits your life, not when it becomes another obligation.`,
+After a few pages you will know whether you prefer pencils or markers, detail or bold shapes, florals or cozy scenes. Let that guide your next book. Coloring works best when it fits your life, not when it becomes another obligation.
+
+## Frequently asked questions
+### How do I start coloring as an adult beginner?
+Pick one easy, bold-and-easy coloring book in a theme you love, a small set of colored pencils, and a comfortable, well-lit corner. Color for fifteen calm minutes and stop while it still feels good.
+
+### What do I need to start coloring?
+Just a book, pencils or water-based markers, and a sharpener. You do not need expensive supplies or hundreds of colors to begin.
+
+### Is coloring good for stress relief?
+Many adults find a short coloring session relaxing, especially with simple, finishable pages. Think of it as a calm hobby that fits into an evening, not another task to perfect.`, 
+  }),
+  article({
+    id: 'art-5', title: 'Wildflower T-Shirts for Garden Lovers', slug: 'wildflower-t-shirts-for-garden-lovers',
+    category: 'T-Shirt Guides',
+    excerpt: 'How to choose a wildflower shirt you will actually wear: vintage botanical prints, soft cottagecore florals, fabric, fit and colors that pair with everything.',
+    focusKeyword: 'wildflower shirt',
+    seoTitle: 'Wildflower T-Shirts for Garden Lovers | Floral T Shirts for Women',
+    metaDescription: 'Looking for a wildflower shirt? Choose floral t shirts for women with vintage botanical prints, soft fabric and a flattering fit — plus our curated picks.',
+    pinTitle: 'Wildflower T-Shirts for Garden Lovers Who Also Love to Color',
+    pinDescription: 'Vintage botanical prints, cottagecore florals and soft garden tees for women — how to choose a wildflower shirt you will wear all season. Contains affiliate links.',
+    relatedBooks: 'secret-garden-10th-anniversary-special-edition',
+    relatedArticles: 'cozy-book-lover-t-shirts, cozy-cat-lover-t-shirts, what-makes-a-good-floral-coloring-book',
+    content: `If your favorite coloring pages are full of flowers, a wildflower shirt is probably already your style. The best floral t shirts for women feel like a garden you can wear: soft colors, a hand-drawn bouquet, and nothing stiff or costume-like. Here is how to choose one you will reach for again and again.
+
+## Start with the print style you love
+Vintage botanical prints — a centered bouquet of wildflowers with a slightly faded, pressed-flower feel — are the most timeless choice and pair well with jeans, skirts and cardigans. Cottagecore designs add butterflies, dragonflies or a garden gate for a softer, storybook mood. If you prefer something playful, look for a single sunflower with a bee, or a dandelion with a gentle "make a wish" feeling. Choose the artwork first; a print you genuinely love is the one you will wear.
+
+## Fabric and fit matter more than the design
+A beautiful print on scratchy fabric stays in the drawer. Look for soft cotton or cotton-blend tees, and read the size chart rather than guessing — women's tee sizing varies a lot between sellers, so checking the measurements (and recent buyer comments about fit) saves disappointment. A relaxed or slightly boxy cut suits garden days and coloring afternoons; a fitted v-neck dresses the same print up a little.
+
+## A gift for a garden lover
+A wildflower tee is one of the easiest gifts for a garden lover, plant mom or flower-loving friend — especially for Mother's Day, a birthday, or a spring thank-you. Choose a color she already wears and a relaxed fit, and you rarely go wrong.
+
+## Colors that work with your wardrobe
+Cream, ivory, sage and soft washed green are the natural home for wildflower artwork, and they echo the palette of our [floral coloring books](/category/floral-coloring-books). If your wardrobe is mostly dark, a charcoal or deep forest tee makes pale flowers glow. Avoid very bright base colors, which can fight with delicate botanical linework.
+
+## Our curated wildflower picks
+We keep a small, hand-picked selection on our [T-Shirts page](/t-shirts), chosen to sit comfortably beside the books we recommend — no random designs, only the floral, garden and cozy styles our readers already love. As an Amazon Associate I earn from qualifying purchases. If you are shopping for a gardener, a wildflower tee pairs beautifully with a floral coloring book from our [best book collections](/collections), or with a garden classic like [Secret Garden by Johanna Basford](/books/secret-garden-10th-anniversary-special-edition).
+
+## More cozy styles to explore
+Readers who love flowers often love books and cats too, so we also wrote guides to [cozy book lover t-shirts](/articles/cozy-book-lover-t-shirts) and [cute cat lover t-shirts for women](/articles/cozy-cat-lover-t-shirts). You can browse all of our guides on [the Blog](/blog), and if you want to color the flowers as well as wear them, start with our [botanical coloring books](/category/botanical-coloring-books).
+
+## Find your wildflower shirt
+Ready to look? Browse [our curated wildflower and floral t-shirts](/t-shirts) and pick the bouquet that feels like you — then come back and color a garden to match.
+
+## Frequently asked questions
+### What is a good gift for a garden lover?
+A soft wildflower shirt in a color she already wears, paired with a floral coloring book, makes a thoughtful gift for a gardener, plant mom or flower lover.
+
+### Do wildflower shirts run true to size?
+Women's tee sizing varies a lot between sellers, so always check the size chart and recent buyer comments; size up for a relaxed, garden-day fit.
+
+### What colors go with a floral tee?
+Cream, ivory, sage and washed green suit botanical prints and pair with jeans, skirts and cardigans all season.`, 
+  }),
+  article({
+    id: 'art-6', title: 'Cozy Book Lover T-Shirts for Readers', slug: 'cozy-book-lover-t-shirts',
+    category: 'T-Shirt Guides',
+    excerpt: 'Bookish t shirts with a cozy, floral twist: book stacks with wildflowers, teacups and reading nooks — how to choose a book lover shirt that feels like you.',
+    focusKeyword: 'book lover shirt',
+    seoTitle: 'Cozy Book Lover T-Shirts | Bookish T Shirts for Women Readers',
+    metaDescription: 'Choose a cozy book lover shirt: floral bookish t shirts, book stacks, teacups and reading-nook designs for women who read — plus our curated picks.',
+    pinTitle: 'Cozy Book Lover Tees for Your Reading Nook',
+    pinDescription: 'Floral bookish t-shirts for women readers: book stacks with wildflowers, teacups and cozy reading designs. Contains affiliate links.',
+    relatedArticles: 'wildflower-t-shirts-for-garden-lovers, cozy-cat-lover-t-shirts, how-to-choose-an-adult-coloring-book',
+    content: `Some of our favorite visitors come for the coloring books and stay for the reading. If that sounds like you, a book lover shirt with a cozy, floral twist is a natural next favorite — less of a slogan, more of a small portrait of your reading life.
+
+## The designs that feel most "bookish"
+The loveliest bookish t shirts right now borrow from the reading nook itself: a stack of books with wildflowers growing out of the pages, an open book with a teacup beside it, or a gentle line like "just one more chapter" in a soft vintage typeface. Floral details keep the design pretty enough for everyday wear, not just book club. Avoid designs that copy famous book covers or author artwork — original, generic book illustrations age better and respect the artists.
+
+## Fit for reading, coloring and everything between
+Choose soft cotton or a cotton blend with a relaxed cut; you will wear this shirt curled up with a book as often as you wear it out. Check the seller's size chart before ordering, because women's sizes vary widely, and look at buyer comments about whether the print cracks or fades. Cream, sage, dusty rose and washed denim tones suit bookish artwork and match the calm mood of our [cozy coloring books](/category/cozy-coloring-books).
+
+## A gift for a book lover
+A book lover shirt is a safe, personal gift for readers, librarians, teachers and book club members — the floral, cozy designs feel thoughtful rather than jokey, which is why they get kept and worn.
+
+## A gift readers actually keep
+Book lover shirts make easy gifts for teachers, librarians and book-club friends, especially paired with a book. Our [best book collections](/collections) are a good place to find a pairing, and if your reader also colors, [Secret Garden by Johanna Basford](/books/secret-garden-10th-anniversary-special-edition) is the floral classic we recommend most.
+
+## Our curated bookish picks
+We keep our selection small and on-theme on our [T-Shirts page](/t-shirts): floral, cozy, readerly designs only, chosen the same way we choose books. As an Amazon Associate I earn from qualifying purchases. Because the page is curated rather than endless, you can compare every design in a minute or two and pick with confidence.
+
+## Keep exploring cozy ideas
+If flowers are your first love, read our guide to [wildflower t-shirts for garden lovers](/articles/wildflower-t-shirts-for-garden-lovers); cat people will enjoy our [cozy cat lover t-shirts](/articles/cozy-cat-lover-t-shirts). All of our reading and coloring guides live on [the Blog](/blog), and new readers can start with [how to choose an adult coloring book](/articles/how-to-choose-an-adult-coloring-book).
+
+## Find your book lover shirt
+Browse [our curated book lover t-shirts](/t-shirts), choose the design that looks like your reading corner, and then settle in with a good book — one more chapter is always allowed.
+
+## Frequently asked questions
+### What is a good gift for a book lover?
+A cozy floral bookish shirt, ideally paired with a book or coloring book, suits readers, librarians, teachers and book club friends for birthdays and holidays.
+
+### What do book club members wear?
+Soft, relaxed tees with book stacks, wildflowers or a gentle reading phrase — comfortable for a long discussion and pretty enough for photos.
+
+### How do I choose the right size in a bookish tee?
+Check the seller's size chart rather than guessing, and read buyer comments about fit and print quality before ordering.`, 
+  }),
+  article({
+    id: 'art-7', title: 'Cozy Cat Lover T-Shirts for Cat Moms', slug: 'cozy-cat-lover-t-shirts',
+    category: 'T-Shirt Guides',
+    excerpt: 'Cute cat t shirts for women, the cozy way: cats in wildflowers, cats asleep on books, and black cats with floral wreaths — plus how to choose well.',
+    focusKeyword: 'cat lover shirt',
+    seoTitle: 'Cozy Cat Lover T-Shirts | Cute Cat T Shirts for Women',
+    metaDescription: 'Choose a cozy cat lover shirt: cute cat t shirts for women with flowers, books and garden scenes — soft, giftable designs plus our curated picks.',
+    pinTitle: 'Cat + Flower Tees for Cozy Coloring Days',
+    pinDescription: 'Cute cat t-shirts for women: cats in wildflowers, cats on books and floral wreath designs for cat moms. Contains affiliate links.',
+    relatedArticles: 'wildflower-t-shirts-for-garden-lovers, cozy-book-lover-t-shirts',
+    content: `Cats have a way of appearing in every cozy scene — asleep on the books, sitting in the garden, supervising the coloring pencils. A cat lover shirt in the same soft style lets you wear that mood, without the loud meme prints that date so quickly.
+
+## The cozy cat designs we look for
+The prettiest cute cat t shirts for women keep the artwork gentle: a cat sitting among wildflowers, a black cat framed by a floral wreath, a cat asleep on a stack of books, or a garden cat chasing a butterfly. These designs sit naturally beside our [animal coloring books](/category/animal-coloring-books) and [cozy coloring books](/category/cozy-coloring-books), which is exactly why we chose them. Skip anything that copies a famous cartoon cat or a well-known illustrator's work.
+
+## A gift for a cat mom
+A floral cat shirt is a sweet gift for a cat mom or cat lady — for Mother's Day, a birthday, a new-cat adoption, or just because. Mid-tone colors and a relaxed fit make it an easy, safe choice.
+
+## Fabric, fit and cat-hair reality
+Soft cotton blends are kind to skin and wash well, which matters when your shirt doubles as a cat bed. Mid-tone colors — sage, cream, dusty blue, washed charcoal — hide light cat hair better than pure black or white, and they flatter floral artwork. Always check the size chart and recent buyer comments; women's tee sizing is inconsistent, and a relaxed fit is the most forgiving choice for everyday wear.
+
+## Our curated cat picks
+Our [T-Shirts page](/t-shirts) holds a small, hand-picked set of cat, floral and bookish designs — the same careful curation we use for books, with no random prints. As an Amazon Associate I earn from qualifying purchases. For a cat mom gift, pair a tee with a coloring book from our [best book collections](/collections); flower lovers will also enjoy [Secret Garden by Johanna Basford](/books/secret-garden-10th-anniversary-special-edition).
+
+## More styles in the same cozy world
+Gardeners should see our guide to [wildflower t-shirts for garden lovers](/articles/wildflower-t-shirts-for-garden-lovers), and readers will love our [cozy book lover t-shirts](/articles/cozy-book-lover-t-shirts). Every guide we publish is collected on [the Blog](/blog), so you can wander from cats to flowers to books in one sitting.
+
+## Find your cat lover shirt
+Browse [our curated cat lover t-shirts](/t-shirts) and choose the design that looks most like your own cat's favorite spot — then let the real cat inspect your choice, as is tradition.
+
+## Frequently asked questions
+### What is a good gift for a cat mom?
+A soft floral cat lover shirt in a mid-tone color, paired with a cozy coloring book, makes a thoughtful gift for a cat mom or cat lady.
+
+### What shirt colors hide cat hair best?
+Sage, cream, dusty blue and washed charcoal hide light cat hair far better than pure black or white, and they flatter floral artwork.
+
+### Are cat shirts good Mother's Day gifts?
+Yes — a gentle cat-and-flowers design feels personal without being loud, especially in a relaxed fit she can wear every day.`, 
   }),
 ];
-
-export const reviews: Article[] = books.slice(0, 3).map((b, i) => article({
-  id: 'rev-' + (i + 1), kind: 'review', bookSlug: b.slug,
-  title: `Review Template — ${b.title}`,
-  slug: `review-${b.slug}`,
-  excerpt: 'A clearly labeled review template. Replace this with an original review of a real book, based on verified details, before promoting it.',
-  content: `This is a review template connected to a demo book entry. It exists so the layout, admin editor and disclosure placement can be tested.\n\nBefore publishing a real review, replace every section with original editorial writing about a real book. Confirm the title, author, format, page count and trim size from the publisher or a legitimate Amazon listing. Do not copy Amazon customer reviews, do not invent ratings or prices, and do not claim hands-on testing unless it actually happened.`,
-  pros: 'Clear layout for an honest editorial assessment\nSpace for verified features only\nAffiliate disclosure placed near the recommendation',
-  cons: 'Demo entry — not a real book yet\nNo verified details until the owner adds them\nNo Amazon link until a legitimate Special Link is added',
-  whoShouldBuy: 'This section will describe the ideal reader once a real book replaces the demo entry.',
-  verdict: 'No verdict yet. A balanced, original recommendation will be written here for a real book.',
-}));
 
 export function seedDB(): DB {
   return {
     books: JSON.parse(JSON.stringify(books)),
     categories: JSON.parse(JSON.stringify(categories)),
-    articles: JSON.parse(JSON.stringify([...articles, ...reviews])),
-    affiliateLinks: [], pins: [],
+    articles: JSON.parse(JSON.stringify(articles)),
+    affiliateLinks: [], pins: [], tshirts: [],
     boards: ['Adult Coloring Books', 'Floral Coloring Books', 'Cozy Coloring Books', 'Mandala Coloring Books', 'Kids Coloring Books', 'Coloring Book Reviews', 'Best Coloring Book Finds'],
     media: [], subscribers: [], feedback: [], users: [], events: [], activity: [],
     settings: {
       siteName: 'The Coloring Book Edit', siteUrl: '', timezone: 'America/New_York', language: 'en', currency: 'USD',
       amazonAssociatesId: '', trackingId: '', disclosure: DISCLOSURE,
       pinterestUrl: '', instagramUrl: '', facebookUrl: '', adminEmail: '',
-      newsletterProvider: '', gaId: '', searchConsole: '', maintenanceMessage: 'We are tidying the shelves. Please come back soon.',
+      // Footer "Our More Websites" link (owner's other website).
+      // Editable in Admin → Settings; clear name or URL to hide it.
+      moreWebsiteName: 'Team IT Center', moreWebsiteUrl: 'https://teamitcenter.com',
+      moreWebsiteDescription: 'Our training center for computer, design & digital skills.',
+      newsletterProvider: '', gaId: '', searchConsole: '',
+      // AdSense preparation only: empty until the owner is approved and
+      // pastes his real Publisher ID in Admin → Settings. Nothing loads
+      // and no ad boxes show while this is empty/invalid.
+      adsensePublisherId: '', adsenseSlotId: '',
+      maintenanceMessage: 'We are tidying the shelves. Please come back soon.',
     },
     appearance: {
       logoText: 'The Coloring Book Edit', faviconUrl: '', heroImage: '',
       heroHeading: 'Find Your Next Favorite Coloring Book',
       heroDescription: 'Explore beautiful coloring books, creative collections, and inspiring picks for every kind of coloring enthusiast.',
       footerText: 'A premium editorial guide to beautiful coloring books for adults and kids.',
-      navMenu: 'Home, Adult Coloring, Floral Books, Cozy Books, Kids Books, Book Reviews',
+      navMenu: 'Home, Adult Coloring, Floral Books, Cozy Books, Kids Books, Book Reviews, Comparisons, Collections, T-Shirts, Blog',
     },
     seo: {
       siteTitle: 'The Coloring Book Edit — Beautiful Coloring Books',

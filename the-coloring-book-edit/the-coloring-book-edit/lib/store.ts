@@ -3,14 +3,28 @@ import { useEffect, useRef, useState } from 'react';
 import { DB, uid } from './types';
 import { seedDB } from './seed';
 import { getSupabase, supabaseConfigured } from './supabase';
-import { fetchAdminDB, fetchPublicContent, ensureSeedContent, syncDiff, insertAnalyticsEvent } from './data';
+import { fetchAdminDB, fetchPublicContent, ensureSeedContent, syncDiff, insertAnalyticsEvent, PENDING_SEED_ARTICLE_SLUGS } from './data';
+import { articles as seedArticles } from './seed';
 
 const KEY = 'tcbe-db-v1';
 export function loadDB(): DB {
   if (typeof window === 'undefined') return seedDB();
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return { ...seedDB(), ...JSON.parse(raw) };
+    if (raw) {
+      const seed = seedDB();
+      const parsed = JSON.parse(raw);
+      const db = { ...seed, ...parsed, settings: { ...seed.settings, ...(parsed.settings || {}) } } as DB;
+      // Authentic content only: drop any legacy demo rows saved locally.
+      db.books = (db.books || []).filter((b) => !b.demo);
+      db.articles = (db.articles || []).filter((a) => !a.slug?.startsWith('review-demo-'));
+      // Local mode only: surface newly added seed articles in old saved data.
+      const slugs = new Set(db.articles.map((a) => a.slug));
+      db.articles = [...db.articles, ...seedArticles
+        .filter((a) => PENDING_SEED_ARTICLE_SLUGS.includes(a.slug) && !slugs.has(a.slug))
+        .map((a) => ({ ...a }))];
+      return db;
+    }
   } catch { /* fall through to seed */ }
   return seedDB();
 }
@@ -28,7 +42,7 @@ export interface DBMeta {
 
 /**
  * One store, two modes:
- *  - Local demo mode (no Supabase env): localStorage, exactly as before.
+ *  - Local mode (no Supabase env): localStorage, exactly as before.
  *  - Supabase mode: loads from Supabase (full admin data when signed in,
  *    published public content otherwise); every admin update() is diff-synced
  *    to the tables, then reloaded so the UI shows server truth. Sync errors

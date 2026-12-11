@@ -5,19 +5,19 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   LayoutDashboard, BookOpen, FolderOpen, Star, FileText, Link2, Pin, SearchCheck, Image as ImageIcon,
   BarChart3, Mail, MessageSquare, Palette, Users, Settings as SettingsIcon, DatabaseBackup,
-  Eye, EyeOff, LogOut, PanelLeftClose, PanelLeftOpen, Plus, PenLine, MousePointerClick, Globe,
+  Eye, EyeOff, LogOut, PanelLeftClose, PanelLeftOpen, Plus, PenLine, MousePointerClick, Globe, Shirt, Home,
 } from 'lucide-react';
 import { DB } from '@/lib/types';
 import { sha256, useDB, logActivity, reloadRemote } from '@/lib/store';
 import { getSupabase, supabaseConfigured } from '@/lib/supabase';
-import { BarList, LineChart } from '@/components/admin-ui';
-import { BooksSection, CategoriesSection, ArticlesSection, AffiliateSection, PinterestSection } from '@/components/admin-content';
+import { BarList, ConfirmProvider, LineChart } from '@/components/admin-ui';
+import { BooksSection, CategoriesSection, ArticlesSection, AffiliateSection, PinterestSection, TShirtsSection } from '@/components/admin-content';
 import { SeoSection, MediaSection, NewsletterSection, FeedbackSection, AppearanceSection, UsersSection, SettingsSection, BackupSection } from '@/components/admin-system';
 
 const SECTIONS = [
-  ['dashboard', 'Dashboard', LayoutDashboard], ['books', 'Books Management', BookOpen],
+  ['home', 'Home', Home], ['dashboard', 'Dashboard', LayoutDashboard], ['books', 'Books Management', BookOpen],
   ['categories', 'Categories', FolderOpen], ['reviews', 'Book Reviews', Star],
-  ['articles', 'Articles / Blog', FileText], ['affiliate', 'Affiliate Links', Link2],
+  ['articles', 'Articles / Blog', FileText], ['affiliate', 'Affiliate Links', Link2], ['t-shirts', 'T-Shirts', Shirt],
   ['pinterest', 'Pinterest Manager', Pin], ['seo', 'SEO Manager', SearchCheck],
   ['media', 'Media Library', ImageIcon], ['analytics', 'Analytics & Reports', BarChart3],
   ['newsletter', 'Newsletter Subscribers', Mail], ['feedback', 'Comments & Feedback', MessageSquare],
@@ -42,37 +42,49 @@ function topBy(rows: string[], limit = 5) {
   rows.forEach((r) => counts.set(r, (counts.get(r) || 0) + 1));
   return [...counts.entries()].map(([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value).slice(0, limit);
 }
-const DEMO_TRAFFIC = [12, 18, 15, 24, 31, 28, 40, 36, 45, 52, 48, 61, 58, 70].map((value, i) => ({ label: `Day ${i + 1}`, value }));
-
 function Dashboard({ db, go }: { db: DB; go: (s: SectionId) => void }) {
-  const [demo, setDemo] = useState(false);
-  const monthViews = db.events.filter((e) => e.type === 'pageview' && Date.now() - +new Date(e.date) < 30 * 864e5).length;
+  // Real first-party analytics events only — no estimated/demo numbers.
+  // A "visitor" here is a recorded page view (events carry no visitor id,
+  // so unique visitors cannot be claimed); 0 is shown honestly when none.
+  const pageViews = db.events.filter((e) => e.type === 'pageview');
+  const todayVisitors = pageViews.filter((e) => e.date.slice(0, 10) === dayKey(new Date())).length;
+  const totalVisitors = pageViews.length;
+  const monthViews = pageViews.filter((e) => Date.now() - +new Date(e.date) < 30 * 864e5).length;
+  const headline = [
+    ['Today’s Visitors', todayVisitors, 'Recorded page views today'],
+    ['Total Visitors', totalVisitors, 'All recorded page views'],
+  ] as const;
   const cards = [
+    ['Page Views (30 days)', monthViews],
+    ['Amazon Outbound Clicks', db.events.filter((e) => e.type === 'amazon_click').length],
+    ['Pinterest Visitors', pageViews.filter((e) => e.source === 'Pinterest').length],
+    ['Google Visitors', pageViews.filter((e) => e.source === 'Google Organic').length],
     ['Total Books', db.books.length], ['Published Books', db.books.filter((b) => b.status === 'published').length],
     ['Total Articles', db.articles.length], ['Published Articles', db.articles.filter((a) => a.status === 'published').length],
     ['Total Categories', db.categories.length],
-    ['Amazon Outbound Clicks', db.events.filter((e) => e.type === 'amazon_click').length],
-    ['Pinterest Visitors', db.events.filter((e) => e.type === 'pageview' && e.source === 'Pinterest').length],
-    ['Monthly Page Views', monthViews],
+    ['T-Shirts', db.tshirts.length],
   ] as const;
-  const traffic = demo ? DEMO_TRAFFIC : series(db, 'pageview', 14);
+  const traffic = series(db, 'pageview', 14);
   return (
     <>
+      <div className="a-cards" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(260px,1fr))' }}>
+        {headline.map(([label, value, sub]) => (
+          <div className="a-card" key={label} style={{ borderColor: '#B9A27A', padding: 26 }}>
+            <p className="label"><Users size={17} /> {label}</p>
+            <p className="value" style={{ fontSize: 46 }}>{value}</p>
+            <p style={{ color: '#A0A6B2', fontSize: 13, marginTop: 6 }}>{sub} · real analytics events only</p>
+          </div>
+        ))}
+      </div>
       <div className="a-cards">
         {cards.map(([label, value]) => (
           <div className="a-card" key={label}><p className="label"><Globe size={15} /> {label}</p><p className="value">{value}</p></div>
         ))}
       </div>
       <div className="a-panel">
-        <div className="a-row" style={{ justifyContent: 'space-between' }}>
-          <h2>Website Traffic Overview</h2>
-          <label className="toggle"><input type="checkbox" checked={demo} onChange={(e) => setDemo(e.target.checked)} />
-            Show DEMO chart preview</label>
-        </div>
-        <p className="hint">{demo
-          ? 'DEMO DATA — sample numbers for design preview only, not real traffic.'
-          : supabaseConfigured ? 'Real page views recorded in Supabase (analytics_events).' : 'Real locally recorded page views from this browser (local demo mode).'}</p>
-        <LineChart title={demo ? 'Traffic (DEMO)' : 'Page views, last 14 days'} points={traffic} />
+        <h2>Website Traffic Overview</h2>
+        <p className="hint">{supabaseConfigured ? 'Real page views recorded in Supabase (analytics_events).' : 'Real locally recorded page views from this browser (local mode).'}</p>
+        <LineChart title="Page views, last 14 days" points={traffic} />
       </div>
       <div className="a-grid2">
         <div className="a-panel"><LineChart title="Amazon Affiliate Clicks (outbound, last 14 days)" points={series(db, 'amazon_click', 14)} color="#7BD8A4" />
@@ -92,9 +104,9 @@ function Dashboard({ db, go }: { db: DB; go: (s: SectionId) => void }) {
             <button className="a-btn" onClick={() => go('pinterest')}><Pin size={16} /> Create Pinterest Content</button>
           </div>
           <h3 style={{ margin: '24px 0 10px' }}>Top Book Recommendations</h3>
+          {!db.books.some((b) => b.featured) && <p className="hint">No featured books yet. Mark a real book as Featured in Books Management and it will appear here.</p>}
           {db.books.filter((b) => b.featured).map((b) => (
-            <p key={b.id} style={{ margin: '8px 0' }}>⭐ <Link href={`/books/${b.slug}`} target="_blank" style={{ color: '#B9A27A' }}>{b.title}</Link>
-              {b.demo && <span className="a-badge amber" style={{ marginLeft: 8 }}>Demo</span>}</p>
+            <p key={b.id} style={{ margin: '8px 0' }}>⭐ <Link href={`/books/${b.slug}`} target="_blank" style={{ color: '#B9A27A' }}>{b.title}</Link></p>
           ))}
         </div>
         <div className="a-panel"><h2>Recent Activity</h2>
@@ -133,7 +145,7 @@ function Analytics({ db }: { db: DB }) {
     <>
       <div className="a-panel">
         <h2>Analytics &amp; Reports</h2>
-        <p className="hint">{supabaseConfigured ? 'Real events recorded in Supabase (analytics_events).' : 'Locally recorded events from this browser (local demo mode).'}
+        <p className="hint">{supabaseConfigured ? 'Real events recorded in Supabase (analytics_events).' : 'Locally recorded events from this browser (local mode).'}
           Outbound clicks are clearly separate from confirmed purchases and actual affiliate earnings, which only Amazon reports.</p>
         <div className="a-row">
           {[['today', 'Today'], ['7', 'Last 7 Days'], ['30', 'Last 30 Days'], ['90', 'Last 90 Days'], ['custom', 'Custom Range']].map(([v, label]) => (
@@ -226,7 +238,7 @@ function AuthGate({ onLogin }: { onLogin: (email: string) => void }) {
       return;
     }
 
-    // Local demo gate (only when Supabase env vars are absent).
+    // Local gate (only when Supabase env vars are absent).
     if (password.length < 8) { setError('Password must be at least 8 characters.'); return; }
     const hash = await sha256(password);
     const saved = JSON.parse(localStorage.getItem('tcbe-admin') || 'null');
@@ -250,8 +262,8 @@ function AuthGate({ onLogin }: { onLogin: (email: string) => void }) {
       <p>{supabaseConfigured
         ? 'Supabase mode: sign in with your Supabase Auth email and password. The first account created becomes Super Admin.'
         : existing
-          ? 'Local demo mode: sign in to manage books, articles, affiliate links and Pinterest content.'
-          : 'Local demo mode, first visit: create the owner (Super Admin) account. No credentials are hardcoded or pre-filled.'}</p>
+          ? 'Local mode: sign in to manage books, articles, affiliate links and Pinterest content.'
+          : 'Local mode, first visit: create the owner (Super Admin) account. No credentials are hardcoded or pre-filled.'}</p>
       <label htmlFor="aemail">Email</label>
       <input id="aemail" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
       {(!supabaseConfigured || mode !== 'forgot') && <>
@@ -277,7 +289,7 @@ function AuthGate({ onLogin }: { onLogin: (email: string) => void }) {
       )}
       <p style={{ fontSize: 13, marginTop: 18 }}>{supabaseConfigured
         ? 'Protected by Supabase Auth and Row Level Security: only an active admin profile can write content.'
-        : 'Local demo gate: your password is hashed (SHA-256) in this browser only. Set the Supabase env vars to switch to Supabase Auth — see README.'}</p>
+        : 'Local gate: your password is hashed (SHA-256) in this browser only. Set the Supabase env vars to switch to Supabase Auth — see README.'}</p>
       <p style={{ fontSize: 13 }}><Link href="/" style={{ color: '#B9A27A' }}>← Back to website</Link></p>
     </form></div>
   );
@@ -287,7 +299,7 @@ export default function AdminPage() {
   const [db, update, meta] = useDB();
   const [user, setUser] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
-  const [section, setSection] = useState<SectionId>('dashboard');
+  const [section, setSection] = useState<SectionId>('home');
   const [collapsed, setCollapsed] = useState(false);
   const [query, setQuery] = useState('');
   const [notice, setNotice] = useState('');
@@ -303,6 +315,15 @@ export default function AdminPage() {
     setUser(sessionStorage.getItem('tcbe-session')); setReady(true);
   }, []);
   const notify = (m: string) => { setNotice(m); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  // Owner UX rule: Home/logo always returns to the dashboard home view from
+  // any section. Sidebar sections toggle like an accordion: click an
+  // inactive section to open it on the right; click the open section again
+  // to close it and return to the dashboard overview.
+  const goHome = () => setSection('home');
+  const toggleSection = (id: SectionId) => {
+    if (id === 'home') { goHome(); return; }
+    setSection((current) => (current === id ? 'home' : id));
+  };
   if (!ready) return <div className="login-wrap"><p style={{ color: '#A0A6B2' }}>Loading admin…</p></div>;
   if (!user) return <AuthGate onLogin={(email) => { setUser(email); if (!supabaseConfigured) update((d) => logActivity(d, `Admin signed in: ${email}`)); }} />;
   if (supabaseConfigured && !meta.ready) return <div className="login-wrap"><p style={{ color: '#A0A6B2' }}>Loading from Supabase…</p></div>;
@@ -316,13 +337,18 @@ export default function AdminPage() {
     else notify(`No book, article or category matches “${query}”.`);
   };
   return (
+    <ConfirmProvider>
     <div className="admin-shell">
       <aside className={'a-sidebar' + (collapsed ? ' collapsed' : '')}>
-        <div className="a-logo">Coloring Book <em>Edit</em></div>
+        <button type="button" className="a-logo" onClick={goHome} title="Home — back to dashboard" aria-label="Home — back to dashboard">
+          Coloring Book <em>Edit</em>
+        </button>
         <p className="a-sub">Admin Panel · {user}</p>
         <nav className="a-nav" aria-label="Admin sections">
           {SECTIONS.map(([id, label, Icon]) => (
-            <button key={id} className={section === id ? 'active' : ''} onClick={() => setSection(id)} title={label}>
+            <button key={id} className={section === id ? 'active' : ''} onClick={() => toggleSection(id)} title={label}
+              aria-label={label} aria-current={section === id ? 'page' : undefined}
+              aria-expanded={id === 'home' ? undefined : section === id}>
               <Icon size={19} /><span>{label}</span>
             </button>
           ))}
@@ -347,16 +373,17 @@ export default function AdminPage() {
         <p className={'a-msg ' + (meta.mode === 'supabase' ? 'ok' : 'err')} role="status">
           {meta.mode === 'supabase'
             ? `Supabase mode — changes save to your Supabase database and appear on the public site.${meta.syncing ? ' Saving…' : ''}`
-            : 'Local demo mode — Supabase env vars are not set, so changes stay in this browser only.'}
+            : 'Local mode — Supabase env vars are not set, so changes stay in this browser only.'}
         </p>
         {meta.syncError && <p className="a-msg err" role="alert">{meta.syncError}</p>}
         {notice && <p className="a-msg ok" role="status">{notice}</p>}
-        {section === 'dashboard' && <Dashboard db={db} go={setSection} />}
+        {(section === 'home' || section === 'dashboard') && <Dashboard db={db} go={setSection} />}
         {section === 'books' && <BooksSection {...props} />}
         {section === 'categories' && <CategoriesSection {...props} />}
         {section === 'reviews' && <ArticlesSection {...props} kind="review" />}
         {section === 'articles' && <ArticlesSection {...props} kind="article" />}
         {section === 'affiliate' && <AffiliateSection {...props} />}
+        {section === 't-shirts' && <TShirtsSection {...props} />}
         {section === 'pinterest' && <PinterestSection {...props} />}
         {section === 'seo' && <SeoSection {...props} />}
         {section === 'media' && <MediaSection {...props} />}
@@ -369,5 +396,6 @@ export default function AdminPage() {
         {section === 'backup' && <BackupSection {...props} />}
       </main>
     </div>
+    </ConfirmProvider>
   );
 }

@@ -37,6 +37,8 @@ export function Header() {
             <Link href="/reviews">Book Reviews</Link>
             <Link href="/comparisons">Comparisons</Link>
             <Link href="/collections">Collections</Link>
+            <Link href="/t-shirts">T-Shirts</Link>
+            <Link href="/blog">Blog</Link>
           </nav>
           <form className={'search-form' + (open ? ' open' : '')} action="/search" role="search">
             <input name="q" type="search" placeholder="Search books…" aria-label="Search coloring books" />
@@ -50,6 +52,9 @@ export function Header() {
 
 export function Footer() {
   const [db] = useDB();
+  const moreName = db.settings.moreWebsiteName ?? 'Team IT Center';
+  const moreUrl = db.settings.moreWebsiteUrl ?? 'https://teamitcenter.com';
+  const moreDesc = db.settings.moreWebsiteDescription ?? 'Our training center for computer, design & digital skills.';
   return (
     <footer>
       <div className="wrap">
@@ -57,12 +62,14 @@ export function Footer() {
           <div>
             <h3>The Coloring Book Edit</h3>
             <p>{db.appearance.footerText}</p>
-            <p style={{ marginTop: 12 }}>{DISCLOSURE}</p>
+            <p style={{ marginTop: 12 }}><strong>{DISCLOSURE}</strong></p>
+            <p style={{ marginTop: 6 }}>We do Amazon affiliate marketing. Links to books and T-shirts go to Amazon; we may earn a commission at no extra cost to you. <Link href="/affiliate-disclosure">Affiliate Disclosure</Link></p>
           </div>
           <div>
             <h3>Explore</h3>
             <Link href="/">Home</Link><Link href="/reviews">Book Reviews</Link>
             <Link href="/comparisons">Book Comparisons</Link><Link href="/collections">Best Book Collections</Link>
+            <Link href="/t-shirts">T-Shirts</Link><Link href="/blog">Blog</Link>
             <Link href="/about">About Us</Link><Link href="/contact">Contact Us</Link>
           </div>
           <div>
@@ -80,6 +87,13 @@ export function Footer() {
             {db.settings.instagramUrl && <a href={db.settings.instagramUrl} target="_blank" rel="noopener noreferrer">Instagram</a>}
             {db.settings.facebookUrl && <a href={db.settings.facebookUrl} target="_blank" rel="noopener noreferrer">Facebook</a>}
           </div>
+          {moreName && moreUrl && (
+            <div>
+              <h3>Our More Websites</h3>
+              <a href={moreUrl} target="_blank" rel="noopener noreferrer">{moreName}</a>
+              {moreDesc && <p>{moreDesc}</p>}
+            </div>
+          )}
         </div>
         <p className="copyright">© {new Date().getFullYear()} The Coloring Book Edit. All rights reserved. Amazon and the Amazon logo are trademarks of Amazon.com, Inc. or its affiliates. This site is not endorsed by Amazon.</p>
       </div>
@@ -90,10 +104,9 @@ export function Footer() {
 export function BookCover({ book, motif }: { book: Book; motif?: string }) {
   if (book.coverUrl) return <div className="cover" style={{ padding: 0 }}><img src={book.coverUrl} alt={`Cover of ${book.title}`} loading="lazy" /></div>;
   return (
-    <div className="cover" role="img" aria-label={`Placeholder cover for ${book.title}`}>
+    <div className="cover" role="img" aria-label={`Cover artwork for ${book.title}`}>
       <span className="motif" aria-hidden="true">{motif || MOTIFS[book.categorySlug] || '🎨'}</span>
-      <span className="ct">{book.title.replace(/^Demo Entry \d+ — /, '')}</span>
-      {book.demo && <span className="tag demo-badge" style={{ marginTop: 12 }}>Demo entry</span>}
+      <span className="ct">{book.title}</span>
     </div>
   );
 }
@@ -237,10 +250,15 @@ export function Breadcrumbs({ items }: { items: { label: string; href?: string }
   );
 }
 
-export function renderContent(content: string) {
-  return content.split(/\n{2,}/).map((block, i) => {
-    if (block.startsWith('## ')) return <h2 key={i}>{block.slice(3)}</h2>;
-    if (block.startsWith('- ')) return <ul key={i}>{block.split('\n').map((l, j) => <li key={j}>{l.replace(/^- /, '')}</li>)}</ul>;
-    return <p key={i}>{block}</p>;
-  });
+/* Single content renderer (supports safe internal links) lives in lib/content. */
+export { renderContent } from '@/lib/content';
+
+export function EmptyState({ title, children }: { title: string; children?: React.ReactNode }) {
+  return (
+    <div className="empty-state">
+      <span className="motif" aria-hidden="true">🌿</span>
+      <h3>{title}</h3>
+      {children && <p>{children}</p>}
+    </div>
+  );
 }

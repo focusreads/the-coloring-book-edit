@@ -60,7 +60,6 @@ img{max-width:100%;height:auto;display:block}
 .card .desc{color:#4A4A44;font-size:15px;flex:1}
 .card-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
 .tag{display:inline-block;background:var(--cream);color:var(--forest);border:1px solid var(--line);border-radius:999px;padding:3px 12px;font-size:12px;font-weight:700;width:fit-content}
-.demo-badge{background:#FFF3D6;color:#7A5A12;border:1px solid #EAD9A8}
 .cover{aspect-ratio:3/3.4;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:28px;color:var(--forest);background:linear-gradient(160deg,#F2EDE3,#E3D9BE)}
 .cover .motif{font-size:64px;line-height:1}
 .cover .ct{font-family:var(--serif);font-size:21px;margin-top:14px}
@@ -76,6 +75,10 @@ img{max-width:100%;height:auto;display:block}
 .prose p{margin:0 0 18px}
 .prose h2{font-size:29px;margin:34px 0 12px}
 .prose ul{margin:0 0 18px 22px}
+.prose a{color:var(--forest);font-weight:600;text-decoration:underline;text-decoration-color:var(--gold);text-underline-offset:3px}
+.prose a:hover{color:var(--gold)}
+.ad-slot{min-height:120px;background:var(--cream);border:1px solid var(--line);border-radius:12px;margin:22px 0;padding:12px;text-align:center}
+.ad-slot-label{display:block;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-bottom:8px}
 .detail-grid{display:grid;grid-template-columns:380px 1fr;gap:48px;padding:36px 0 64px;align-items:start}
 .spec-table{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden}
 .spec-table td,.spec-table th{padding:12px 16px;border-bottom:1px solid var(--line);text-align:left}
@@ -104,11 +107,25 @@ footer a{color:#CFC9B8;text-decoration:none;display:block;margin:7px 0}
 footer a:hover{color:var(--gold)}
 .copyright{border-top:1px solid rgba(255,255,255,.14);margin-top:40px;padding-top:22px;font-size:13px;text-align:center}
 .maintenance{background:#FFF3D6;color:#7A5A12;text-align:center;padding:12px;font-weight:700}
+/* Honest empty states */
+.empty-state{background:#fff;border:1px dashed var(--sage);border-radius:18px;padding:44px 30px;text-align:center;max-width:680px;margin:0 auto}
+.empty-state .motif{font-size:44px;line-height:1}
+.empty-state h3{font-size:24px;margin:14px 0 8px}
+.empty-state p{color:var(--muted)}
+/* T-Shirts */
+.tee-hero{background:linear-gradient(135deg,var(--cream),var(--ivory) 60%);border-bottom:1px solid var(--line);text-align:center;padding:72px 24px}
+.tee-hero h1{font-size:clamp(36px,5vw,58px);margin:14px auto 18px;max-width:760px}
+.tee-hero p{font-size:18px;color:#4A4A44;max-width:680px;margin:0 auto}
+.tee-art{font-size:84px;line-height:1;margin-bottom:8px}
+.grid.tee-grid{grid-template-columns:repeat(5,1fr)}
 /* Comparison */
 .compare-wrap{overflow-x:auto}
 .compare{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);min-width:760px}
 .compare th,.compare td{padding:16px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
 .compare th{background:var(--cream)}
+@media(max-width:1200px){
+  .grid.tee-grid{grid-template-columns:repeat(3,1fr)}
+}
 @media(max-width:900px){
   .hero-in{grid-template-columns:1fr;padding:48px 20px}
   .detail-grid{grid-template-columns:1fr}
@@ -120,5 +137,6 @@ footer a:hover{color:var(--gold)}
   .burger{display:block}
   .wrap{padding:0 20px}
   .grid,.grid.cats{grid-template-columns:1fr}
+  .grid.tee-grid{grid-template-columns:repeat(2,1fr);gap:16px}
   .section{padding:44px 0}
 }

@@ -12,9 +12,10 @@ export default function About() {
         <h2>How we choose books</h2>
         <p>We look at design style, paper and binding information from the publisher, the audience a book is made for, and whether its pages invite real coloring sessions. We only publish verified details: we do not invent prices, ratings, page counts or testimonials, and we never copy Amazon customer reviews.</p>
         <h2>How we earn</h2>
-        <p>{DISCLOSURE} When you buy through a link on this site, Amazon may pay us a commission at no extra cost to you. That support keeps the guides free. It never changes what we recommend, and we will always label affiliate links clearly.</p>
-        <h2>Demo entries</h2>
-        <p>While the site is being set up, some book entries are clearly labeled demo entries with placeholder covers. They exist so the design and admin tools can be tested, and they will be replaced with real books before promotion.</p>
+        <p>We do Amazon affiliate marketing through the Amazon Associates Program. <strong>{DISCLOSURE}</strong> Product links on this site — for books and T-shirts — go to Amazon. When you buy through one of those links, Amazon may pay us a commission at no extra cost to you; the price you pay does not change. This never changes what we recommend, and we label affiliate links clearly.</p>
+        <h2>Our editorial standards</h2>
+        <p>Everything on this site is real: real books, original editorial writing, and artwork we create ourselves. We do not publish placeholder entries, copied reviews, invented ratings or prices, or images we do not have the right to use. If a detail cannot be verified, we say so plainly rather than guessing.</p>
+        <p>Our shelves grow slowly and deliberately. A smaller collection we can stand behind is worth more than a long list we cannot.</p>
       </article></div>
   );
 }
