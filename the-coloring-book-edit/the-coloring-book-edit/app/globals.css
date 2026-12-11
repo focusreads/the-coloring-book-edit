@@ -276,3 +276,16 @@ html.anim-on .service-motif,html.anim-on .service-cta span{transition:transform 
   html.anim-on .service-card:hover .service-motif{transform:translateY(-3px) scale(1.06)}
   html.anim-on .service-cta:hover span{transform:translateX(4px)}
 }
+
+/* Mobile tap fix (2026-12-12): whole card tappable via stretched primary
+   link; secondary links (Amazon button, chips) stay above it. */
+.card{position:relative}
+.card-stretch::after{content:'';position:absolute;inset:0;z-index:1;border-radius:18px}
+.card .btn.gold,.card .service-chips,.card .service-chips a{position:relative;z-index:2}
+.card-title-link{text-decoration:none;color:inherit}
+@media(max-width:900px){
+  .main-nav a{display:block;padding:12px 4px;font-size:17px}
+  .burger{min-width:48px;min-height:48px}
+  .btn.small{padding:12px 20px}
+  .service-chips .tag{padding:8px 14px}
+}

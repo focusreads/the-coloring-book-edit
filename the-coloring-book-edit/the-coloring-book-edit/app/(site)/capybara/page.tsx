@@ -221,7 +221,7 @@ export default async function CapybaraPage() {
                 <span className="motif" aria-hidden="true">{s.icon}</span>
                 <h3>{s.title}</h3>
                 <p className="desc">{s.text}</p>
-                <Link className="btn ghost small" href={s.href}>Explore</Link>
+                <Link className="btn ghost small card-stretch" href={s.href}>Explore</Link>
               </article>
             ))}
           </div>

@@ -135,7 +135,7 @@ export function HomeServices({ settings }: { settings: Record<string, string> })
                     ))}
                   </div>
                 )}
-                <Link className="service-cta" href={c.href}>{c.cta} <span aria-hidden="true">→</span></Link>
+                <Link className="service-cta card-stretch" href={c.href}>{c.cta} <span aria-hidden="true">→</span></Link>
               </article>
             );
           })}

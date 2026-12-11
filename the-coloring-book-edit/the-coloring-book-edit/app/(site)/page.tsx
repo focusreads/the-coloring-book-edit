@@ -70,7 +70,7 @@ export default async function Home() {
               {published.filter((b) => b.categorySlug === slug).length
                 ? <p className="desc">{published.filter((b) => b.categorySlug === slug).length} curated pick(s) in this collection so far.</p>
                 : <p className="desc">New picks for this shelf are being curated.</p>}
-              <Link className="btn ghost small" href={`/category/${slug}`}>View Collection</Link>
+              <Link className="btn ghost small card-stretch" href={`/category/${slug}`}>View Collection</Link>
             </article>
           ))}
         </div>

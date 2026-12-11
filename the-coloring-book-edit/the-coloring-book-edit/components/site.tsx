@@ -34,11 +34,11 @@ export function Header() {
       {db.maintenance && <div className="maintenance">{db.settings.maintenanceMessage}</div>}
       <header className={'site-header' + (scrolled ? ' scrolled' : '')}>
         <div className="header-in">
-          <Link className="logo" href="/">The Coloring Book <em>Edit</em></Link>
+          <Link className="logo" href="/" onClick={() => setOpen(false)}>The Coloring Book <em>Edit</em></Link>
           <button className="burger" aria-label="Open menu" onClick={() => setOpen(!open)}>☰</button>
           <nav className={'main-nav' + (open ? ' open' : '')} aria-label="Main navigation">
             {visibleMenu(db.settings, 'headerMenu').map((item) => (
-              <Link key={item.id} href={item.href}>{item.label}</Link>
+              <Link key={item.id} href={item.href} onClick={() => setOpen(false)}>{item.label}</Link>
             ))}
           </nav>
           <form className={'search-form' + (open ? ' open' : '')} action="/search" role="search">
@@ -127,12 +127,12 @@ export function BookCard({ book, categoryName }: { book: Book; categoryName?: st
       <BookCover book={book} />
       <div className="card-body">
         <span className="tag">{categoryName || book.categorySlug.replace(/-/g, ' ')}</span>
-        <h3>{book.title}</h3>
+        <h3><Link className="card-title-link" href={`/books/${book.slug}`}>{book.title}</Link></h3>
         <p className="author">by {book.author}</p>
         <p className="desc">{book.description}</p>
         {book.editorialRating && <p className="meta">Our editorial rating: {book.editorialRating} (our own assessment, not a customer rating)</p>}
         <div className="card-actions">
-          <Link className="btn ghost small" href={`/books/${book.slug}`}>Read Full Review</Link>
+          <Link className="btn ghost small card-stretch" href={`/books/${book.slug}`}>Read Full Review</Link>
           <AmazonButton book={book} />
         </div>
       </div>
@@ -149,10 +149,10 @@ export function ArticleCard({ article }: { article: Article }) {
         : <div className="article-img" role="img" aria-label={`Illustration for ${article.title}`}>🎨</div>}
       <div className="card-body">
         <span className="tag">{article.category}</span>
-        <h3>{article.title}</h3>
+        <h3><Link className="card-title-link" href={href}>{article.title}</Link></h3>
         <p className="meta">{article.date} · {article.author}</p>
         <p className="desc">{article.excerpt}</p>
-        <div className="card-actions"><Link className="btn ghost small" href={href}>{article.kind === 'review' ? 'Read Review' : 'Read Article'}</Link></div>
+        <div className="card-actions"><Link className="btn ghost small card-stretch" href={href}>{article.kind === 'review' ? 'Read Review' : 'Read Article'}</Link></div>
       </div>
     </article>
   );
@@ -162,9 +162,9 @@ export function CategoryCard({ category }: { category: Category }) {
   return (
     <article className="card cat-card">
       <span className="motif" aria-hidden="true">{MOTIFS[category.slug] || '🎨'}</span>
-      <h3>{category.name}</h3>
+      <h3><Link className="card-title-link" href={`/category/${category.slug}`}>{category.name}</Link></h3>
       <p className="desc">{category.description}</p>
-      <Link className="btn ghost small" href={`/category/${category.slug}`}>Explore</Link>
+      <Link className="btn ghost small card-stretch" href={`/category/${category.slug}`}>Explore</Link>
     </article>
   );
 }
@@ -294,7 +294,7 @@ export function SiteAnimations() {
         el.classList.add('reveal');
         // Already on screen: show at once (no flash of hidden content).
         if (el.getBoundingClientRect().top < window.innerHeight * 0.92) el.classList.add('in');
-        else io.observe(el);
+        else { io.observe(el); window.setTimeout(() => el.classList.add('in'), 1600); }
       });
     };
     scan();
