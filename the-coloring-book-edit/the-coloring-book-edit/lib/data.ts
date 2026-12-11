@@ -151,7 +151,7 @@ function applySettings(db: DB, rows: Row[]) {
     if (r.key === 'seo' && r.value) db.seo = { ...db.seo, ...r.value };
     if (r.key === 'maintenance') db.maintenance = Boolean(r.value?.enabled);
     if (r.key === 'supplies' && Array.isArray(r.value)) {
-      const cats = ['colored-pencils', 'markers', 'gel-pens', 'tote-bags'];
+      const cats = ['colored-pencils', 'markers', 'gel-pens', 'tote-bags', 'mugs'];
       db.supplies = r.value
         .filter((x: Row) => x && typeof x.title === 'string')
         .map((x: Row) => ({

@@ -33,7 +33,7 @@ export interface TShirt {
   /** Admin-managed extra words customers may search for this design. */
   searchKeywords?: string;
 }
-export type SupplyCategory = 'colored-pencils' | 'markers' | 'gel-pens' | 'tote-bags';
+export type SupplyCategory = 'colored-pencils' | 'markers' | 'gel-pens' | 'tote-bags' | 'mugs';
 export interface Supply {
   id: string; title: string; description: string;
   /** Original/authorized artwork only — never a copied Amazon image. */

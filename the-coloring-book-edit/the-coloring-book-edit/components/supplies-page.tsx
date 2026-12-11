@@ -37,7 +37,7 @@ export async function SuppliesListing({ category, trackLabel, h1, intro, picksHe
         <h1>{h1}</h1>
         <p>{intro}</p>
         <div className="hoodie-niches" aria-label="Supply types we curate">
-          <span>👜 Floral Tote Bags</span><span>✏️ Colored Pencils</span><span>🖍️ Markers</span><span>🖊️ Gel Pens</span>
+          <span>👜 Floral Tote Bags</span><span>☕ Cozy Mugs</span><span>✏️ Colored Pencils</span><span>🖍️ Markers</span><span>🖊️ Gel Pens</span>
         </div>
         {!category && (
           <div className="hoodie-audience">

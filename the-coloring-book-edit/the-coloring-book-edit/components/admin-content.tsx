@@ -747,7 +747,7 @@ export function SuppliesSection({ db, update, notify }: SectionProps) {
               { key: 'description', label: 'Short Description', type: 'textarea', rows: 3, required: true },
               { key: 'imageUrl', label: 'Artwork Image URL (original/authorized artwork only)', placeholder: 'https://… or upload below' },
               { key: 'affiliateLink', label: 'Amazon Affiliate Special Link (must contain tag=)', type: 'url', placeholder: 'https://www.amazon.com/…&tag=yourtag-20' },
-              { key: 'category', label: 'Category (tote-bags / colored-pencils / markers / gel-pens)', type: 'select', options: SUPPLY_CATEGORIES.map((c) => c.slug) },
+              { key: 'category', label: 'Category (tote-bags / mugs / colored-pencils / markers / gel-pens)', type: 'select', options: SUPPLY_CATEGORIES.map((c) => c.slug) },
               { key: 'searchKeywords', label: 'Search Keywords (extra words customers may type, comma separated)', placeholder: 'e.g. wildflower, cottagecore, gift for mom' },
               { key: 'status', label: 'Publication Status', type: 'select', options: ['draft', 'published'] },
               { key: 'sortOrder', label: 'Sort Order (1 = first)', type: 'number' },

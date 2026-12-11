@@ -236,3 +236,13 @@ html.anim-on .pagination-page,html.anim-on .article-nav-card{transition:backgrou
 @media(hover:hover) and (pointer:fine){
   html.anim-on .pagination-page:hover,html.anim-on .article-nav-card:hover{transform:translateY(-2px);box-shadow:0 12px 28px rgba(38,61,50,.13)}
 }
+
+/* Capybara Corner (/capybara) — Instagram bio landing page */
+.capy-hero-in{align-items:center}
+.capy-art{width:min(520px,100%);height:auto;margin:auto;filter:drop-shadow(0 24px 44px rgba(38,61,50,.16))}
+html.anim-on .capy-art{animation:tcbe-float 6s ease-in-out infinite alternate}
+.capy-section{padding:44px 0}
+.capy-shelves .cat-card .motif{font-size:44px}
+.capy-pick-art{background:linear-gradient(150deg,#F2EDE3,#CBD5BE)}
+.capy-cta{margin:12px 0 36px}
+@media(max-width:900px){.capy-art{max-width:420px}.capy-section{padding:34px 0}}

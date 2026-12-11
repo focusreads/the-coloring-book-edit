@@ -409,6 +409,9 @@ export function SettingsSection(props: SectionProps) {
         { key: 'disclosure', label: 'Affiliate Disclosure Text', type: 'textarea', rows: 2 },
         { key: 'pinterestUrl', label: 'Pinterest URL', type: 'url' },
         { key: 'instagramUrl', label: 'Instagram URL', type: 'url' },
+        { key: 'capybaraHeading', label: 'Capybara Page (/capybara) — Heading (empty = “Capybara Corner”)' },
+        { key: 'capybaraIntro', label: 'Capybara Page — Intro Text (empty = default)', type: 'textarea', rows: 3 },
+        { key: 'capybaraInstagramUrl', label: 'Capybara Page — Capybara Instagram URL (empty = main Instagram URL)', type: 'url', placeholder: 'https://www.instagram.com/your-capybara-page' },
         { key: 'facebookUrl', label: 'Facebook URL', type: 'url' },
         { key: 'moreWebsiteName', label: 'Footer “Our More Websites” — Website Name (clear to hide)' },
         { key: 'moreWebsiteUrl', label: 'Footer “Our More Websites” — Website URL', type: 'url', placeholder: 'https://teamitcenter.com' },
@@ -427,6 +430,8 @@ export function SettingsSection(props: SectionProps) {
         if (slot && !isValidAdsenseSlotId(slot)) return 'AdSense Slot ID must be numbers only, or be left empty.';
         const moreUrl = String(v.moreWebsiteUrl || '').trim();
         if (moreUrl && !/^https:\/\/[^\s]+$/.test(moreUrl)) return '“Our More Websites” URL must start with https://, or be left empty to hide it.';
+        const capyUrl = String(v.capybaraInstagramUrl || '').trim();
+        if (capyUrl && !/^https:\/\/[^\s]+$/.test(capyUrl)) return 'Capybara Instagram URL must start with https://, or be left empty.';
       }} />
   );
 }

@@ -55,7 +55,8 @@ const SYNONYMS: Record<string, string[]> = {
   kids: ['kids', 'kid', 'children', 'child'],
   kid: ['kids', 'kid', 'children', 'child'],
   children: ['children', 'kids', 'kid'],
-  animal: ['animal', 'animals', 'cat', 'cats'],
+  capybara: ['capybara', 'capybaras', 'animal', 'cozy'],
+  animal: ['animal', 'animals', 'cat', 'cats', 'capybara'],
   animals: ['animal', 'animals', 'cat', 'cats'],
   cat: ['cat', 'cats', 'animal'],
   supplies: ['supplies', 'supply', 'tools', 'coloring supplies'],
@@ -126,14 +127,16 @@ export function matchScore(q: string, title: string, body: string, extra?: Recor
 interface SectionDef { title: string; href: string; description: string; keywords: string; tag: string }
 
 const STATIC_SECTIONS: SectionDef[] = [
+  { title: 'Capybara Corner', href: '/capybara', tag: 'Collection', description: 'Cozy capybara coloring books, cute capybara T-shirts and hoodies for women and men, tote bags, mugs and capybara gift ideas.', keywords: 'capybara capybaras cute cozy animal coloring book shirt hoodie tote bag mug mugs coffee gifts instagram' },
   { title: 'T-Shirts', href: '/t-shirts', tag: 'Section', description: 'Floral, wildflower, cozy book lover and cat lover T-shirts for women and men.', keywords: 't shirt tshirt tee shirts women men wildflower floral cozy book lover cat lover' },
   { title: 'Women T-Shirts', href: '/t-shirts/women', tag: 'Section', description: 'Women T-shirts with wildflower, floral, cozy book lover and cat designs.', keywords: 'women woman ladies t shirt tshirt tee floral wildflower cozy cat book lover' },
   { title: 'Men T-Shirts', href: '/t-shirts/men', tag: 'Section', description: 'Men T-shirts with floral, nature, book lover and cozy designs.', keywords: 'men man male t shirt tshirt tee floral nature book lover cozy' },
   { title: 'Hoodies', href: '/hoodies', tag: 'Section', description: 'Cozy floral and wildflower hoodies for women and men.', keywords: 'hoodie hoodies sweatshirt women men floral wildflower cozy' },
   { title: 'Women Hoodies', href: '/hoodies/women', tag: 'Section', description: 'Women floral hoodies — vintage wildflower and boho garden pullovers.', keywords: 'women woman ladies hoodie hoodies floral wildflower boho cozy sweatshirt' },
   { title: 'Men Hoodies', href: '/hoodies/men', tag: 'Section', description: 'Men hoodies with floral, nature and cozy designs.', keywords: 'men man male hoodie hoodies floral nature cozy sweatshirt' },
-  { title: 'Coloring Supplies', href: '/coloring-supplies', tag: 'Section', description: 'Coloring supplies and cozy tools: tote bags, colored pencils, markers and gel pens for adult coloring books.', keywords: 'coloring supplies supply tools tote bag bags colored pencils markers gel pens' },
+  { title: 'Coloring Supplies', href: '/coloring-supplies', tag: 'Section', description: 'Coloring supplies and cozy tools: tote bags, mugs, colored pencils, markers and gel pens for adult coloring books.', keywords: 'coloring supplies supply tools tote bag bags mug mugs coffee colored pencils markers gel pens' },
   { title: 'Tote Bags', href: '/coloring-supplies/tote-bags', tag: 'Coloring Supplies', description: 'Floral and book lover tote bags to carry coloring books and supplies.', keywords: 'tote bag bags floral book lover supplies carry' },
+  { title: 'Mugs', href: '/coloring-supplies/mugs', tag: 'Coloring Supplies', description: 'Cozy floral and capybara mugs for coloring breaks and book lovers.', keywords: 'mug mugs coffee tea cup capybara floral cozy book lover supplies gifts' },
   { title: 'Colored Pencils', href: '/coloring-supplies/colored-pencils', tag: 'Coloring Supplies', description: 'Colored pencils for adult coloring books, floral pages and soft shading.', keywords: 'colored pencils pencil supplies adult coloring floral' },
   { title: 'Markers', href: '/coloring-supplies/markers', tag: 'Coloring Supplies', description: 'Markers for bold, easy and cozy coloring pages.', keywords: 'markers marker alcohol markers supplies bold easy cozy coloring' },
   { title: 'Gel Pens', href: '/coloring-supplies/gel-pens', tag: 'Coloring Supplies', description: 'Gel pens for mandala details, highlights and intricate coloring pages.', keywords: 'gel pens pen supplies mandala details coloring' },
@@ -145,7 +148,7 @@ const STATIC_SECTIONS: SectionDef[] = [
 
 const SUPPLY_LABEL: Record<string, string> = {
   'tote-bags': 'Tote Bags', 'colored-pencils': 'Colored Pencils',
-  markers: 'Markers', 'gel-pens': 'Gel Pens',
+  markers: 'Markers', 'gel-pens': 'Gel Pens', mugs: 'Mugs',
 };
 
 export function searchSite(db: DB, q: string): SearchResult[] {

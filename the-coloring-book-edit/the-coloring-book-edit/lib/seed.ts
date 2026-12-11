@@ -312,6 +312,10 @@ export function seedDB(): DB {
       siteName: 'The Coloring Book Edit', siteUrl: '', timezone: 'America/New_York', language: 'en', currency: 'USD',
       amazonAssociatesId: '', trackingId: '', disclosure: DISCLOSURE,
       pinterestUrl: '', instagramUrl: '', facebookUrl: '', adminEmail: '',
+      // Capybara Corner landing page (/capybara), shared in the Capybara
+      // Instagram bio. Heading/intro/Instagram link editable in
+      // Admin → Settings; empty values fall back to the page defaults.
+      capybaraHeading: '', capybaraIntro: '', capybaraInstagramUrl: '',
       // Footer "Our More Websites" link (owner's other website).
       // Editable in Admin → Settings; clear name or URL to hide it.
       moreWebsiteName: 'Team IT Center', moreWebsiteUrl: 'https://teamitcenter.com',
