@@ -11,6 +11,7 @@ export const metadata: Metadata = {
   openGraph: { type: 'website', siteName: 'The Coloring Book Edit', title: 'The Coloring Book Edit', description: 'Discover Beautiful Books. Find Your Next Favorite.' },
   twitter: { card: 'summary_large_image', title: 'The Coloring Book Edit', description: 'Discover Beautiful Books. Find Your Next Favorite.' },
   robots: { index: true, follow: true },
+  other: { 'p:domain_verify': 'cbd5b5ecfba0f5fdb5d5f4f6e09a31ec' },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
