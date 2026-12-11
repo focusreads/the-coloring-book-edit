@@ -1,5 +1,5 @@
 'use client';
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 
 export interface FieldDef {
   key: string; label: string; type?: 'text' | 'textarea' | 'number' | 'date' | 'select' | 'checkbox' | 'url' | 'email';
@@ -8,11 +8,28 @@ export interface FieldDef {
    *  field value (used for internal-link markup in article content). */
   insertLinks?: { label: string; snippet: string }[];
 }
-export function EntityForm({ fields, initial, onSave, onCancel, saveLabel = 'Save' }: {
+export function EntityForm({ fields, initial, onSave, onCancel, saveLabel = 'Save', externalValues }: {
   fields: FieldDef[]; initial: Record<string, unknown>;
   onSave: (values: Record<string, unknown>) => string | void; onCancel: () => void; saveLabel?: string;
+  /** Values owned by the parent that can change after the form opens
+   *  (e.g. an image uploaded beside the form). When one actually changes,
+   *  it is merged into the form state so Save cannot overwrite it with the
+   *  stale value captured when the form first rendered. Typing in the
+   *  field afterwards is not overwritten, because unchanged external
+   *  values are ignored. */
+  externalValues?: Record<string, unknown>;
 }) {
   const [values, setValues] = useState<Record<string, unknown>>({ ...initial });
+  const prevExternal = useRef(externalValues);
+  useEffect(() => {
+    if (!externalValues) return;
+    const changed = Object.entries(externalValues)
+      .filter(([k, v]) => prevExternal.current?.[k] !== v);
+    prevExternal.current = externalValues;
+    if (changed.length) {
+      setValues((prev) => ({ ...prev, ...Object.fromEntries(changed) }));
+    }
+  }, [externalValues]);
   const [error, setError] = useState('');
   const set = (k: string, v: unknown) => setValues({ ...values, [k]: v });
   const submit = (e: React.FormEvent) => {

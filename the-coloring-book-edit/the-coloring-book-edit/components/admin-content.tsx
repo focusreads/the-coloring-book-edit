@@ -411,7 +411,7 @@ export function TShirtsSection({ db, update, notify }: SectionProps) {
       {editing && (
         <div className="a-panel" style={{ background: '#171B24' }}>
           <h3 style={{ marginBottom: 8 }}>{db.tshirts.some((x) => x.id === editing.id) ? 'Edit T-Shirt' : 'Add New T-Shirt'}</h3>
-          <EntityForm initial={{ ...editing }} onCancel={() => setEditing(null)} saveLabel="Save T-Shirt"
+          <EntityForm initial={{ ...editing }} externalValues={{ imageUrl: editing.imageUrl }} onCancel={() => setEditing(null)} saveLabel="Save T-Shirt"
             onSave={(v) => save(v)} fields={[
               { key: 'title', label: 'T-Shirt Title', required: true },
               { key: 'description', label: 'Short Description', type: 'textarea', rows: 3, required: true },
@@ -539,7 +539,7 @@ export function HoodiesSection({ db, update, notify }: SectionProps) {
       {editing && (
         <div className="a-panel" style={{ background: '#171B24' }}>
           <h3 style={{ marginBottom: 8 }}>{db.hoodies.some((x) => x.id === editing.id) ? 'Edit Hoodie' : 'Add New Hoodie'}</h3>
-          <EntityForm initial={{ ...editing }} onCancel={() => setEditing(null)} saveLabel="Save Hoodie"
+          <EntityForm initial={{ ...editing }} externalValues={{ imageUrl: editing.imageUrl }} onCancel={() => setEditing(null)} saveLabel="Save Hoodie"
             onSave={(v) => save(v)} fields={[
               { key: 'title', label: 'Hoodie Title', required: true },
               { key: 'description', label: 'Short Description', type: 'textarea', rows: 3, required: true },
