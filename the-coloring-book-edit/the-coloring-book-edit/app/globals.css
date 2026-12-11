@@ -140,3 +140,14 @@ footer a:hover{color:var(--gold)}
   .grid.tee-grid{grid-template-columns:repeat(2,1fr);gap:16px}
   .section{padding:44px 0}
 }
+
+/* Hoodies page */
+.hoodie-hero-img{width:min(300px,72vw);aspect-ratio:2/3;object-fit:cover;border-radius:24px;border:1px solid var(--line);box-shadow:0 24px 60px rgba(38,61,50,.18);margin:0 auto 10px;display:block}
+.hoodie-niches{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:26px}
+.hoodie-niches span{background:#fff;border:1px solid var(--line);border-radius:999px;padding:10px 18px;font-weight:600;color:var(--forest);box-shadow:0 8px 24px rgba(38,61,50,.08)}
+
+.hoodie-audience{display:grid;grid-template-columns:repeat(2,minmax(0,320px));gap:16px;justify-content:center;margin-top:28px}
+.hoodie-audience-card{background:var(--forest);color:#fff;border-radius:20px;padding:26px 22px;text-decoration:none;box-shadow:0 18px 40px rgba(38,61,50,.22)}
+.hoodie-audience-card strong{display:block;font-size:24px;margin-bottom:6px}
+.hoodie-audience-card span{opacity:.88}
+@media(max-width:640px){.hoodie-audience{grid-template-columns:1fr}}

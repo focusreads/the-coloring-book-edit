@@ -157,7 +157,7 @@ function applySettings(db: DB, rows: Row[]) {
           id: s(x.id), title: s(x.title), description: s(x.description),
           imageUrl: s(x.imageUrl), affiliateLink: s(x.affiliateLink),
           status: x.status === 'published' ? 'published' as const : 'draft' as const,
-          sortOrder: Number(x.sortOrder) || 0,
+          sortOrder: Number(x.sortOrder) || 0, audience: x.audience === 'men' ? 'men' as const : 'women' as const,
         }));
     }
   }

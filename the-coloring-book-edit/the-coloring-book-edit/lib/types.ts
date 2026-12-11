@@ -29,7 +29,7 @@ export interface TShirt {
   imageUrl: string;
   /** Legitimate Amazon Special Link from SiteStripe (must contain tag=). */
   affiliateLink: string;
-  status: Status; sortOrder: number;
+  status: Status; sortOrder: number; audience?: 'women' | 'men';
 }
 export interface DB {
   books: Book[]; categories: Category[]; articles: Article[]; affiliateLinks: AffiliateLink[];

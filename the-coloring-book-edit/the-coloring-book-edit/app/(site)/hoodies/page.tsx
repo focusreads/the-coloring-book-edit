@@ -37,6 +37,13 @@ export default async function Hoodies() {
           colored pencils on chilly days — designs that sit happily beside your favorite
           coloring book, from botanical line art to cozy reading-day motifs.
         </p>
+        <div className="hoodie-niches" aria-label="Hoodie styles we curate">
+          <span>🌸 Wildflower Garden</span><span>📚 Cozy Book Lover</span><span>🐱 Cozy Cat Lover</span>
+        </div>
+        <div className="hoodie-audience">
+          <Link className="hoodie-audience-card" href="/hoodies/women"><strong>Women Hoodies</strong><span>Wildflower, book lover &amp; cat designs</span></Link>
+          <Link className="hoodie-audience-card" href="/hoodies/men"><strong>Men Hoodies</strong><span>Garden, botanical &amp; cozy reader designs</span></Link>
+        </div>
         <p className="meta" style={{ marginTop: 18 }}>{DISCLOSURE}</p>
       </section>
 

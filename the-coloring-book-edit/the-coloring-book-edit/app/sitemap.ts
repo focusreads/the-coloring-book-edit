@@ -9,7 +9,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     url: `${base}${path}`, lastModified: new Date('2026-12-11'), changeFrequency: 'weekly', priority,
   });
   return [
-    page('/', 1), page('/reviews', 0.9), page('/comparisons', 0.8), page('/collections', 0.9), page('/t-shirts', 0.8), page('/hoodies', 0.8), page('/blog', 0.8),
+    page('/', 1), page('/reviews', 0.9), page('/comparisons', 0.8), page('/collections', 0.9), page('/t-shirts', 0.8), page('/hoodies', 0.8), page('/hoodies/women', 0.8), page('/hoodies/men', 0.8), page('/blog', 0.8),
     page('/about', 0.4), page('/contact', 0.4), page('/privacy', 0.3),
     page('/affiliate-disclosure', 0.3), page('/terms', 0.3),
     ...categories.map((c) => page(`/category/${c.slug}`, 0.9)),

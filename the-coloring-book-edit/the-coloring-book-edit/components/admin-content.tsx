@@ -545,6 +545,7 @@ export function HoodiesSection({ db, update, notify }: SectionProps) {
               { key: 'description', label: 'Short Description', type: 'textarea', rows: 3, required: true },
               { key: 'imageUrl', label: 'Design Image URL (original/authorized artwork only)', placeholder: 'https://… or upload below' },
               { key: 'affiliateLink', label: 'Amazon Affiliate Special Link (must contain tag=)', type: 'url', placeholder: 'https://www.amazon.com/…&tag=yourtag-20' },
+              { key: 'audience', label: 'Audience Page', type: 'select', options: ['women', 'men'] },
               { key: 'status', label: 'Publication Status', type: 'select', options: ['draft', 'published'] },
               { key: 'sortOrder', label: 'Sort Order (1 = first)', type: 'number' },
             ]} />
