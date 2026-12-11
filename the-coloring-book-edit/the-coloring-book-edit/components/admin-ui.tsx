@@ -20,7 +20,7 @@ export function EntityForm({ fields, initial, onSave, onCancel, saveLabel = 'Sav
     for (const f of fields) {
       const v = values[f.key];
       if (f.required && (v === undefined || String(v).trim() === '')) { setError(`${f.label} is required.`); return; }
-      if (f.type === 'url' && v && !/^https?:\/\/.+/i.test(String(v))) { setError(`${f.label} must start with http:// or https://`); return; }
+      if (f.type === 'url' && v && !/^(https?:\/\/|data:image\/)/i.test(String(v))) { setError(`${f.label} must start with http:// or https://`); return; }
       if (f.type === 'email' && v && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(v))) { setError(`${f.label} must be a valid email address.`); return; }
     }
     const err = onSave(values);

@@ -113,7 +113,7 @@ export function MediaSection({ db, update, notify }: SectionProps) {
             <h3 style={{ fontSize: 15, margin: '12px 0 4px', wordBreak: 'break-all' }}>{m.name}</h3>
             <p style={{ color: '#A0A6B2', fontSize: 13 }}>{m.folder} · {(m.size / 1024).toFixed(0)} KB · {m.type} · {m.uploadedAt}<br />ALT: {m.alt}</p>
             <div className="a-row" style={{ marginTop: 12 }}>
-              <button className="a-btn dark small" onClick={async () => { await navigator.clipboard.writeText(m.name); notify('File name copied. In production this copies the Supabase Storage URL.'); }}>Copy Reference</button>
+              <button className="a-btn dark small" onClick={async () => { await navigator.clipboard.writeText(m.dataUrl || m.name); notify('Image reference copied. Paste it into a cover or image URL field.'); }}>Copy Reference</button>
               <button className="a-btn danger small" onClick={() => confirm({ title: 'Delete this image?', message: `“${m.name}” will be permanently deleted. This cannot be undone.`, onConfirm: () => { update((d) => ({ ...d, media: d.media.filter((x) => x.id !== m.id) })); notify('Image deleted.'); } })}>Delete</button>
             </div>
           </div>
