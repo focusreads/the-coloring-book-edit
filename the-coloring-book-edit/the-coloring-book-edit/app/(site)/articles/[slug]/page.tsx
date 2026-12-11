@@ -93,7 +93,7 @@ export async function generateMetadata({ params }: { params: { slug: string } })
 
 export default async function ArticlePage({ params }: { params: { slug: string } }) {
   const { articles, books, settings } = await fetchPublicContent();
-  const a = articles.filter((x) => x.kind === 'article').find((x) => x.slug === params.slug);
+  const a = articles.filter((x) => x.kind === 'article' && x.status === 'published').find((x) => x.slug === params.slug);
   if (!a) notFound();
   const seo = articleSeo(a);
   const base = siteBase();

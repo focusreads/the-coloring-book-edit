@@ -160,6 +160,7 @@ function applySettings(db: DB, rows: Row[]) {
           status: x.status === 'published' ? 'published' as const : 'draft' as const,
           sortOrder: Number(x.sortOrder) || 0,
           category: (cats.includes(x.category) ? x.category : 'colored-pencils') as DB['supplies'][number]['category'],
+          searchKeywords: s(x.searchKeywords),
         }));
     }
     if ((r.key === 'tshirts' || r.key === 'hoodies') && Array.isArray(r.value)) {
@@ -170,6 +171,7 @@ function applySettings(db: DB, rows: Row[]) {
           imageUrl: s(x.imageUrl), affiliateLink: s(x.affiliateLink),
           status: x.status === 'published' ? 'published' as const : 'draft' as const,
           sortOrder: Number(x.sortOrder) || 0, audience: x.audience === 'men' ? 'men' as const : 'women' as const,
+          searchKeywords: s(x.searchKeywords),
         }));
     }
   }

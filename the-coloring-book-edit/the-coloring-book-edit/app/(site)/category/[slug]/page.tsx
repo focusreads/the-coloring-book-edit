@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { DISCLOSURE } from '@/lib/seed';
 import { fetchPublicContent } from '@/lib/data';
+import { hiddenCategorySlugs } from '@/lib/types';
 import { categoryDescription } from '@/lib/seo';
 
 export const dynamic = 'force-dynamic';
@@ -15,9 +16,9 @@ export async function generateMetadata({ params }: { params: { slug: string } })
     openGraph: { title: c.seoTitle, description: categoryDescription(c), type: 'website' } };
 }
 export default async function CategoryPage({ params }: { params: { slug: string } }) {
-  const { books, categories } = await fetchPublicContent();
+  const { books, categories, settings } = await fetchPublicContent();
   const c = categories.find((x) => x.slug === params.slug);
-  if (!c) notFound();
+  if (!c || hiddenCategorySlugs(settings).includes(c.slug)) notFound();
   const list = books.filter((b) => b.categorySlug === c.slug && b.status === 'published');
   return (
     <>

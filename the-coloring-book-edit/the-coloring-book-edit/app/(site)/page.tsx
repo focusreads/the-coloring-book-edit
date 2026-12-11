@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { DISCLOSURE } from '@/lib/seed';
 import { fetchPublicContent } from '@/lib/data';
+import { hiddenCategorySlugs } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
 import { BookCard, ArticleCard, CategoryCard, EmptyState, Newsletter, TrackPage } from '@/components/site';
@@ -45,7 +46,7 @@ export default async function Home() {
       <section className="section"><div className="wrap">
         <div className="section-head"><p className="eyebrow">Browse by mood</p><h2>Featured Categories</h2><p>Start with the kind of page you love to color most.</p></div>
         <div className="grid cats">
-          {categories.slice(0, 6).map((c) => <CategoryCard key={c.id} category={c} />)}
+          {categories.filter((c) => !hiddenCategorySlugs(db.settings).includes(c.slug)).slice(0, 6).map((c) => <CategoryCard key={c.id} category={c} />)}
         </div>
       </div></section>
 

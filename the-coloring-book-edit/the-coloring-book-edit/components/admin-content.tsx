@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useState } from 'react';
-import { DB, Book, Article, Category, AffiliateLink, MediaFile, Pin, TShirt, Supply, SupplyCategory, uid, slugify } from '@/lib/types';
+import { DB, Book, Article, Category, AffiliateLink, MediaFile, Pin, TShirt, Supply, SupplyCategory, uid, slugify, hiddenCategorySlugs } from '@/lib/types';
 import { MAX_TSHIRTS } from '@/lib/tshirts';
 import { MAX_SUPPLIES_PER_CATEGORY, SUPPLY_CATEGORIES, supplyCategoryLabel } from '@/lib/supplies';
 import { logActivity } from '@/lib/store';
@@ -120,11 +120,17 @@ export function CategoriesSection({ db, update, notify }: SectionProps) {
         <tbody>{db.categories.map((c) => {
           const bookCount = db.books.filter((b) => b.categorySlug === c.slug).length;
           const artCount = db.articles.filter((a) => a.category === c.name).length;
-          return <tr key={c.id}><td><strong>{c.name}</strong><br /><small style={{ color: '#A0A6B2' }}>{c.description}</small></td>
+          return <tr key={c.id}><td><strong>{c.name}</strong>{hiddenCategorySlugs(db.settings).includes(c.slug) ? ' (Hidden)' : ''}<br /><small style={{ color: '#A0A6B2' }}>{c.description}</small></td>
             <td>/{c.slug}</td><td>{bookCount}</td><td>{artCount}</td>
             <td><div className="a-row">
               <Link className="a-btn dark small" href={`/category/${c.slug}`} target="_blank">View</Link>
               <button className="a-btn dark small" onClick={() => setEditing({ ...c })}>Edit</button>
+              <button className="a-btn dark small" onClick={() => {
+                const hidden = hiddenCategorySlugs(db.settings);
+                const next = hidden.includes(c.slug) ? hidden.filter((x) => x !== c.slug) : [...hidden, c.slug];
+                update((d) => ({ ...d, settings: { ...d.settings, hiddenCategories: next.join(',') } }));
+                notify(hidden.includes(c.slug) ? `Category shown: ${c.name}` : `Category hidden from website and search: ${c.name}`);
+              }}>{hiddenCategorySlugs(db.settings).includes(c.slug) ? 'Show' : 'Hide'}</button>
               <button className="a-btn danger small" onClick={() => {
                 if (bookCount > 0) { notify(`Cannot delete: ${bookCount} book(s) still use this category. Reassign them first.`); return; }
                 confirm({ title: 'Delete this category?', message: `“${c.name}” will be permanently deleted. This cannot be undone.`, onConfirm: () => { update((d) => ({ ...d, categories: d.categories.filter((x) => x.id !== c.id) })); notify('Category deleted.'); } });
@@ -301,6 +307,13 @@ export function AffiliateSection({ db, update, notify }: SectionProps) {
               <button className="a-btn dark small" onClick={async () => { await navigator.clipboard.writeText(l.specialLink); notify('Special Link copied.'); }}>Copy Link</button>
               <button className="a-btn dark small" onClick={() => setEditing({ ...l })}>Edit</button>
               <button className="a-btn dark small" onClick={() => {
+                const hiding = l.status !== 'inactive';
+                update((d) => ({ ...d,
+                  affiliateLinks: d.affiliateLinks.map((x) => x.id === l.id ? { ...x, status: hiding ? 'inactive' as const : 'active' as const } : x),
+                  books: d.books.map((b) => b.slug === l.bookSlug ? { ...b, affiliateLink: hiding ? '' : l.specialLink } : b) }));
+                notify(hiding ? 'Link hidden: Amazon button removed from the book page.' : 'Link shown again on the book page.');
+              }}>{l.status === 'inactive' ? 'Show' : 'Hide'}</button>
+              <button className="a-btn dark small" onClick={() => {
                 const ok = /^https:\/\/(www\.)?amazon\.[a-z.]+/i.test(l.specialLink);
                 update((d) => ({ ...d, affiliateLinks: d.affiliateLinks.map((x) => x.id === l.id ? { ...x, status: ok ? 'active' : 'inactive', lastChecked: today() } : x) }));
                 notify(ok ? 'Link format looks like an Amazon link; marked active. Full broken-link checks run server-side in production.' : 'This does not look like an Amazon link; marked inactive.');
@@ -329,7 +342,25 @@ export function PinterestSection({ db, update, notify }: SectionProps) {
         <input className="a-search" style={{ marginLeft: 0 }} value={newBoard} onChange={(e) => setNewBoard(e.target.value)} placeholder="New board name" aria-label="New board name" />
         <button className="a-btn dark" onClick={() => { if (!newBoard.trim()) return; update((d) => ({ ...d, boards: [...d.boards, newBoard.trim()] })); setNewBoard(''); notify('Board added.'); }}>Add Board</button>
       </div>
-      <p className="hint" style={{ marginTop: 14 }}>Boards: {db.boards.join(' · ')}</p>
+      <div style={{ marginTop: 14 }}>
+        <p className="hint">Boards (rename or delete here; deleting a board does not delete pins):</p>
+        <div className="a-row" style={{ flexWrap: 'wrap' }}>
+          {db.boards.map((board) => (
+            <span key={board} className="a-badge" style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
+              {board}
+              <button className="a-btn dark small" onClick={() => {
+                const name = window.prompt('Rename board', board)?.trim();
+                if (!name || name === board) return;
+                if (db.boards.includes(name)) { notify('That board name already exists.'); return; }
+                update((d) => ({ ...d, boards: d.boards.map((x) => x === board ? name : x),
+                  pins: d.pins.map((x) => x.board === board ? { ...x, board: name } : x) }));
+                notify(`Board renamed to ${name}.`);
+              }}>Rename</button>
+              <button className="a-btn danger small" onClick={() => confirm({ title: 'Delete this board?', message: `“${board}” will be removed from the board list. Pins on it are kept.`, onConfirm: () => { update((d) => ({ ...d, boards: d.boards.filter((x) => x !== board) })); notify('Board deleted.'); } })}>Delete</button>
+            </span>
+          ))}
+        </div>
+      </div>
       {editing && <div className="a-panel" style={{ background: '#171B24', marginTop: 8 }}>
         <EntityForm initial={{ ...editing }} onCancel={() => setEditing(null)} saveLabel="Save Pin Draft"
           onSave={(v) => {
@@ -453,6 +484,7 @@ export function TShirtsSection({ db, update, notify }: SectionProps) {
               { key: 'imageUrl', label: 'Design Image URL (original/authorized artwork only)', placeholder: 'https://… or upload below' },
               { key: 'affiliateLink', label: 'Amazon Affiliate Special Link (must contain tag=)', type: 'url', placeholder: 'https://www.amazon.com/…&tag=yourtag-20' },
               { key: 'audience', label: 'Audience Page', type: 'select', options: ['women', 'men'] },
+              { key: 'searchKeywords', label: 'Search Keywords (extra words customers may type, comma separated)', placeholder: 'e.g. wildflower, cottagecore, gift for mom' },
               { key: 'status', label: 'Publication Status', type: 'select', options: ['draft', 'published'] },
               { key: 'sortOrder', label: 'Sort Order (1 = first)', type: 'number' },
             ]} />
@@ -583,6 +615,7 @@ export function HoodiesSection({ db, update, notify }: SectionProps) {
               { key: 'imageUrl', label: 'Design Image URL (original/authorized artwork only)', placeholder: 'https://… or upload below' },
               { key: 'affiliateLink', label: 'Amazon Affiliate Special Link (must contain tag=)', type: 'url', placeholder: 'https://www.amazon.com/…&tag=yourtag-20' },
               { key: 'audience', label: 'Audience Page', type: 'select', options: ['women', 'men'] },
+              { key: 'searchKeywords', label: 'Search Keywords (extra words customers may type, comma separated)', placeholder: 'e.g. wildflower, cottagecore, gift for mom' },
               { key: 'status', label: 'Publication Status', type: 'select', options: ['draft', 'published'] },
               { key: 'sortOrder', label: 'Sort Order (1 = first)', type: 'number' },
             ]} />
@@ -715,6 +748,7 @@ export function SuppliesSection({ db, update, notify }: SectionProps) {
               { key: 'imageUrl', label: 'Artwork Image URL (original/authorized artwork only)', placeholder: 'https://… or upload below' },
               { key: 'affiliateLink', label: 'Amazon Affiliate Special Link (must contain tag=)', type: 'url', placeholder: 'https://www.amazon.com/…&tag=yourtag-20' },
               { key: 'category', label: 'Category (tote-bags / colored-pencils / markers / gel-pens)', type: 'select', options: SUPPLY_CATEGORIES.map((c) => c.slug) },
+              { key: 'searchKeywords', label: 'Search Keywords (extra words customers may type, comma separated)', placeholder: 'e.g. wildflower, cottagecore, gift for mom' },
               { key: 'status', label: 'Publication Status', type: 'select', options: ['draft', 'published'] },
               { key: 'sortOrder', label: 'Sort Order (1 = first)', type: 'number' },
             ]} />

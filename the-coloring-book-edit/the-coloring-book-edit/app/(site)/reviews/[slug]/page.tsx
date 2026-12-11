@@ -18,7 +18,7 @@ export async function generateMetadata({ params }: { params: { slug: string } })
 }
 export default async function ReviewPage({ params }: { params: { slug: string } }) {
   const { articles, books } = await fetchPublicContent();
-  const a = articles.filter((x) => x.kind === 'review').find((x) => x.slug === params.slug);
+  const a = articles.filter((x) => x.kind === 'review' && x.status === 'published').find((x) => x.slug === params.slug);
   if (!a) notFound();
   const book = books.find((b) => b.slug === a.bookSlug);
   return (

@@ -1,11 +1,12 @@
 'use client';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { Book, Article, Category, uid } from '@/lib/types';
+import { Book, Article, Category, uid, hiddenCategorySlugs, animationsEnabled } from '@/lib/types';
 import { DISCLOSURE } from '@/lib/seed';
 import { track, useDB } from '@/lib/store';
 import { supabaseConfigured } from '@/lib/supabase';
 import { insertSubscriber } from '@/lib/data';
+import { visibleMenu } from '@/lib/menus';
 
 export const MOTIFS: Record<string, string> = {
   'adult-coloring-books': '🌿', 'floral-coloring-books': '🌸', 'cozy-coloring-books': '☕',
@@ -20,29 +21,28 @@ export function TrackPage({ label }: { label: string }) {
 
 export function Header() {
   const [open, setOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
   const [db] = useDB();
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 8);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
   return (
     <>
       {db.maintenance && <div className="maintenance">{db.settings.maintenanceMessage}</div>}
-      <header className="site-header">
+      <header className={'site-header' + (scrolled ? ' scrolled' : '')}>
         <div className="header-in">
           <Link className="logo" href="/">The Coloring Book <em>Edit</em></Link>
           <button className="burger" aria-label="Open menu" onClick={() => setOpen(!open)}>☰</button>
           <nav className={'main-nav' + (open ? ' open' : '')} aria-label="Main navigation">
-            <Link href="/">Home</Link>
-            <Link href="/category/adult-coloring-books">Adult Coloring</Link>
-            <Link href="/category/floral-coloring-books">Floral Books</Link>
-            <Link href="/category/cozy-coloring-books">Cozy Books</Link>
-            <Link href="/category/kids-coloring-books">Kids Books</Link>
-            <Link href="/reviews">Book Reviews</Link>
-            <Link href="/collections">Collections</Link>
-            <Link href="/t-shirts">T-Shirts</Link>
-            <Link href="/hoodies">Hoodies</Link>
-            <Link href="/coloring-supplies">Supplies</Link>
-            <Link href="/blog">Blog</Link>
+            {visibleMenu(db.settings, 'headerMenu').map((item) => (
+              <Link key={item.id} href={item.href}>{item.label}</Link>
+            ))}
           </nav>
           <form className={'search-form' + (open ? ' open' : '')} action="/search" role="search">
-            <input name="q" type="search" placeholder="Search books…" aria-label="Search coloring books" />
+            <input name="q" type="search" placeholder="Search books, hoodies, supplies…" aria-label="Search coloring books, T-shirts, hoodies and supplies" />
             <button type="submit" aria-label="Search">Search</button>
           </form>
         </div>
@@ -68,22 +68,21 @@ export function Footer() {
           </div>
           <div>
             <h3>Explore</h3>
-            <Link href="/">Home</Link><Link href="/reviews">Book Reviews</Link>
-            <Link href="/comparisons">Book Comparisons</Link><Link href="/collections">Best Book Collections</Link>
-            <Link href="/t-shirts">T-Shirts</Link><Link href="/hoodies">Hoodies</Link><Link href="/coloring-supplies">Coloring Supplies</Link><Link href="/blog">Blog</Link>
-            <Link href="/about">About Us</Link><Link href="/contact">Contact Us</Link>
+            {visibleMenu(db.settings, 'footerExploreMenu').map((item) => (
+              <Link key={item.id} href={item.href}>{item.label}</Link>
+            ))}
           </div>
           <div>
             <h3>Categories</h3>
-            {db.categories.slice(0, 6).map((c) => (
+            {db.categories.filter((c) => !hiddenCategorySlugs(db.settings).includes(c.slug)).slice(0, 6).map((c) => (
               <Link key={c.id} href={`/category/${c.slug}`}>{c.name}</Link>
             ))}
           </div>
           <div>
             <h3>Trust &amp; Legal</h3>
-            <Link href="/privacy">Privacy Policy</Link>
-            <Link href="/affiliate-disclosure">Affiliate Disclosure</Link>
-            <Link href="/terms">Terms &amp; Conditions</Link>
+            {visibleMenu(db.settings, 'footerTrustMenu').map((item) => (
+              <Link key={item.id} href={item.href}>{item.label}</Link>
+            ))}
             {db.settings.pinterestUrl && <a href={db.settings.pinterestUrl} target="_blank" rel="noopener noreferrer">Pinterest</a>}
             {db.settings.instagramUrl && <a href={db.settings.instagramUrl} target="_blank" rel="noopener noreferrer">Instagram</a>}
             {db.settings.facebookUrl && <a href={db.settings.facebookUrl} target="_blank" rel="noopener noreferrer">Facebook</a>}
@@ -262,4 +261,51 @@ export function EmptyState({ title, children }: { title: string; children?: Reac
       {children && <p>{children}</p>}
     </div>
   );
+}
+
+/** Tasteful, premium motion (sir's request): soft fade/slide-in as sections
+ *  and cards enter the viewport. CSS does the animation; this only adds
+ *  .reveal/.in classes via IntersectionObserver (no library, no layout
+ *  shift — transforms/opacity only). Admin → Website Appearance →
+ *  Animations can switch it fully off; prefers-reduced-motion also wins. */
+const REVEAL_SELECTOR = '.section-head, .card, .empty-state, .hoodie-audience-card, .cta-box, .pros-cons > div, .detail-grid > *, .newsletter > *';
+export function SiteAnimations() {
+  const [db] = useDB();
+  const enabled = animationsEnabled(db.appearance);
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.toggle('anim-on', enabled);
+    root.classList.toggle('anim-off', !enabled);
+    if (!enabled || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      document.querySelectorAll('.reveal').forEach((el) => el.classList.remove('reveal', 'in'));
+      return;
+    }
+    const io = new IntersectionObserver((entries) => {
+      entries.forEach((e) => {
+        if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); }
+      });
+    }, { threshold: 0.12, rootMargin: '0px 0px -40px 0px' });
+    const scan = () => {
+      document.querySelectorAll<HTMLElement>(REVEAL_SELECTOR).forEach((el) => {
+        if (el.dataset.reveal) return;
+        el.dataset.reveal = '1';
+        const siblings = el.parentElement ? Array.from(el.parentElement.children).indexOf(el) : 0;
+        el.style.transitionDelay = `${Math.min(siblings % 5, 4) * 70}ms`;
+        el.classList.add('reveal');
+        // Already on screen: show at once (no flash of hidden content).
+        if (el.getBoundingClientRect().top < window.innerHeight * 0.92) el.classList.add('in');
+        else io.observe(el);
+      });
+    };
+    scan();
+    // Content arrives async from Supabase — watch for new cards/sections.
+    let queued = false;
+    const mo = new MutationObserver(() => {
+      if (queued) return; queued = true;
+      requestAnimationFrame(() => { queued = false; scan(); });
+    });
+    mo.observe(document.body, { childList: true, subtree: true });
+    return () => { io.disconnect(); mo.disconnect(); };
+  }, [enabled]);
+  return null;
 }

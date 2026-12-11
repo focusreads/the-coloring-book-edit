@@ -30,6 +30,8 @@ export interface TShirt {
   /** Legitimate Amazon Special Link from SiteStripe (must contain tag=). */
   affiliateLink: string;
   status: Status; sortOrder: number; audience?: 'women' | 'men';
+  /** Admin-managed extra words customers may search for this design. */
+  searchKeywords?: string;
 }
 export type SupplyCategory = 'colored-pencils' | 'markers' | 'gel-pens' | 'tote-bags';
 export interface Supply {
@@ -39,6 +41,8 @@ export interface Supply {
   /** Legitimate Amazon Special Link from SiteStripe (must contain tag=). */
   affiliateLink: string;
   status: Status; sortOrder: number; category: SupplyCategory;
+  /** Admin-managed extra words customers may search for this item. */
+  searchKeywords?: string;
 }
 export interface DB {
   books: Book[]; categories: Category[]; articles: Article[]; affiliateLinks: AffiliateLink[];
@@ -48,5 +52,14 @@ export interface DB {
   settings: Record<string, string>; appearance: Record<string, string>; seo: Record<string, string>;
   maintenance: boolean;
 }
+/** Categories sir hid in admin (slugs, comma separated in settings.hiddenCategories).
+ *  Hidden categories disappear from homepage/footer/collections/search and their
+ *  category page 404s, but stay in admin to unhide. No SQL needed. */
+export const hiddenCategorySlugs = (settings: Record<string, string>): string[] =>
+  (settings.hiddenCategories || '').split(',').map((x) => x.trim()).filter(Boolean);
+/** Website animations toggle (Admin → Website Appearance → Animations).
+ *  Stored in site_settings appearance JSON; missing value = On (subtle). */
+export const animationsEnabled = (appearance: Record<string, string>): boolean =>
+  (appearance.animations || 'on').toLowerCase() !== 'off';
 export const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36);
 export const slugify = (s: string) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');

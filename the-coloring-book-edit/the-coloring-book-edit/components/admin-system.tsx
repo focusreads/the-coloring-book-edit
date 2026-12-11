@@ -6,6 +6,7 @@ import { logActivity } from '@/lib/store';
 import { supabaseConfigured } from '@/lib/supabase';
 import { isValidAdsensePublisherId, isValidAdsenseSlotId } from '@/lib/adsense';
 import { EntityForm, SearchBar, badge, download, useConfirm } from './admin-ui';
+import { DEFAULT_MENUS, parseMenu, type MenuItem, type MenuKey } from '@/lib/menus';
 import type { SectionProps } from './admin-content';
 
 const FOLDERS = ['Book Covers', 'Floral Images', 'Cozy Images', 'Kids Images', 'Pinterest Pins', 'Blog Featured Images', 'Website Assets'];
@@ -22,7 +23,8 @@ function SettingsForm({ db, update, notify, storeKey, fields, title, hint, valid
         onSave={(v) => {
           const err = validate?.(v);
           if (err) return err;
-          update((d) => logActivity({ ...d, [storeKey]: { ...d[storeKey], ...v } }, `${title} updated`));
+          const { animations: _ownedByToggle, ...values } = v as Record<string, unknown>;
+          update((d) => logActivity({ ...d, [storeKey]: { ...d[storeKey], ...values } }, `${title} updated`));
           notify(`${title} saved.`);
         }}
         fields={fields} />
@@ -57,6 +59,8 @@ export function SeoSection(props: SectionProps) {
           { key: 'gaId', label: 'Google Analytics ID (G-…)' },
           { key: 'searchConsoleVerification', label: 'Search Console Verification Code' },
           { key: 'robots', label: 'Robots.txt Rules', type: 'textarea', rows: 3 },
+          { key: 'popularSearches', label: 'Search Settings — Popular Searches (comma separated, shown on the search page)', placeholder: 'floral, mandala, hoodie, tote bag, markers' },
+          { key: 'searchSynonyms', label: 'Search Settings — Extra Synonyms (one per line: word = synonym1, synonym2)', type: 'textarea', rows: 3, placeholder: 'bag = tote, carryall' },
         ]} />
       <div className="a-panel"><h2>SEO Checklist</h2>
         <p className="hint">XML sitemap status: generated automatically at <code>/sitemap.xml</code> from published books, categories and articles.</p>
@@ -72,6 +76,7 @@ export function MediaSection({ db, update, notify }: SectionProps) {
   const confirm = useConfirm();
   const [q, setQ] = useState(''); const [folder, setFolder] = useState('All');
   const [alt, setAlt] = useState(''); const [upFolder, setUpFolder] = useState(FOLDERS[0]);
+  const [editingMedia, setEditingMedia] = useState<MediaFile | null>(null);
   const list = db.media.filter((m) => (folder === 'All' || m.folder === folder) && m.name.toLowerCase().includes(q.toLowerCase()));
   const onFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]; if (!file) return;
@@ -106,6 +111,21 @@ export function MediaSection({ db, update, notify }: SectionProps) {
           <div className="full"><label>Image File</label><input type="file" accept="image/*" onChange={onFile} /></div>
         </div>
       </div>
+      {editingMedia && (
+        <div className="a-panel" style={{ background: '#171B24', marginTop: 18 }}>
+          <h3 style={{ marginBottom: 8 }}>Edit Image</h3>
+          <EntityForm initial={{ ...editingMedia }} onCancel={() => setEditingMedia(null)} saveLabel="Save Image"
+            onSave={(v) => {
+              const item = { ...editingMedia, ...v } as MediaFile;
+              update((d) => ({ ...d, media: d.media.map((x) => x.id === item.id ? item : x) }));
+              setEditingMedia(null); notify('Image updated.');
+            }} fields={[
+              { key: 'name', label: 'File Name', required: true },
+              { key: 'folder', label: 'Folder', type: 'select', options: FOLDERS },
+              { key: 'alt', label: 'ALT Text (accessibility & SEO)', type: 'textarea', rows: 2 },
+            ]} />
+        </div>
+      )}
       <div className="a-cards" style={{ marginTop: 20 }}>
         {list.map((m) => (
           <div className="a-card" key={m.id}>
@@ -114,6 +134,7 @@ export function MediaSection({ db, update, notify }: SectionProps) {
             <p style={{ color: '#A0A6B2', fontSize: 13 }}>{m.folder} · {(m.size / 1024).toFixed(0)} KB · {m.type} · {m.uploadedAt}<br />ALT: {m.alt}</p>
             <div className="a-row" style={{ marginTop: 12 }}>
               <button className="a-btn dark small" onClick={async () => { await navigator.clipboard.writeText(m.dataUrl || m.name); notify('Image reference copied. Paste it into a cover or image URL field.'); }}>Copy Reference</button>
+              <button className="a-btn dark small" onClick={() => setEditingMedia({ ...m })}>Edit</button>
               <button className="a-btn danger small" onClick={() => confirm({ title: 'Delete this image?', message: `“${m.name}” will be permanently deleted. This cannot be undone.`, onConfirm: () => { update((d) => ({ ...d, media: d.media.filter((x) => x.id !== m.id) })); notify('Image deleted.'); } })}>Delete</button>
             </div>
           </div>
@@ -127,6 +148,7 @@ export function MediaSection({ db, update, notify }: SectionProps) {
 export function NewsletterSection({ db, update, notify }: SectionProps) {
   const confirm = useConfirm();
   const [q, setQ] = useState('');
+  const [editingSub, setEditingSub] = useState<{ id: string; email: string; consent: string } | null>(null);
   const list = db.subscribers.filter((s) => s.email.includes(q.toLowerCase()));
   const exportCsv = () => {
     download('newsletter-subscribers.csv',
@@ -142,11 +164,28 @@ export function NewsletterSection({ db, update, notify }: SectionProps) {
         <SearchBar value={q} onChange={setQ} placeholder="Search subscribers…" />
         <button className="a-btn" onClick={exportCsv}>Export CSV</button>
       </div>
+      {editingSub && (
+        <div className="a-panel" style={{ background: '#171B24', marginBottom: 18 }}>
+          <h3 style={{ marginBottom: 8 }}>Edit Subscriber</h3>
+          <EntityForm initial={{ ...editingSub }} onCancel={() => setEditingSub(null)} saveLabel="Save Subscriber"
+            onSave={(v) => {
+              const email = String(v.email || '').trim().toLowerCase();
+              if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return 'Enter a valid email address.';
+              if (db.subscribers.some((x) => x.email === email && x.id !== editingSub.id)) return 'That email is already subscribed.';
+              update((d) => ({ ...d, subscribers: d.subscribers.map((x) => x.id === editingSub.id ? { ...x, email, consent: v.consent as typeof x.consent } : x) }));
+              setEditingSub(null); notify('Subscriber updated.');
+            }} fields={[
+              { key: 'email', label: 'Email Address', type: 'email', required: true },
+              { key: 'consent', label: 'Consent Status (unsubscribed = hidden from mailings)', type: 'select', options: ['confirmed', 'pending', 'unsubscribed'] },
+            ]} />
+        </div>
+      )}
       <div className="a-table-wrap"><table className="a-table">
         <thead><tr><th>Email Address</th><th>Subscription Date</th><th>Consent Status</th><th>Actions</th></tr></thead>
         <tbody>{list.map((s) => (
           <tr key={s.id}><td>{s.email}</td><td>{s.date}</td><td>{badge(s.consent)}</td>
             <td><div className="a-row">
+              <button className="a-btn dark small" onClick={() => setEditingSub({ id: s.id, email: s.email, consent: s.consent })}>Edit</button>
               {s.consent !== 'confirmed' && s.consent !== 'unsubscribed' &&
                 <button className="a-btn dark small" onClick={() => { update((d) => ({ ...d, subscribers: d.subscribers.map((x) => x.id === s.id ? { ...x, consent: 'confirmed' } : x) })); notify('Subscriber confirmed.'); }}>Confirm</button>}
               {s.consent !== 'unsubscribed' &&
@@ -171,7 +210,8 @@ export function FeedbackSection({ db, update, notify }: SectionProps) {
           <tr key={f.id}><td><strong>{f.name}</strong><br /><small style={{ color: '#A0A6B2' }}>{f.email}</small></td>
             <td>{f.subject || '—'}</td><td style={{ maxWidth: 360 }}>{f.message}</td><td>{f.date}</td><td>{badge(f.status)}</td>
             <td><div className="a-row">
-              <button className="a-btn dark small" onClick={() => { update((d) => ({ ...d, feedback: d.feedback.map((x) => x.id === f.id ? { ...x, status: 'read' } : x) })); notify('Marked as read.'); }}>Mark Read</button>
+              <button className="a-btn dark small" onClick={() => { update((d) => ({ ...d, feedback: d.feedback.map((x) => x.id === f.id ? { ...x, status: x.status === 'new' ? 'read' : 'new' } : x) })); notify(f.status === 'new' ? 'Marked as read.' : 'Marked as unread.'); }}>{f.status === 'new' ? 'Mark Read' : 'Mark Unread'}</button>
+              <button className="a-btn dark small" onClick={() => { update((d) => ({ ...d, feedback: d.feedback.map((x) => x.id === f.id ? { ...x, status: x.status === 'replied' ? 'read' : 'replied' } : x) })); notify(f.status === 'replied' ? 'Reply mark removed.' : 'Marked as replied.'); }}>{f.status === 'replied' ? 'Unmark Replied' : 'Mark Replied'}</button>
               <a className="a-btn dark small" href={`mailto:${f.email}?subject=${encodeURIComponent('Re: ' + (f.subject || 'Your message'))}`}>Reply by Email</a>
               <button className="a-btn danger small" onClick={() => confirm({ title: 'Delete this message?', message: 'This message will be permanently deleted. This cannot be undone.', onConfirm: () => { update((d) => ({ ...d, feedback: d.feedback.filter((x) => x.id !== f.id) })); notify('Message deleted.'); } })}>Delete</button>
             </div></td></tr>))}
@@ -181,8 +221,99 @@ export function FeedbackSection({ db, update, notify }: SectionProps) {
   );
 }
 
+
+/* ---------------- Header / Footer Menus (site_settings JSON, no SQL) ---------------- */
+function MenuManager({ db, update, notify, menuKey, title }: SectionProps & { menuKey: MenuKey; title: string }) {
+  const confirm = useConfirm();
+  const items = parseMenu(db.settings, menuKey);
+  const [newLabel, setNewLabel] = useState('');
+  const [newHref, setNewHref] = useState('');
+  const save = (next: MenuItem[], msg: string) => {
+    update((d) => logActivity({ ...d, settings: { ...d.settings, [menuKey]: JSON.stringify(next) } }, `${title} updated`));
+    notify(msg);
+  };
+  const move = (i: number, dir: -1 | 1) => {
+    const j = i + dir;
+    if (j < 0 || j >= items.length) return;
+    const next = [...items]; [next[i], next[j]] = [next[j], next[i]];
+    save(next, 'Menu order saved.');
+  };
+  return (
+    <div className="a-panel">
+      <h2>{title}</h2>
+      <p className="hint">Add, rename, reorder, hide/show or delete menu items. Built-in items can be hidden (the page itself still works); custom items can be deleted. Changes show on the website after saving.</p>
+      <div className="a-table-wrap"><table className="a-table">
+        <thead><tr><th>Label</th><th>URL</th><th>Type</th><th>Visible</th><th>Actions</th></tr></thead>
+        <tbody>{items.map((item, i) => (
+          <tr key={item.id}>
+            <td><strong>{item.label}</strong></td><td>{item.href}</td>
+            <td>{item.builtin ? 'Built-in' : 'Custom'}</td>
+            <td>{item.hidden ? 'Hidden' : 'Shown'}</td>
+            <td><div className="a-row">
+              <button className="a-btn dark small" onClick={() => move(i, -1)} disabled={i === 0}>↑ Up</button>
+              <button className="a-btn dark small" onClick={() => move(i, 1)} disabled={i === items.length - 1}>↓ Down</button>
+              <button className="a-btn dark small" onClick={() => {
+                const label = window.prompt('Edit menu label', item.label)?.trim();
+                if (!label) return;
+                const href = window.prompt('Edit menu URL (start with / for this website)', item.href)?.trim();
+                if (!href || !(/^(\/|https:\/\/)/.test(href))) { notify('URL must start with / or https://'); return; }
+                save(items.map((x) => x.id === item.id ? { ...x, label, href } : x), 'Menu item saved.');
+              }}>Edit</button>
+              <button className="a-btn dark small" onClick={() =>
+                save(items.map((x) => x.id === item.id ? { ...x, hidden: !x.hidden } : x),
+                  item.hidden ? `Shown in menu: ${item.label}` : `Hidden from menu (page still works): ${item.label}`)}>
+                {item.hidden ? 'Show' : 'Hide'}</button>
+              {item.builtin
+                ? <button className="a-btn danger small" onClick={() =>
+                    save(items.map((x) => x.id === item.id ? { ...x, hidden: true } : x),
+                      `Built-in item hidden: ${item.label}. Use Show to bring it back.`)}>Delete (Hide)</button>
+                : <button className="a-btn danger small" onClick={() => confirm({
+                    title: 'Delete this menu item?', message: `“${item.label}” will be removed from this menu.`,
+                    onConfirm: () => save(items.filter((x) => x.id !== item.id), 'Menu item deleted.'),
+                  })}>Delete</button>}
+            </div></td>
+          </tr>
+        ))}</tbody></table></div>
+      <div className="a-row" style={{ marginTop: 16, flexWrap: 'wrap' }}>
+        <input className="a-search" style={{ marginLeft: 0 }} value={newLabel} onChange={(e) => setNewLabel(e.target.value)} placeholder="New item label" aria-label="New menu item label" />
+        <input className="a-search" style={{ marginLeft: 0 }} value={newHref} onChange={(e) => setNewHref(e.target.value)} placeholder="/page or https://…" aria-label="New menu item URL" />
+        <button className="a-btn" onClick={() => {
+          const label = newLabel.trim(); const href = newHref.trim();
+          if (!label || !(/^(\/|https:\/\/)/.test(href))) { notify('Enter a label and a URL starting with / or https://'); return; }
+          save([...items, { id: uid(), label, href }], `Menu item added: ${label}`);
+          setNewLabel(''); setNewHref('');
+        }}>+ Add Menu Item</button>
+        <button className="a-btn dark" onClick={() => confirm({
+          title: 'Reset this menu?', message: 'This menu returns to the original default items and order.',
+          onConfirm: () => save(DEFAULT_MENUS[menuKey], 'Menu reset to defaults.'),
+        })}>Reset to Default</button>
+      </div>
+    </div>
+  );
+}
+
+export function MenusSection(props: SectionProps) {
+  return (
+    <>
+      <MenuManager {...props} menuKey="headerMenu" title="Header Menu" />
+      <MenuManager {...props} menuKey="footerExploreMenu" title="Footer Menu — Explore" />
+      <MenuManager {...props} menuKey="footerTrustMenu" title="Footer Menu — Trust & Legal" />
+      <div className="a-panel">
+        <h2>Footer — Categories &amp; Our More Websites</h2>
+        <p className="hint">Footer Categories follow Categories management (Hide a category there to remove it here and from search). “Our More Websites” and social links are edited in Settings; clear a name/URL there to hide it.</p>
+      </div>
+    </>
+  );
+}
+
 export function AppearanceSection(props: SectionProps) {
-  const { db } = props;
+  const { db, update, notify } = props;
+  const animationsOn = (db.appearance.animations || 'on').toLowerCase() !== 'off';
+  const setAnimations = (on: boolean) => {
+    update((d) => logActivity({ ...d, appearance: { ...d.appearance, animations: on ? 'on' : 'off' } },
+      `Website animations turned ${on ? 'ON (subtle)' : 'OFF'}`));
+    notify(on ? 'Animations ON — subtle fade/slide-in, gentle card hover lift and image zoom.' : 'Animations OFF — the website will be completely still.');
+  };
   return (
     <>
       <SettingsForm {...props} storeKey="appearance" title="Website Appearance"
@@ -196,6 +327,16 @@ export function AppearanceSection(props: SectionProps) {
           { key: 'navMenu', label: 'Navigation Menu (comma-separated)' },
           { key: 'footerText', label: 'Footer Content', type: 'textarea', rows: 2 },
         ]} />
+      <div className="a-panel">
+        <h2>Animations</h2>
+        <p className="hint">Subtle, premium motion only: sections and cards fade/slide in gently while scrolling, cards lift on hover, images zoom slowly, hero enters softly. No popups, nothing heavy. Visitors who prefer reduced motion always get a still website.</p>
+        <p style={{ margin: '12px 0' }}>Current setting: <strong>{animationsOn ? 'On — Subtle' : 'Off — No animations'}</strong></p>
+        <div className="a-row">
+          <button className="a-btn" onClick={() => setAnimations(true)} disabled={animationsOn}>Turn Animations On (Subtle)</button>
+          <button className="a-btn dark" onClick={() => setAnimations(false)} disabled={!animationsOn}>Turn Animations Off</button>
+        </div>
+      </div>
+      <MenusSection {...props} />
       <div className="a-panel"><h2>Live Preview</h2>
         <div style={{ background: '#FAF8F3', color: '#263D32', borderRadius: 16, padding: 36, textAlign: 'center' }}>
           <p style={{ letterSpacing: '.18em', fontSize: 12, fontWeight: 700, color: '#C3A66A' }}>{db.appearance.logoText.toUpperCase()}</p>
@@ -240,6 +381,7 @@ export function UsersSection({ db, update, notify }: SectionProps) {
           <tr key={u.id}><td><strong>{u.name}</strong></td><td>{u.email}</td><td>{u.role}</td><td>{badge(u.status)}</td>
             <td><div className="a-row">
               <button className="a-btn dark small" onClick={() => setEditing({ ...u })}>Edit</button>
+              <button className="a-btn dark small" onClick={() => { update((d) => ({ ...d, users: d.users.map((x) => x.id === u.id ? { ...x, status: x.status === 'disabled' ? 'active' : 'disabled' } : x) })); notify(u.status === 'disabled' ? 'User enabled.' : 'User disabled (hidden from active access).'); }}>{u.status === 'disabled' ? 'Enable' : 'Disable'}</button>
               <button className="a-btn danger small" onClick={() => confirm({ title: 'Remove this user?', message: `${u.email} will be permanently removed. This cannot be undone.`, confirmLabel: 'Remove permanently', onConfirm: () => { update((d) => ({ ...d, users: d.users.filter((x) => x.id !== u.id) })); notify('User removed.'); } })}>Delete</button>
             </div></td></tr>))}
         </tbody></table></div>

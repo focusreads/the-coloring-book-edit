@@ -2,12 +2,13 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { fetchPublicContent } from '@/lib/data';
 import { DISCLOSURE } from '@/lib/seed';
+import { hiddenCategorySlugs } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
 import { BookCard, Breadcrumbs, EmptyState, TrackPage } from '@/components/site';
 export const metadata: Metadata = { title: 'Best Book Collections', description: 'Curated coloring book collections: floral, botanical, cozy, mandala, kids and more.', alternates: { canonical: '/collections' } };
 export default async function Collections() {
-  const { books, categories } = await fetchPublicContent();
+  const { books, categories, settings } = await fetchPublicContent();
   return (
     <div className="wrap">
       <TrackPage label="Best Book Collections" />
@@ -16,7 +17,7 @@ export default async function Collections() {
         <div className="section-head"><p className="eyebrow">Curated collections</p>
           <h1 style={{ fontSize: 44 }}>Best Book Collections</h1>
           <p>Hand-picked shelves for every mood — real books only, added one careful pick at a time.</p><p className="meta">{DISCLOSURE}</p></div>
-        {categories.map((c) => {
+        {categories.filter((c) => !hiddenCategorySlugs(settings).includes(c.slug)).map((c) => {
           const list = books.filter((b) => b.categorySlug === c.slug && b.status === 'published');
           return (
             <div key={c.id} style={{ marginBottom: 54 }}>

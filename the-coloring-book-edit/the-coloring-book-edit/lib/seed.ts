@@ -324,7 +324,7 @@ export function seedDB(): DB {
       maintenanceMessage: 'We are tidying the shelves. Please come back soon.',
     },
     appearance: {
-      logoText: 'The Coloring Book Edit', faviconUrl: '', heroImage: '',
+      logoText: 'The Coloring Book Edit', faviconUrl: '', heroImage: '', animations: 'on',
       heroHeading: 'Find Your Next Favorite Coloring Book',
       heroDescription: 'Explore beautiful coloring books, creative collections, and inspiring picks for every kind of coloring enthusiast.',
       footerText: 'A premium editorial guide to beautiful coloring books for adults and kids.',
