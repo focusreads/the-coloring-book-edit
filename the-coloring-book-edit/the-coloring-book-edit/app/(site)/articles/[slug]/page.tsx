@@ -33,12 +33,16 @@ const RELATED_CATEGORIES: Record<string, [string, string][]> = {
     ['Kids Coloring Books', '/category/kids-coloring-books'],
   ],
   'wildflower-t-shirts-for-garden-lovers': [
+    ['Women T-Shirts', '/t-shirts/women'],
+    ['Men T-Shirts', '/t-shirts/men'],
     ['Our Curated T-Shirts', '/t-shirts'],
     ['Floral Coloring Books', '/category/floral-coloring-books'],
     ['Botanical Coloring Books', '/category/botanical-coloring-books'],
     ['Best Book Collections', '/collections'],
   ],
   'cozy-book-lover-t-shirts': [
+    ['Women T-Shirts', '/t-shirts/women'],
+    ['Men T-Shirts', '/t-shirts/men'],
     ['Our Curated T-Shirts', '/t-shirts'],
     ['Cozy Coloring Books', '/category/cozy-coloring-books'],
     ['Best Book Collections', '/collections'],
@@ -50,6 +54,8 @@ const RELATED_CATEGORIES: Record<string, [string, string][]> = {
     ['Best Book Collections', '/collections'],
   ],
   'cozy-cat-lover-t-shirts': [
+    ['Women T-Shirts', '/t-shirts/women'],
+    ['Men T-Shirts', '/t-shirts/men'],
     ['Our Curated T-Shirts', '/t-shirts'],
     ['Animal Coloring Books', '/category/animal-coloring-books'],
     ['Cozy Coloring Books', '/category/cozy-coloring-books'],

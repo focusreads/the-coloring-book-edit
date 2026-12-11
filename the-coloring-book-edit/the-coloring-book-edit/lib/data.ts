@@ -496,7 +496,7 @@ export async function syncDiff(prev: DB, next: DB): Promise<void> {
   if (prev.maintenance !== next.maintenance)
     settingRows.push({ key: 'maintenance', value: { enabled: next.maintenance }, is_secret: false });
   if (JSON.stringify(prev.tshirts) !== JSON.stringify(next.tshirts))
-    settingRows.push({ key: 'tshirts', value: next.tshirts.slice(0, 30), is_secret: false });
+    settingRows.push({ key: 'tshirts', value: next.tshirts.slice(0, 60) /* 30 Women + 30 Men */, is_secret: false });
   if (JSON.stringify(prev.hoodies) !== JSON.stringify(next.hoodies))
     settingRows.push({ key: 'hoodies', value: next.hoodies.slice(0, 30), is_secret: false });
   if (settingRows.length) {

@@ -374,15 +374,18 @@ export function TShirtsSection({ db, update, notify }: SectionProps) {
   const list = [...db.tshirts]
     .sort((a, b) => a.sortOrder - b.sortOrder || a.title.localeCompare(b.title))
     .filter((x) => x.title.toLowerCase().includes(q.toLowerCase()));
-  const atCap = db.tshirts.length >= MAX_TSHIRTS;
+  const womenCount = db.tshirts.filter((x) => (x.audience || 'women') === 'women').length;
+  const menCount = db.tshirts.filter((x) => (x.audience || 'women') === 'men').length;
+  const atCap = womenCount >= MAX_TSHIRTS && menCount >= MAX_TSHIRTS;
   const blank = (): TShirt => ({
     id: uid(), title: '', description: '', imageUrl: '', affiliateLink: '',
-    status: 'draft', sortOrder: db.tshirts.length + 1,
+    status: 'draft', sortOrder: db.tshirts.length + 1, audience: 'women',
   });
   const save = (v: Record<string, unknown>) => {
-    const tee = { ...(editing as TShirt), ...v, sortOrder: Number(v.sortOrder) || 0 } as TShirt;
-    const isNew = !db.tshirts.some((x) => x.id === tee.id);
-    if (isNew && atCap) return `Maximum ${MAX_TSHIRTS} T-shirts on one page. Delete or replace an existing design first.`;
+    const tee = { ...(editing as TShirt), ...v, sortOrder: Number(v.sortOrder) || 0,
+      audience: v.audience === 'men' ? 'men' as const : 'women' as const } as TShirt;
+    const audienceCount = db.tshirts.filter((x) => x.id !== tee.id && (x.audience || 'women') === tee.audience).length;
+    if (audienceCount >= MAX_TSHIRTS) return `Maximum ${MAX_TSHIRTS} T-shirts on the ${tee.audience === 'men' ? 'Men' : 'Women'} page. Delete or replace an existing design first.`;
     if (tee.affiliateLink) {
       let ok = false;
       try {
@@ -398,7 +401,7 @@ export function TShirtsSection({ db, update, notify }: SectionProps) {
       ...d,
       tshirts: d.tshirts.some((x) => x.id === tee.id)
         ? d.tshirts.map((x) => x.id === tee.id ? tee : x)
-        : [...d.tshirts, tee].slice(0, MAX_TSHIRTS),
+        : [...d.tshirts, tee],
     }, `T-Shirt saved: ${tee.title}`));
     setEditing(null); notify(`T-Shirt saved as ${tee.status}: ${tee.title}`);
   };
@@ -425,7 +428,7 @@ export function TShirtsSection({ db, update, notify }: SectionProps) {
     <div className="a-panel">
       <h2>T-Shirts</h2>
       <p className="hint">
-        One page, maximum {MAX_TSHIRTS} designs ({db.tshirts.length}/{MAX_TSHIRTS} added).
+        Women page: {womenCount}/{MAX_TSHIRTS} designs. Men page: {menCount}/{MAX_TSHIRTS} designs.
         Real designs only, with a legitimate Amazon SiteStripe Special Link containing your tag=.
         No prices or ratings are shown. Stored in site settings — no extra setup needed.
       </p>
@@ -433,11 +436,11 @@ export function TShirtsSection({ db, update, notify }: SectionProps) {
         <SearchBar value={q} onChange={setQ} placeholder="Search T-shirts…" />
         <button className="a-btn" disabled={atCap}
           onClick={() => atCap
-            ? notify(`Maximum ${MAX_TSHIRTS} T-shirts reached. Delete or replace an existing design first.`)
+            ? notify(`Both T-shirt pages are full (${MAX_TSHIRTS} each). Delete or replace an existing design first.`)
             : setEditing(blank())}>
           + Add New T-Shirt
         </button>
-        {atCap && <span className="a-badge amber">Page full — {MAX_TSHIRTS}/{MAX_TSHIRTS}</span>}
+        {atCap && <span className="a-badge amber">Both pages full — {MAX_TSHIRTS} each</span>}
       </div>
       {editing && (
         <div className="a-panel" style={{ background: '#171B24' }}>
@@ -448,6 +451,7 @@ export function TShirtsSection({ db, update, notify }: SectionProps) {
               { key: 'description', label: 'Short Description', type: 'textarea', rows: 3, required: true },
               { key: 'imageUrl', label: 'Design Image URL (original/authorized artwork only)', placeholder: 'https://… or upload below' },
               { key: 'affiliateLink', label: 'Amazon Affiliate Special Link (must contain tag=)', type: 'url', placeholder: 'https://www.amazon.com/…&tag=yourtag-20' },
+              { key: 'audience', label: 'Audience Page', type: 'select', options: ['women', 'men'] },
               { key: 'status', label: 'Publication Status', type: 'select', options: ['draft', 'published'] },
               { key: 'sortOrder', label: 'Sort Order (1 = first)', type: 'number' },
             ]} />
@@ -466,15 +470,16 @@ export function TShirtsSection({ db, update, notify }: SectionProps) {
         </div>
       )}
       <div className="a-table-wrap"><table className="a-table">
-        <thead><tr><th>Design</th><th>Title</th><th>Order</th><th>Status</th><th>Amazon Link</th><th>Actions</th></tr></thead>
+        <thead><tr><th>Design</th><th>Title</th><th>Audience</th><th>Order</th><th>Status</th><th>Amazon Link</th><th>Actions</th></tr></thead>
         <tbody>{list.map((tee) => (
           <tr key={tee.id}>
             <td><div className="a-cover">{tee.imageUrl ? <img src={tee.imageUrl} alt="" /> : '👕'}</div></td>
             <td><strong>{tee.title}</strong><br /><small style={{ color: '#A0A6B2' }}>{tee.description}</small></td>
+            <td>{(tee.audience || 'women') === 'men' ? 'Men' : 'Women'}</td>
             <td>{tee.sortOrder}</td><td>{badge(tee.status)}</td>
             <td>{tee.affiliateLink ? badge('active') : <span className="a-badge amber">No link yet</span>}</td>
             <td><div className="a-row">
-              <button className="a-btn dark small" onClick={() => setEditing({ ...tee })}>Edit</button>
+              <button className="a-btn dark small" onClick={() => setEditing({ ...tee, audience: tee.audience || 'women' })}>Edit</button>
               <button className="a-btn dark small" onClick={() => {
                 if (tee.status !== 'published' && !tee.affiliateLink) { notify('Add the Amazon affiliate Special Link before publishing.'); return; }
                 update((d) => ({ ...d, tshirts: d.tshirts.map((x) => x.id === tee.id ? { ...x, status: x.status === 'published' ? 'draft' as const : 'published' as const } : x) }));
