@@ -150,6 +150,18 @@ function applySettings(db: DB, rows: Row[]) {
     if (r.key === 'appearance' && r.value) db.appearance = { ...db.appearance, ...r.value };
     if (r.key === 'seo' && r.value) db.seo = { ...db.seo, ...r.value };
     if (r.key === 'maintenance') db.maintenance = Boolean(r.value?.enabled);
+    if (r.key === 'supplies' && Array.isArray(r.value)) {
+      const cats = ['colored-pencils', 'markers', 'gel-pens', 'tote-bags'];
+      db.supplies = r.value
+        .filter((x: Row) => x && typeof x.title === 'string')
+        .map((x: Row) => ({
+          id: s(x.id), title: s(x.title), description: s(x.description),
+          imageUrl: s(x.imageUrl), affiliateLink: s(x.affiliateLink),
+          status: x.status === 'published' ? 'published' as const : 'draft' as const,
+          sortOrder: Number(x.sortOrder) || 0,
+          category: (cats.includes(x.category) ? x.category : 'colored-pencils') as DB['supplies'][number]['category'],
+        }));
+    }
     if ((r.key === 'tshirts' || r.key === 'hoodies') && Array.isArray(r.value)) {
       db[r.key as 'tshirts' | 'hoodies'] = r.value
         .filter((x: Row) => x && typeof x.title === 'string')
@@ -499,6 +511,8 @@ export async function syncDiff(prev: DB, next: DB): Promise<void> {
     settingRows.push({ key: 'tshirts', value: next.tshirts.slice(0, 60) /* 30 Women + 30 Men */, is_secret: false });
   if (JSON.stringify(prev.hoodies) !== JSON.stringify(next.hoodies))
     settingRows.push({ key: 'hoodies', value: next.hoodies.slice(0, 30), is_secret: false });
+  if (JSON.stringify(prev.supplies) !== JSON.stringify(next.supplies))
+    settingRows.push({ key: 'supplies', value: next.supplies.slice(0, 120) /* 30 per subcategory x 4 */, is_secret: false });
   if (settingRows.length) {
     const { error } = await sb.from('site_settings').upsert(settingRows, { onConflict: 'key' });
     if (error) errors.push(`site_settings: ${error.message}`);

@@ -23,6 +23,11 @@ const RELATED_CATEGORIES: Record<string, [string, string][]> = {
     ['Best Book Collections', '/collections'],
   ],
   'colored-pencils-vs-markers': [
+    ['Coloring Supplies', '/coloring-supplies'],
+    ['Colored Pencils', '/coloring-supplies/colored-pencils'],
+    ['Markers', '/coloring-supplies/markers'],
+    ['Gel Pens', '/coloring-supplies/gel-pens'],
+    ['Floral Tote Bags', '/coloring-supplies/tote-bags'],
     ['Adult Coloring Books', '/category/adult-coloring-books'],
     ['Mandala Coloring Books', '/category/mandala-coloring-books'],
     ['Kids Coloring Books', '/category/kids-coloring-books'],

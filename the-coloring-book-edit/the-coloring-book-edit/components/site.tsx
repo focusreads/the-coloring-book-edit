@@ -35,10 +35,10 @@ export function Header() {
             <Link href="/category/cozy-coloring-books">Cozy Books</Link>
             <Link href="/category/kids-coloring-books">Kids Books</Link>
             <Link href="/reviews">Book Reviews</Link>
-            <Link href="/comparisons">Comparisons</Link>
             <Link href="/collections">Collections</Link>
             <Link href="/t-shirts">T-Shirts</Link>
             <Link href="/hoodies">Hoodies</Link>
+            <Link href="/coloring-supplies">Supplies</Link>
             <Link href="/blog">Blog</Link>
           </nav>
           <form className={'search-form' + (open ? ' open' : '')} action="/search" role="search">
@@ -64,13 +64,13 @@ export function Footer() {
             <h3>The Coloring Book Edit</h3>
             <p>{db.appearance.footerText}</p>
             <p style={{ marginTop: 12 }}><strong>{DISCLOSURE}</strong></p>
-            <p style={{ marginTop: 6 }}>We do Amazon affiliate marketing. Links to books, T-shirts and hoodies go to Amazon; we may earn a commission at no extra cost to you. <Link href="/affiliate-disclosure">Affiliate Disclosure</Link></p>
+            <p style={{ marginTop: 6 }}>We do Amazon affiliate marketing. Links to books, T-shirts, hoodies and coloring supplies go to Amazon; we may earn a commission at no extra cost to you. <Link href="/affiliate-disclosure">Affiliate Disclosure</Link></p>
           </div>
           <div>
             <h3>Explore</h3>
             <Link href="/">Home</Link><Link href="/reviews">Book Reviews</Link>
             <Link href="/comparisons">Book Comparisons</Link><Link href="/collections">Best Book Collections</Link>
-            <Link href="/t-shirts">T-Shirts</Link><Link href="/hoodies">Hoodies</Link><Link href="/blog">Blog</Link>
+            <Link href="/t-shirts">T-Shirts</Link><Link href="/hoodies">Hoodies</Link><Link href="/coloring-supplies">Coloring Supplies</Link><Link href="/blog">Blog</Link>
             <Link href="/about">About Us</Link><Link href="/contact">Contact Us</Link>
           </div>
           <div>

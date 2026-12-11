@@ -305,7 +305,7 @@ export function seedDB(): DB {
     books: JSON.parse(JSON.stringify(books)),
     categories: JSON.parse(JSON.stringify(categories)),
     articles: JSON.parse(JSON.stringify(articles)),
-    affiliateLinks: [], pins: [], tshirts: [], hoodies: [],
+    affiliateLinks: [], pins: [], tshirts: [], hoodies: [], supplies: [],
     boards: ['Adult Coloring Books', 'Floral Coloring Books', 'Cozy Coloring Books', 'Mandala Coloring Books', 'Kids Coloring Books', 'Coloring Book Reviews', 'Best Coloring Book Finds'],
     media: [], subscribers: [], feedback: [], users: [], events: [], activity: [],
     settings: {

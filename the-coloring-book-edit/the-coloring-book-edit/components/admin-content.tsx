@@ -1,8 +1,9 @@
 'use client';
 import Link from 'next/link';
 import { useState } from 'react';
-import { DB, Book, Article, Category, AffiliateLink, MediaFile, Pin, TShirt, uid, slugify } from '@/lib/types';
+import { DB, Book, Article, Category, AffiliateLink, MediaFile, Pin, TShirt, Supply, SupplyCategory, uid, slugify } from '@/lib/types';
 import { MAX_TSHIRTS } from '@/lib/tshirts';
+import { MAX_SUPPLIES_PER_CATEGORY, SUPPLY_CATEGORIES, supplyCategoryLabel } from '@/lib/supplies';
 import { logActivity } from '@/lib/store';
 import { EntityForm, SearchBar, badge, useConfirm } from './admin-ui';
 
@@ -624,6 +625,139 @@ export function HoodiesSection({ db, update, notify }: SectionProps) {
         </tbody></table></div>
       {!list.length && <p style={{ color: '#A0A6B2', marginTop: 14 }}>
         No Hoodies yet. Add your first real design with its Amazon SiteStripe link — the public page shows an honest empty state until one is published.
+      </p>}
+    </div>
+  );
+}
+
+/* ---------------- Coloring Supplies (site_settings JSON, key 'supplies') ---------------- */
+export function SuppliesSection({ db, update, notify }: SectionProps) {
+  const confirm = useConfirm();
+  const [q, setQ] = useState(''); const [editing, setEditing] = useState<Supply | null>(null);
+  const list = [...db.supplies]
+    .sort((a, b) => a.sortOrder - b.sortOrder || a.title.localeCompare(b.title))
+    .filter((x) => x.title.toLowerCase().includes(q.toLowerCase()));
+  const counts = SUPPLY_CATEGORIES.map((c) => ({ ...c, n: db.supplies.filter((x) => x.category === c.slug).length }));
+  const atCap = counts.every((c) => c.n >= MAX_SUPPLIES_PER_CATEGORY);
+  const blank = (): Supply => ({
+    id: uid(), title: '', description: '', imageUrl: '', affiliateLink: '',
+    status: 'draft', sortOrder: db.supplies.length + 1, category: 'tote-bags',
+  });
+  const save = (v: Record<string, unknown>) => {
+    const cats = SUPPLY_CATEGORIES.map((c) => c.slug) as string[];
+    const item = { ...(editing as Supply), ...v, sortOrder: Number(v.sortOrder) || 0,
+      category: (cats.includes(String(v.category)) ? v.category : 'tote-bags') as SupplyCategory } as Supply;
+    const catCount = db.supplies.filter((x) => x.id !== item.id && x.category === item.category).length;
+    if (catCount >= MAX_SUPPLIES_PER_CATEGORY) return `Maximum ${MAX_SUPPLIES_PER_CATEGORY} items on the ${supplyCategoryLabel(item.category)} page. Delete or replace an existing item first.`;
+    if (item.affiliateLink) {
+      let ok = false;
+      try {
+        const u = new URL(item.affiliateLink);
+        ok = /(^|\.)amazon\.com$/i.test(u.hostname) && u.searchParams.has('tag');
+      } catch { ok = false; }
+      if (!ok) return 'Affiliate link must be a full amazon.com SiteStripe Special Link containing tag= (your Associates ID).';
+    }
+    if (item.status === 'published' && !item.affiliateLink) {
+      return 'Add the Amazon affiliate Special Link before publishing, or save as draft.';
+    }
+    update((d) => logActivity({
+      ...d,
+      supplies: d.supplies.some((x) => x.id === item.id)
+        ? d.supplies.map((x) => x.id === item.id ? item : x)
+        : [...d.supplies, item],
+    }, `Coloring Supply saved: ${item.title}`));
+    setEditing(null); notify(`Supply saved as ${item.status}: ${item.title}`);
+  };
+  const onImageFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]; if (!file || !editing) return;
+    if (!file.type.startsWith('image/')) { notify('Only image files are allowed.'); return; }
+    if (file.size > 1500000) { notify('Image is larger than 1.5 MB. Please compress it first — small images keep the page fast.'); return; }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = String(reader.result);
+      const media: MediaFile = {
+        id: uid(), name: file.name, folder: 'Website Assets',
+        alt: editing.title || file.name.replace(/\.[^.]+$/, '').replace(/[-_]/g, ' '),
+        size: file.size, type: file.type, dataUrl,
+        uploadedAt: new Date().toISOString().slice(0, 10),
+      };
+      update((d) => logActivity({ ...d, media: [media, ...d.media] }, `Media uploaded: ${file.name}`));
+      setEditing({ ...editing, imageUrl: dataUrl });
+      notify('Artwork uploaded and added to the Media Library. Use only artwork you are authorized to use — never copied Amazon images.');
+    };
+    reader.readAsDataURL(file);
+  };
+  return (
+    <div className="a-panel">
+      <h2>Coloring Supplies</h2>
+      <p className="hint">
+        {counts.map((c) => `${c.label}: ${c.n}/${MAX_SUPPLIES_PER_CATEGORY}`).join(' · ')}.
+        Main page lists all supplies together, tote bags first. Real items only, with a legitimate
+        Amazon SiteStripe Special Link containing your tag=. No prices or ratings are shown.
+      </p>
+      <div className="a-row" style={{ marginBottom: 16 }}>
+        <SearchBar value={q} onChange={setQ} placeholder="Search supplies…" />
+        <button className="a-btn" disabled={atCap}
+          onClick={() => atCap
+            ? notify(`All supply categories are full (${MAX_SUPPLIES_PER_CATEGORY} each). Delete or replace an existing item first.`)
+            : setEditing(blank())}>
+          + Add New Supply
+        </button>
+        {atCap && <span className="a-badge amber">All categories full</span>}
+      </div>
+      {editing && (
+        <div className="a-panel" style={{ background: '#171B24' }}>
+          <h3 style={{ marginBottom: 8 }}>{db.supplies.some((x) => x.id === editing.id) ? 'Edit Supply' : 'Add New Supply'}</h3>
+          <EntityForm initial={{ ...editing }} externalValues={{ imageUrl: editing.imageUrl }} onCancel={() => setEditing(null)} saveLabel="Save Supply"
+            onSave={(v) => save(v)} fields={[
+              { key: 'title', label: 'Supply Title', required: true },
+              { key: 'description', label: 'Short Description', type: 'textarea', rows: 3, required: true },
+              { key: 'imageUrl', label: 'Artwork Image URL (original/authorized artwork only)', placeholder: 'https://… or upload below' },
+              { key: 'affiliateLink', label: 'Amazon Affiliate Special Link (must contain tag=)', type: 'url', placeholder: 'https://www.amazon.com/…&tag=yourtag-20' },
+              { key: 'category', label: 'Category (tote-bags / colored-pencils / markers / gel-pens)', type: 'select', options: SUPPLY_CATEGORIES.map((c) => c.slug) },
+              { key: 'status', label: 'Publication Status', type: 'select', options: ['draft', 'published'] },
+              { key: 'sortOrder', label: 'Sort Order (1 = first)', type: 'number' },
+            ]} />
+          <div className="a-form" style={{ marginTop: 6 }}>
+            <div>
+              <label>Or Upload Artwork Image (max 1.5 MB)</label>
+              <input type="file" accept="image/*" onChange={onImageFile} />
+            </div>
+            {editing.imageUrl && (
+              <div>
+                <label>Current Image</label>
+                <div className="a-thumb" style={{ maxWidth: 180 }}><img src={editing.imageUrl} alt={editing.title || 'Supply artwork'} /></div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+      <div className="a-table-wrap"><table className="a-table">
+        <thead><tr><th>Artwork</th><th>Title</th><th>Category</th><th>Order</th><th>Status</th><th>Amazon Link</th><th>Actions</th></tr></thead>
+        <tbody>{list.map((item) => (
+          <tr key={item.id}>
+            <td><div className="a-cover">{item.imageUrl ? <img src={item.imageUrl} alt="" /> : '🎨'}</div></td>
+            <td><strong>{item.title}</strong><br /><small style={{ color: '#A0A6B2' }}>{item.description}</small></td>
+            <td>{supplyCategoryLabel(item.category)}</td>
+            <td>{item.sortOrder}</td><td>{badge(item.status)}</td>
+            <td>{item.affiliateLink ? badge('active') : <span className="a-badge amber">No link yet</span>}</td>
+            <td><div className="a-row">
+              <button className="a-btn dark small" onClick={() => setEditing({ ...item })}>Edit</button>
+              <button className="a-btn dark small" onClick={() => {
+                if (item.status !== 'published' && !item.affiliateLink) { notify('Add the Amazon affiliate Special Link before publishing.'); return; }
+                update((d) => ({ ...d, supplies: d.supplies.map((x) => x.id === item.id ? { ...x, status: x.status === 'published' ? 'draft' as const : 'published' as const } : x) }));
+                notify(item.status === 'published' ? 'Supply unpublished.' : 'Supply published.');
+              }}>{item.status === 'published' ? 'Unpublish' : 'Publish'}</button>
+              <button className="a-btn danger small" onClick={() => confirm({
+                title: 'Delete this Supply?',
+                message: `“${item.title}” will be permanently deleted. This cannot be undone.`,
+                onConfirm: () => { update((d) => ({ ...d, supplies: d.supplies.filter((x) => x.id !== item.id) })); notify('Supply deleted.'); },
+              })}>Delete</button>
+            </div></td>
+          </tr>))}
+        </tbody></table></div>
+      {!list.length && <p style={{ color: '#A0A6B2', marginTop: 14 }}>
+        No supplies yet. Add your first real item with its Amazon SiteStripe link — the public page shows an honest empty state until one is published.
       </p>}
     </div>
   );

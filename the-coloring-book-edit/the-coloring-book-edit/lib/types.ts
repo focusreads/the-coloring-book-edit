@@ -31,9 +31,18 @@ export interface TShirt {
   affiliateLink: string;
   status: Status; sortOrder: number; audience?: 'women' | 'men';
 }
+export type SupplyCategory = 'colored-pencils' | 'markers' | 'gel-pens' | 'tote-bags';
+export interface Supply {
+  id: string; title: string; description: string;
+  /** Original/authorized artwork only — never a copied Amazon image. */
+  imageUrl: string;
+  /** Legitimate Amazon Special Link from SiteStripe (must contain tag=). */
+  affiliateLink: string;
+  status: Status; sortOrder: number; category: SupplyCategory;
+}
 export interface DB {
   books: Book[]; categories: Category[]; articles: Article[]; affiliateLinks: AffiliateLink[];
-  tshirts: TShirt[]; hoodies: TShirt[];
+  tshirts: TShirt[]; hoodies: TShirt[]; supplies: Supply[];
   pins: Pin[]; boards: string[]; media: MediaFile[]; subscribers: Subscriber[]; feedback: Feedback[];
   users: AdminUser[]; events: AnalyticsEvent[]; activity: { id: string; text: string; date: string }[];
   settings: Record<string, string>; appearance: Record<string, string>; seo: Record<string, string>;

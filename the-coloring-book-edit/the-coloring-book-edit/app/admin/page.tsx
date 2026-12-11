@@ -5,19 +5,19 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   LayoutDashboard, BookOpen, FolderOpen, Star, FileText, Link2, Pin, SearchCheck, Image as ImageIcon,
   BarChart3, Mail, MessageSquare, Palette, Users, Settings as SettingsIcon, DatabaseBackup,
-  Eye, EyeOff, LogOut, PanelLeftClose, PanelLeftOpen, Plus, PenLine, MousePointerClick, Globe, Shirt, Home,
+  Eye, EyeOff, LogOut, PanelLeftClose, PanelLeftOpen, Plus, PenLine, MousePointerClick, Globe, Shirt, Home, ShoppingBag,
 } from 'lucide-react';
 import { DB } from '@/lib/types';
 import { sha256, useDB, logActivity, reloadRemote } from '@/lib/store';
 import { getSupabase, supabaseConfigured } from '@/lib/supabase';
 import { BarList, ConfirmProvider, LineChart } from '@/components/admin-ui';
-import { BooksSection, CategoriesSection, ArticlesSection, AffiliateSection, PinterestSection, TShirtsSection, HoodiesSection } from '@/components/admin-content';
+import { BooksSection, CategoriesSection, ArticlesSection, AffiliateSection, PinterestSection, TShirtsSection, HoodiesSection, SuppliesSection } from '@/components/admin-content';
 import { SeoSection, MediaSection, NewsletterSection, FeedbackSection, AppearanceSection, UsersSection, SettingsSection, BackupSection } from '@/components/admin-system';
 
 const SECTIONS = [
   ['home', 'Home', Home], ['dashboard', 'Dashboard', LayoutDashboard], ['books', 'Books Management', BookOpen],
   ['categories', 'Categories', FolderOpen], ['reviews', 'Book Reviews', Star],
-  ['articles', 'Articles / Blog', FileText], ['affiliate', 'Affiliate Links', Link2], ['t-shirts', 'T-Shirts', Shirt], ['hoodies', 'Hoodies', Shirt],
+  ['articles', 'Articles / Blog', FileText], ['affiliate', 'Affiliate Links', Link2], ['t-shirts', 'T-Shirts', Shirt], ['hoodies', 'Hoodies', Shirt], ['supplies', 'Coloring Supplies', ShoppingBag],
   ['pinterest', 'Pinterest Manager', Pin], ['seo', 'SEO Manager', SearchCheck],
   ['media', 'Media Library', ImageIcon], ['analytics', 'Analytics & Reports', BarChart3],
   ['newsletter', 'Newsletter Subscribers', Mail], ['feedback', 'Comments & Feedback', MessageSquare],
@@ -72,7 +72,7 @@ function Dashboard({ db, go }: { db: DB; go: (s: SectionId) => void }) {
     ['Total Books', db.books.length], ['Published Books', db.books.filter((b) => b.status === 'published').length],
     ['Total Articles', db.articles.length], ['Published Articles', db.articles.filter((a) => a.status === 'published').length],
     ['Total Categories', db.categories.length],
-    ['T-Shirts', db.tshirts.length], ['Hoodies', db.hoodies.length],
+    ['T-Shirts', db.tshirts.length], ['Hoodies', db.hoodies.length], ['Coloring Supplies', db.supplies.length],
   ] as const;
   const traffic = series(db, 'pageview', 14);
   return (
@@ -395,6 +395,7 @@ export default function AdminPage() {
         {section === 'affiliate' && <AffiliateSection {...props} />}
         {section === 't-shirts' && <TShirtsSection {...props} />}
         {section === 'hoodies' && <HoodiesSection {...props} />}
+        {section === 'supplies' && <SuppliesSection {...props} />}
         {section === 'pinterest' && <PinterestSection {...props} />}
         {section === 'seo' && <SeoSection {...props} />}
         {section === 'media' && <MediaSection {...props} />}
