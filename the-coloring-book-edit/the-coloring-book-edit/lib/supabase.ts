@@ -17,7 +17,13 @@ export function getSupabase(): SupabaseClient | null {
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !anonKey) return null;
   if (typeof window === 'undefined') {
-    return createClient(url, anonKey, { auth: { persistSession: false, autoRefreshToken: false } });
+    // cache:'no-store' is essential: Next.js patches global fetch and would
+    // otherwise cache Supabase GET responses from build time, so books added
+    // later in the admin panel would never appear on the public site.
+    return createClient(url, anonKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { fetch: (input: any, init?: any) => fetch(input, { ...init, cache: 'no-store' }) },
+    });
   }
   if (!browserClient) browserClient = createClient(url, anonKey);
   return browserClient;
