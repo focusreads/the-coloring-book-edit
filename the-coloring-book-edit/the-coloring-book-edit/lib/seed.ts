@@ -316,6 +316,10 @@ export function seedDB(): DB {
       // Instagram bio. Heading/intro/Instagram link editable in
       // Admin → Settings; empty values fall back to the page defaults.
       capybaraHeading: '', capybaraIntro: '', capybaraInstagramUrl: '',
+      // Capybara gel pens & supplies shelf on /capybara: capybara items
+      // from Admin → Coloring Supplies appear there automatically;
+      // visible 'off' hides the shelf, empty heading = default.
+      capybaraSuppliesVisible: '', capybaraSuppliesHeading: '',
       // Homepage "What You'll Find Here" services section. Editable in
       // Admin → Settings; empty text = built-in defaults, visible 'off'
       // hides the section, hiddenCards lists card keys to hide.

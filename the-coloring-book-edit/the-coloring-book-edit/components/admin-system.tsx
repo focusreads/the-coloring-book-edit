@@ -412,6 +412,8 @@ export function SettingsSection(props: SectionProps) {
         { key: 'capybaraHeading', label: 'Capybara Page (/capybara) — Heading (empty = “Capybara Corner”)' },
         { key: 'capybaraIntro', label: 'Capybara Page — Intro Text (empty = default)', type: 'textarea', rows: 3 },
         { key: 'capybaraInstagramUrl', label: 'Capybara Page — Capybara Instagram URL (empty = main Instagram URL)', type: 'url', placeholder: 'https://www.instagram.com/your-capybara-page' },
+        { key: 'capybaraSuppliesVisible', label: 'Capybara Page — Gel Pens & Supplies Shelf: Show? (empty or on = show, off = hide; capybara supplies items appear there automatically)', placeholder: 'on' },
+        { key: 'capybaraSuppliesHeading', label: 'Capybara Page — Gel Pens & Supplies Shelf Heading (empty = “Capybara Gel Pens & Coloring Supplies”)' },
         { key: 'homeServicesVisible', label: 'Homepage “What You’ll Find Here” Section — Show? (empty or on = show, off = hide)', placeholder: 'on' },
         { key: 'homeServicesEyebrow', label: 'Homepage Services Section — Small Top Line (empty = default)' },
         { key: 'homeServicesHeading', label: 'Homepage Services Section — Heading (empty = “What You’ll Find Here”)' },
@@ -438,6 +440,9 @@ export function SettingsSection(props: SectionProps) {
         if (moreUrl && !/^https:\/\/[^\s]+$/.test(moreUrl)) return '“Our More Websites” URL must start with https://, or be left empty to hide it.';
         const capyUrl = String(v.capybaraInstagramUrl || '').trim();
         if (capyUrl && !/^https:\/\/[^\s]+$/.test(capyUrl)) return 'Capybara Instagram URL must start with https://, or be left empty.';
+        const capySuppliesVisible = String(v.capybaraSuppliesVisible || '').trim().toLowerCase();
+        if (capySuppliesVisible && capySuppliesVisible !== 'on' && capySuppliesVisible !== 'off')
+          return 'Capybara gel pens & supplies shelf visibility must be on, off, or left empty.';
         const svcVisible = String(v.homeServicesVisible || '').trim().toLowerCase();
         if (svcVisible && svcVisible !== 'on' && svcVisible !== 'off')
           return 'Homepage services section visibility must be on, off, or left empty.';

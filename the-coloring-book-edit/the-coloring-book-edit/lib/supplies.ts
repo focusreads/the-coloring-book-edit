@@ -22,3 +22,17 @@ export const SUPPLY_CATEGORIES: { slug: SupplyCategory; label: string; emoji: st
 
 export const supplyCategoryLabel = (slug: string) =>
   SUPPLY_CATEGORIES.find((c) => c.slug === slug)?.label || 'Coloring Supplies';
+
+export const SUPPLY_CATEGORY_SLUGS: string[] = SUPPLY_CATEGORIES.map((c) => c.slug);
+
+/**
+ * Supply categories shown together in the Capybara Corner
+ * "Gel Pens & Coloring Supplies" shelf. Tote bags and mugs keep their
+ * own capybara shelves, so they are excluded here; every other current
+ * category (gel pens, colored pencils, markers) — and any supply
+ * category added to SUPPLY_CATEGORIES in future — joins this shelf
+ * automatically when an admin item mentions capybara.
+ */
+export const CAPYBARA_SUPPLIES_CATEGORIES = SUPPLY_CATEGORIES.filter(
+  (c) => c.slug !== 'tote-bags' && c.slug !== 'mugs',
+);

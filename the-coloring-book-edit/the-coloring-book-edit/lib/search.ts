@@ -127,7 +127,7 @@ export function matchScore(q: string, title: string, body: string, extra?: Recor
 interface SectionDef { title: string; href: string; description: string; keywords: string; tag: string }
 
 const STATIC_SECTIONS: SectionDef[] = [
-  { title: 'Capybara Corner', href: '/capybara', tag: 'Collection', description: 'Cozy capybara coloring books, cute capybara T-shirts and hoodies for women and men, tote bags, mugs and capybara gift ideas.', keywords: 'capybara capybaras cute cozy animal coloring book shirt hoodie tote bag mug mugs coffee gifts instagram' },
+  { title: 'Capybara Corner', href: '/capybara', tag: 'Collection', description: 'Cozy capybara coloring books, cute capybara T-shirts and hoodies for women and men, tote bags, gel pens and coloring supplies, mugs and capybara gift ideas.', keywords: 'capybara capybaras cute cozy animal coloring book shirt hoodie tote bag gel pens supplies mug mugs coffee gifts instagram' },
   { title: 'T-Shirts', href: '/t-shirts', tag: 'Section', description: 'Floral, wildflower, cozy book lover and cat lover T-shirts for women and men.', keywords: 't shirt tshirt tee shirts women men wildflower floral cozy book lover cat lover' },
   { title: 'Women T-Shirts', href: '/t-shirts/women', tag: 'Section', description: 'Women T-shirts with wildflower, floral, cozy book lover and cat designs.', keywords: 'women woman ladies t shirt tshirt tee floral wildflower cozy cat book lover' },
   { title: 'Men T-Shirts', href: '/t-shirts/men', tag: 'Section', description: 'Men T-shirts with floral, nature, book lover and cozy designs.', keywords: 'men man male t shirt tshirt tee floral nature book lover cozy' },

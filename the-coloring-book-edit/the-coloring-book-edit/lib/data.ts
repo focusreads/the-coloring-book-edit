@@ -4,6 +4,7 @@ import {
   DB, Book, Article, Category, AffiliateLink, Pin, MediaFile, Subscriber,
   Feedback, AdminUser, AnalyticsEvent,
 } from './types';
+import { SUPPLY_CATEGORY_SLUGS } from './supplies';
 
 /**
  * Supabase data layer.
@@ -151,7 +152,7 @@ function applySettings(db: DB, rows: Row[]) {
     if (r.key === 'seo' && r.value) db.seo = { ...db.seo, ...r.value };
     if (r.key === 'maintenance') db.maintenance = Boolean(r.value?.enabled);
     if (r.key === 'supplies' && Array.isArray(r.value)) {
-      const cats = ['colored-pencils', 'markers', 'gel-pens', 'tote-bags', 'mugs'];
+      const cats = SUPPLY_CATEGORY_SLUGS;
       db.supplies = r.value
         .filter((x: Row) => x && typeof x.title === 'string')
         .map((x: Row) => ({

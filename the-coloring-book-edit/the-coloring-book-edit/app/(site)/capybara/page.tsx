@@ -3,16 +3,17 @@ import Link from 'next/link';
 import { fetchPublicContent } from '@/lib/data';
 import { DISCLOSURE } from '@/lib/seed';
 import { ArticleCard, BookCard, Breadcrumbs, Newsletter, TrackPage } from '@/components/site';
+import { CAPYBARA_SUPPLIES_CATEGORIES, supplyCategoryLabel } from '@/lib/supplies';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
-  title: 'Capybara Corner — Cozy Capybara Coloring Books, T-Shirts, Hoodies, Mugs & Gifts',
-  description: 'Our cozy capybara collection: capybara coloring books, cute capybara T-shirts and hoodies for women and men, tote bags, mugs and calm gift ideas for capybara lovers.',
-  keywords: ['capybara', 'capybara coloring book', 'cute capybara', 'capybara shirt', 'capybara hoodie', 'capybara mug', 'capybara gifts', 'cozy animal coloring books'],
+  title: 'Capybara Corner — Cozy Capybara Coloring Books, T-Shirts, Hoodies, Gel Pens, Mugs & Gifts',
+  description: 'Our cozy capybara collection: capybara coloring books, cute capybara T-shirts and hoodies for women and men, tote bags, gel pens and coloring supplies, mugs and calm gift ideas for capybara lovers.',
+  keywords: ['capybara', 'capybara coloring book', 'cute capybara', 'capybara shirt', 'capybara hoodie', 'capybara gel pens', 'capybara supplies', 'capybara mug', 'capybara gifts', 'cozy animal coloring books'],
   alternates: { canonical: '/capybara' },
   openGraph: {
     title: 'Capybara Corner | The Coloring Book Edit',
-    description: 'Cozy capybara coloring books, T-shirts, hoodies, tote bags and mugs — curated calm for capybara lovers.',
+    description: 'Cozy capybara coloring books, T-shirts, hoodies, tote bags, gel pens, coloring supplies and mugs — curated calm for capybara lovers.',
     url: '/capybara', type: 'website',
   },
 };
@@ -124,23 +125,34 @@ export default async function CapybaraPage() {
     }));
   const tshirts = apparel(db.tshirts, 'T-Shirt');
   const hoodies = apparel(db.hoodies, 'Hoodie');
-  const supplyPicks = (category: string, tag: string, cta: string): Pick[] => db.supplies
-    .filter((x) => x.status === 'published' && x.affiliateLink && x.category === category
+  const supplyPicks = (categories: string[], tag: string | ((category: string) => string), cta: string): Pick[] => db.supplies
+    .filter((x) => x.status === 'published' && x.affiliateLink && categories.includes(x.category)
       && hasCapybara(x.title, x.description, x.searchKeywords))
     .sort((a, b) => a.sortOrder - b.sortOrder || a.title.localeCompare(b.title))
     .map((x) => ({
       id: x.id, title: x.title, description: x.description, imageUrl: x.imageUrl,
-      affiliateLink: x.affiliateLink, tag, cta,
+      affiliateLink: x.affiliateLink,
+      tag: typeof tag === 'function' ? tag(x.category) : tag, cta,
     }));
-  const bags = supplyPicks('tote-bags', 'Tote Bags', 'Check This Bag on Amazon');
-  const mugs = supplyPicks('mugs', 'Mugs', 'Check This Mug on Amazon');
+  const bags = supplyPicks(['tote-bags'], 'Tote Bags', 'Check This Bag on Amazon');
+  const mugs = supplyPicks(['mugs'], 'Mugs', 'Check This Mug on Amazon');
+  // Gel pens, colored pencils, markers — and any future supply category
+  // (see CAPYBARA_SUPPLIES_CATEGORIES) — surface here automatically
+  // when an admin supplies item mentions capybara.
+  const supplies = supplyPicks(
+    CAPYBARA_SUPPLIES_CATEGORIES.map((c) => c.slug),
+    (category) => supplyCategoryLabel(category),
+    'Check This on Amazon',
+  );
   const articles = db.articles.filter((a) => a.status === 'published'
     && hasCapybara(a.title, a.excerpt, a.focusKeyword, a.slug));
-  const totalPicks = books.length + tshirts.length + hoodies.length + bags.length + mugs.length;
+  const totalPicks = books.length + tshirts.length + hoodies.length + bags.length + mugs.length + supplies.length;
+  const suppliesVisible = (settings.capybaraSuppliesVisible || 'on').trim().toLowerCase() !== 'off';
+  const suppliesHeading = settings.capybaraSuppliesHeading || 'Capybara Gel Pens & Coloring Supplies';
 
   const heading = settings.capybaraHeading || 'Capybara Corner';
   const intro = settings.capybaraIntro
-    || 'Slow down with the world’s calmest animal. Cozy capybara coloring books, cute T-shirts and hoodies, tote bags and mugs for capybara lovers — curated one careful pick at a time.';
+    || 'Slow down with the world’s calmest animal. Cozy capybara coloring books, cute T-shirts and hoodies, tote bags, gel pens and coloring supplies, and mugs for capybara lovers — curated one careful pick at a time.';
   const instagramUrl = settings.capybaraInstagramUrl || settings.instagramUrl || '';
 
   const shelves = [
@@ -151,6 +163,7 @@ export default async function CapybaraPage() {
     { href: '/hoodies/men', icon: '🧥', title: 'Men Hoodies', text: 'Warm nature and animal hoodies for him.' },
     { href: '/coloring-supplies/tote-bags', icon: '👜', title: 'Tote Bags', text: 'Carry your coloring books in capybara style.' },
     { href: '/coloring-supplies/mugs', icon: '☕', title: 'Capybara Mugs', text: 'A warm drink beside your coloring book.' },
+    { href: '/coloring-supplies/gel-pens', icon: '🖊️', title: 'Gel Pens & Supplies', text: 'Capybara gel pens and cozy coloring tools.' },
     { href: '/blog', icon: '🌿', title: 'From the Blog', text: 'Cozy coloring guides and gift ideas to read.' },
   ];
 
@@ -236,6 +249,7 @@ export default async function CapybaraPage() {
         {pickSection('Cozy layers', 'Capybara Hoodies', hoodies, '/hoodies', 'all hoodies')}
         {pickSection('Carry the calm', 'Capybara Tote Bags', bags, '/coloring-supplies/tote-bags', 'all tote bags')}
         {pickSection('Sip the calm', 'Capybara Mugs', mugs, '/coloring-supplies/mugs', 'all cozy mugs')}
+        {suppliesVisible && pickSection('Write & color calmly', suppliesHeading, supplies, '/coloring-supplies', 'all coloring supplies')}
 
         <section className="section capy-section">
           <div className="section-head">
