@@ -316,6 +316,11 @@ export function seedDB(): DB {
       // Instagram bio. Heading/intro/Instagram link editable in
       // Admin → Settings; empty values fall back to the page defaults.
       capybaraHeading: '', capybaraIntro: '', capybaraInstagramUrl: '',
+      // Homepage "What You'll Find Here" services section. Editable in
+      // Admin → Settings; empty text = built-in defaults, visible 'off'
+      // hides the section, hiddenCards lists card keys to hide.
+      homeServicesVisible: '', homeServicesEyebrow: '', homeServicesHeading: '',
+      homeServicesIntro: '', homeServicesNote: '', homeServicesHiddenCards: '',
       // Footer "Our More Websites" link (owner's other website).
       // Editable in Admin → Settings; clear name or URL to hide it.
       moreWebsiteName: 'Team IT Center', moreWebsiteUrl: 'https://teamitcenter.com',

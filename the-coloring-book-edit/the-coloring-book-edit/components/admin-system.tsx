@@ -412,6 +412,12 @@ export function SettingsSection(props: SectionProps) {
         { key: 'capybaraHeading', label: 'Capybara Page (/capybara) — Heading (empty = “Capybara Corner”)' },
         { key: 'capybaraIntro', label: 'Capybara Page — Intro Text (empty = default)', type: 'textarea', rows: 3 },
         { key: 'capybaraInstagramUrl', label: 'Capybara Page — Capybara Instagram URL (empty = main Instagram URL)', type: 'url', placeholder: 'https://www.instagram.com/your-capybara-page' },
+        { key: 'homeServicesVisible', label: 'Homepage “What You’ll Find Here” Section — Show? (empty or on = show, off = hide)', placeholder: 'on' },
+        { key: 'homeServicesEyebrow', label: 'Homepage Services Section — Small Top Line (empty = default)' },
+        { key: 'homeServicesHeading', label: 'Homepage Services Section — Heading (empty = “What You’ll Find Here”)' },
+        { key: 'homeServicesIntro', label: 'Homepage Services Section — Intro Text (empty = default)', type: 'textarea', rows: 3 },
+        { key: 'homeServicesNote', label: 'Homepage Services Section — Amazon Affiliate Note (empty = default; disclosure line always shows)', type: 'textarea', rows: 3 },
+        { key: 'homeServicesHiddenCards', label: 'Homepage Services Section — Hide Cards (comma list: books, reviews, tshirts, hoodies, supplies, mugs, capybara, blog)', placeholder: 'e.g. mugs, blog' },
         { key: 'facebookUrl', label: 'Facebook URL', type: 'url' },
         { key: 'moreWebsiteName', label: 'Footer “Our More Websites” — Website Name (clear to hide)' },
         { key: 'moreWebsiteUrl', label: 'Footer “Our More Websites” — Website URL', type: 'url', placeholder: 'https://teamitcenter.com' },
@@ -432,6 +438,13 @@ export function SettingsSection(props: SectionProps) {
         if (moreUrl && !/^https:\/\/[^\s]+$/.test(moreUrl)) return '“Our More Websites” URL must start with https://, or be left empty to hide it.';
         const capyUrl = String(v.capybaraInstagramUrl || '').trim();
         if (capyUrl && !/^https:\/\/[^\s]+$/.test(capyUrl)) return 'Capybara Instagram URL must start with https://, or be left empty.';
+        const svcVisible = String(v.homeServicesVisible || '').trim().toLowerCase();
+        if (svcVisible && svcVisible !== 'on' && svcVisible !== 'off')
+          return 'Homepage services section visibility must be on, off, or left empty.';
+        const svcKeys = ['books', 'reviews', 'tshirts', 'hoodies', 'supplies', 'mugs', 'capybara', 'blog'];
+        const svcHidden = String(v.homeServicesHiddenCards || '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
+        const svcBad = svcHidden.find((k) => !svcKeys.includes(k));
+        if (svcBad) return `Unknown services card “${svcBad}”. Use only: ${svcKeys.join(', ')}.`;
       }} />
   );
 }

@@ -246,3 +246,33 @@ html.anim-on .capy-art{animation:tcbe-float 6s ease-in-out infinite alternate}
 .capy-pick-art{background:linear-gradient(150deg,#F2EDE3,#CBD5BE)}
 .capy-cta{margin:12px 0 36px}
 @media(max-width:900px){.capy-art{max-width:420px}.capy-section{padding:34px 0}}
+
+/* Homepage "What You'll Find Here" services section (Admin → Settings) */
+.section.services{background:linear-gradient(180deg,var(--ivory),#F6F1E4 55%,var(--ivory));border-bottom:1px solid var(--line)}
+.services-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:22px}
+.service-card{padding:28px 24px;align-items:flex-start}
+.service-motif{display:inline-flex;align-items:center;justify-content:center;width:58px;height:58px;border-radius:50%;font-size:29px;line-height:1;background:radial-gradient(circle at 32% 28%,#fff,var(--cream) 70%);border:1px solid var(--line);box-shadow:0 8px 20px rgba(38,61,50,.08);margin-bottom:16px}
+.service-card h3{font-size:21px;margin-bottom:8px}
+.service-card h3 a{text-decoration:none}
+.service-card h3 a:hover{color:var(--gold)}
+.service-chips{display:flex;flex-wrap:wrap;gap:7px;margin-top:14px}
+.service-chips .tag{text-decoration:none}
+.service-cta{margin-top:auto;padding-top:18px;font-weight:700;text-decoration:none;color:var(--forest)}
+.service-cta span{color:var(--gold);display:inline-block}
+.service-cta:hover{color:var(--gold)}
+.services-how{margin-top:34px;background:var(--forest);border-radius:22px;padding:36px 38px 28px;color:#EDE8DA;box-shadow:0 22px 48px rgba(38,61,50,.20)}
+.services-steps{list-style:none;display:grid;grid-template-columns:repeat(3,1fr);gap:28px}
+.services-steps li{display:flex;gap:16px;align-items:flex-start}
+.step-num{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:50%;border:1px solid var(--gold);color:var(--gold);font-family:var(--serif);font-size:19px;font-weight:700}
+.services-steps strong{font-family:var(--serif);font-size:19px;color:#fff;display:block;margin-bottom:5px}
+.services-steps p{font-size:14.5px;color:#CFC9B8}
+.services-note{margin-top:26px;padding-top:20px;border-top:1px solid rgba(255,255,255,.16);font-size:14.5px;color:#E4DECE;text-align:center;max-width:880px;margin-left:auto;margin-right:auto}
+.services-note strong{color:#fff}
+@media(max-width:1200px){.services-grid{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:900px){.services-steps{grid-template-columns:1fr;gap:20px}.services-how{padding:28px 22px 22px}}
+@media(max-width:640px){.services-grid{grid-template-columns:1fr}}
+html.anim-on .service-motif,html.anim-on .service-cta span{transition:transform .35s ease}
+@media(hover:hover) and (pointer:fine){
+  html.anim-on .service-card:hover .service-motif{transform:translateY(-3px) scale(1.06)}
+  html.anim-on .service-cta:hover span{transform:translateX(4px)}
+}

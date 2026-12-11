@@ -5,6 +5,7 @@ import { hiddenCategorySlugs } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
 import { BookCard, ArticleCard, CategoryCard, EmptyState, Newsletter, TrackPage } from '@/components/site';
+import { HomeServices } from '@/components/home-services';
 
 export default async function Home() {
   const db = await fetchPublicContent();
@@ -42,6 +43,8 @@ export default async function Home() {
           </div>
         </div>
       </section>
+
+      <HomeServices settings={db.settings} />
 
       <section className="section"><div className="wrap">
         <div className="section-head"><p className="eyebrow">Browse by mood</p><h2>Featured Categories</h2><p>Start with the kind of page you love to color most.</p></div>

@@ -268,7 +268,7 @@ export function EmptyState({ title, children }: { title: string; children?: Reac
  *  .reveal/.in classes via IntersectionObserver (no library, no layout
  *  shift — transforms/opacity only). Admin → Website Appearance →
  *  Animations can switch it fully off; prefers-reduced-motion also wins. */
-const REVEAL_SELECTOR = '.section-head, .card, .empty-state, .hoodie-audience-card, .cta-box, .pros-cons > div, .detail-grid > *, .newsletter > *';
+const REVEAL_SELECTOR = '.section-head, .card, .empty-state, .hoodie-audience-card, .cta-box, .services-how, .pros-cons > div, .detail-grid > *, .newsletter > *';
 export function SiteAnimations() {
   const [db] = useDB();
   const enabled = animationsEnabled(db.appearance);
