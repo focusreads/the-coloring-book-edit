@@ -128,6 +128,14 @@ const mapPin = (r: Row, boardById: Map<string, string>): Pin => ({
   articleSlug: s(r.article_slug), bookSlug: s(r.book_slug),
   status: r.status === 'published' ? 'published' : 'draft',
 });
+
+// Normalize absolute own-site image proxy URLs (http://host/api/img/...)
+// to relative paths so pages never emit mixed-content http image links.
+const normalizeImgUrl = (u: string): string => {
+  const m = (u || '').match(/^https?:\/\/[^/]+(\/api\/img\/.+)$/i);
+  return m ? m[1] : u;
+};
+
 const mapMedia = (r: Row): MediaFile => ({
   id: r.id, name: s(r.name), folder: s(r.folder), alt: s(r.alt_text),
   size: Number(r.size_bytes || 0), type: s(r.mime_type), dataUrl: s(r.url || r.storage_path),
@@ -355,7 +363,8 @@ async function fetchPublicContentUncached(variant: PublicVariant): Promise<DB> {
       // Replace base64 artwork with CDN-cached proxy URLs in HTML.
       const proxify = <T extends { id: string; imageUrl: string }>(items: T[], key: string): T[] =>
         items.map((x) => x.imageUrl?.startsWith('data:')
-          ? { ...x, imageUrl: `/api/img/setting/${key}/${encodeURIComponent(x.id)}` } : x);
+          ? { ...x, imageUrl: `/api/img/setting/${key}/${encodeURIComponent(x.id)}` }
+          : { ...x, imageUrl: normalizeImgUrl(x.imageUrl || '') });
       db.tshirts = proxify(db.tshirts, 'tshirts');
       db.hoodies = proxify(db.hoodies, 'hoodies');
       db.supplies = proxify(db.supplies, 'supplies');
@@ -509,7 +518,8 @@ export async function fetchAdminDB(): Promise<DB> {
   if (settings.data?.length) applySettings(db, settings.data);
   const proxify = <T extends { id: string; imageUrl: string; status: string }>(items: T[], key: string): T[] =>
     items.map((x) => x.status === 'published' && x.imageUrl?.startsWith('data:')
-      ? { ...x, imageUrl: `/api/img/setting/${key}/${encodeURIComponent(x.id)}` } : x);
+      ? { ...x, imageUrl: `/api/img/setting/${key}/${encodeURIComponent(x.id)}` }
+      : { ...x, imageUrl: normalizeImgUrl(x.imageUrl || '') });
   db.tshirts = proxify(db.tshirts, 'tshirts');
   db.hoodies = proxify(db.hoodies, 'hoodies');
   db.supplies = proxify(db.supplies, 'supplies');
