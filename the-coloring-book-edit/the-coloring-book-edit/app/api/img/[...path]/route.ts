@@ -69,28 +69,49 @@ function serve(value: string, origin: string): Response {
   });
 }
 
+// The free-tier database occasionally times out under memory pressure;
+// a transient failure must not become a cached 404 for real artwork.
+// Retry the lookup a few times, and answer 503 (never cached) instead
+// of 404 when the database itself failed.
+async function withRetry<T>(run: () => PromiseLike<T>, attempts = 3): Promise<T> {
+  let last: T | undefined;
+  for (let i = 0; i < attempts; i++) {
+    last = await run();
+    const err = (last as { error?: unknown })?.error;
+    if (!err) return last;
+    if (i < attempts - 1) await new Promise((r) => setTimeout(r, 400 * (i + 1)));
+  }
+  return last as T;
+}
+const dbError = () => new Response('Image temporarily unavailable', {
+  status: 503, headers: { 'Cache-Control': 'no-store' },
+});
+
 export async function GET(req: Request, { params }: { params: { path: string[] } }) {
   const sb = getSupabase();
-  if (!sb) return new Response('Not found', { status: 404 });
+  if (!sb) return dbError();
   const [kind, a, b] = params.path || [];
   try {
     if ((kind === 'article' || kind === 'review' || kind === 'book') && a && SLUG.test(a) && !b) {
       const table = kind === 'article' ? 'articles' : kind === 'review' ? 'book_reviews' : 'books';
       const column = kind === 'book' ? 'cover_url' : 'featured_image_url';
-      const { data, error } = await sb.from(table).select(column)
-        .eq('slug', a).eq('status', 'published').maybeSingle();
-      if (error || !data) return new Response('Not found', { status: 404 });
+      const { data, error } = await withRetry(() => sb.from(table).select(column)
+        .eq('slug', a).eq('status', 'published').maybeSingle());
+      if (error) return dbError();
+      if (!data) return new Response('Not found', { status: 404 });
       return serve(String((data as Record<string, unknown>)[column] || ''), new URL(req.url).origin);
     }
     if (kind === 'media' && a && /^[0-9a-f-]{36}$/i.test(a) && !b) {
-      const { data, error } = await sb.from('media_files').select('url').eq('id', a).maybeSingle();
-      if (error || !data) return new Response('Not found', { status: 404 });
+      const { data, error } = await withRetry(() => sb.from('media_files').select('url').eq('id', a).maybeSingle());
+      if (error) return dbError();
+      if (!data) return new Response('Not found', { status: 404 });
       return serve(String((data as Record<string, unknown>).url || ''), new URL(req.url).origin);
     }
     if (kind === 'setting' && a && SETTING_KEYS.includes(a) && b && ITEM_ID.test(b)) {
-      const { data, error } = await sb.from('site_settings').select('value')
-        .eq('key', a).eq('is_secret', false).maybeSingle();
-      if (error || !Array.isArray(data?.value)) return new Response('Not found', { status: 404 });
+      const { data, error } = await withRetry(() => sb.from('site_settings').select('value')
+        .eq('key', a).eq('is_secret', false).maybeSingle());
+      if (error) return dbError();
+      if (!Array.isArray(data?.value)) return new Response('Not found', { status: 404 });
       const item = (data.value as Record<string, unknown>[])
         .find((x) => x && String(x.id) === b
           && (x.status == null || String(x.status).toLowerCase() === 'published'));
@@ -99,7 +120,11 @@ export async function GET(req: Request, { params }: { params: { path: string[] }
       // Self-referential proxy paths (stored by an earlier admin save)
       // carry no artwork. Fall back to the matching blog article's
       // featured image, which holds the same original artwork.
-      if (stored && !stored.startsWith('/api/img/')) return serve(stored, new URL(req.url).origin);
+      if (stored && !stored.startsWith('/api/img/')) {
+        const res = serve(stored, new URL(req.url).origin);
+        if (res.status !== 404) return res;
+        // Stored artwork undecodable: fall through to article fallback.
+      }
       const stop = new Set(['capybara', 'cozy', 'gift', 'gifts', 'with', 'for', 'the', 'and', 'inch', 'women', 'men']);
       const tokens = (t: string) => new Set(t.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !stop.has(w)));
       const want = tokens(String(item.title || ''));
@@ -124,7 +149,7 @@ export async function GET(req: Request, { params }: { params: { path: string[] }
       return new Response('Not found', { status: 404 });
     }
   } catch {
-    return new Response('Not found', { status: 404 });
+    return dbError();
   }
   return new Response('Not found', { status: 404 });
 }
