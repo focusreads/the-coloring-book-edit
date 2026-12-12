@@ -49,7 +49,7 @@ export default async function Hoodies() {
         <section className="section" style={{ paddingTop: 28 }}>
           <div className="section-head">
             <p className="eyebrow">Curated finds</p>
-            <h2>Our T-Shirt Picks</h2>
+            <h2>Our Men Hoodie Picks</h2>
             <p>A curated selection — up to thirty designs, all on this one page. Every design is a real product with a legitimate Amazon link; no invented prices or ratings. Check Amazon for current sizes, colors and details.</p>
           </div>
           {picks.length ? (
