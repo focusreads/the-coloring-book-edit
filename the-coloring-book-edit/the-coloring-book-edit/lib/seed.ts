@@ -341,7 +341,7 @@ export function seedDB(): DB {
       heroHeading: 'Find Your Next Favorite Coloring Book',
       heroDescription: 'Explore beautiful coloring books, creative collections, and inspiring picks for every kind of coloring enthusiast.',
       footerText: 'A premium editorial guide to beautiful coloring books for adults and kids.',
-      navMenu: 'Home, Adult Coloring, Floral Books, Cozy Books, Kids Books, Book Reviews, Comparisons, Collections, T-Shirts, Blog',
+      navMenu: 'Home, Adult Coloring, Floral Books, Cozy Books, Kids Books, Book Reviews, Comparisons, Capybara Collection, T-Shirts, Blog',
     },
     seo: {
       siteTitle: 'The Coloring Book Edit — Beautiful Coloring Books',

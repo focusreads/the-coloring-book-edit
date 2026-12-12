@@ -280,12 +280,16 @@ async function fetchPublicContentUncached(variant: PublicVariant): Promise<DB> {
       withRetry(() => sb.from('book_reviews').select('slug').eq('status', 'published').not('featured_image_url', 'is', null).neq('featured_image_url', '')),
     ]);
     const degraded = Boolean(cats.error || books.error || settings.error || arts.error || revs.error);
-    if (degraded) {
+    const isBuild = process.env.NEXT_PHASE === 'phase-production-build';
+    if (degraded && !isBuild) {
       if (stale) return stale; // stale beats empty on timeout
       // No good copy in this instance: fail the render so ISR keeps the
       // last good page instead of caching blank pages / false 404s.
       throw new Error('public content degraded: supabase query timeout');
     }
+    // During the Vercel build, a slow database must not fail static page
+    // generation (60s/page limit, observed 2026-12-12): build with
+    // whatever arrived; ISR revalidates with fresh data within a minute.
     const db = seed;
     if (cats.data?.length) db.categories = cats.data.map(mapCategory);
     // Trust the database for books/articles/reviews, even when empty.
@@ -332,6 +336,7 @@ async function fetchPublicContentUncached(variant: PublicVariant): Promise<DB> {
     return db;
   } catch (e) {
     if (stale) return stale;
+    if (process.env.NEXT_PHASE === 'phase-production-build') return seed;
     throw e;
   }
 }

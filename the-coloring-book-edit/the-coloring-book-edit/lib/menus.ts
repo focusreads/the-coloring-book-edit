@@ -24,7 +24,7 @@ export const DEFAULT_MENUS: Record<MenuKey, MenuItem[]> = {
     ['Home', '/'], ['Adult Coloring', '/category/adult-coloring-books'],
     ['Floral Books', '/category/floral-coloring-books'], ['Cozy Books', '/category/cozy-coloring-books'],
     ['Kids Books', '/category/kids-coloring-books'], ['Book Reviews', '/reviews'],
-    ['Collections', '/collections'], ['T-Shirts', '/t-shirts'], ['Hoodies', '/hoodies'],
+    ['Capybara Collection', '/capybara'], ['T-Shirts', '/t-shirts'], ['Hoodies', '/hoodies'],
     ['Supplies', '/coloring-supplies'], ['Blog', '/blog'],
   ].map(([label, href], i) => ({ id: `header-${i}`, label, href, builtin: true })),
   footerExploreMenu: [
