@@ -8,7 +8,7 @@ export default function About() {
       <article style={{ padding: '30px 0 64px' }} className="prose">
         <h1 style={{ fontSize: 44 }}>About The Coloring Book Edit</h1>
         <p>Discover Beautiful Books. Find Your Next Favorite.</p>
-        <p>The Coloring Book Edit is an editorial discovery site for people who love to color. We curate adult, floral, cozy, mandala and kids coloring books, write original reviews and guides, and help readers choose books they will actually finish and enjoy.</p>
+        <p>The Coloring Book Edit is an editorial discovery site for people who love to color. We curate adult, floral, mandala and kids coloring books, write original reviews and guides, and help readers choose books they will actually finish and enjoy.</p>
         <h2>How we choose books</h2>
         <p>We look at design style, paper and binding information from the publisher, the audience a book is made for, and whether its pages invite real coloring sessions. We only publish verified details: we do not invent prices, ratings, page counts or testimonials, and we never copy Amazon customer reviews.</p>
         <h2>How we earn</h2>

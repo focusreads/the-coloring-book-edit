@@ -6,7 +6,7 @@ import { hiddenCategorySlugs } from '@/lib/types';
 
 export const revalidate = 300; // ISR: CDN-cached HTML, refreshed in background (perf fix 2026-12-12)
 import { BookCard, Breadcrumbs, EmptyState, TrackPage } from '@/components/site';
-export const metadata: Metadata = { title: 'Best Book Collections', description: 'Curated coloring book collections: floral, botanical, cozy, mandala, kids and more.', alternates: { canonical: '/collections' } };
+export const metadata: Metadata = { title: 'Best Book Collections', description: 'Curated coloring book collections: adult, floral, mandala, animal, kids and more.', alternates: { canonical: '/collections' } };
 export default async function Collections() {
   const { books, categories, settings } = await fetchPublicContent();
   return (

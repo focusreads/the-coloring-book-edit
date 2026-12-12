@@ -2,17 +2,14 @@
 import Link from 'next/link';
 import { safeExternalUrl } from '@/lib/safe';
 import { useEffect, useState } from 'react';
-import { Book, Article, Category, uid, hiddenCategorySlugs, animationsEnabled } from '@/lib/types';
+import { Book, Article, Category, hiddenCategorySlugs, animationsEnabled } from '@/lib/types';
 import { DISCLOSURE } from '@/lib/seed';
 import { track, useDB } from '@/lib/store';
-import { supabaseConfigured } from '@/lib/supabase';
-import { insertSubscriber } from '@/lib/data';
 import { visibleMenu } from '@/lib/menus';
 
 export const MOTIFS: Record<string, string> = {
-  'adult-coloring-books': '🌿', 'floral-coloring-books': '🌸', 'cozy-coloring-books': '☕',
+  'adult-coloring-books': '🌿', 'floral-coloring-books': '🌸',
   'mandala-coloring-books': '🌀', 'kids-coloring-books': '🎈', 'animal-coloring-books': '🦊',
-  'botanical-coloring-books': '🍃', 'seasonal-coloring-books': '🍂',
 };
 
 export function TrackPage({ label }: { label: string }) {
@@ -40,7 +37,15 @@ export function Header() {
           <button className="burger" aria-label="Open menu" onClick={() => setOpen(!open)}>☰</button>
           <nav className={'main-nav' + (open ? ' open' : '')} aria-label="Main navigation">
             {visibleMenu(db.settings, 'headerMenu').map((item) => {
-              const kids = (item.children || []).filter((c) => !c.hidden && c.label.trim() && c.href.trim());
+              // Category dropdown entries follow the live DB categories:
+              // a deleted/hidden category vanishes from the header too.
+              const visibleCatSlugs = new Set(db.categories
+                .filter((c) => !hiddenCategorySlugs(db.settings).includes(c.slug)).map((c) => c.slug));
+              const kids = (item.children || []).filter((c) => {
+                if (c.hidden || !c.label.trim() || !c.href.trim()) return false;
+                const catMatch = c.href.match(/^\/category\/([^/]+)$/);
+                return !catMatch || visibleCatSlugs.has(catMatch[1]);
+              });
               if (!kids.length) {
                 // External menu items (e.g. T-Shirts -> the owner's shop)
                 // open the external site; internal ones use client routing.
@@ -192,48 +197,6 @@ export function CategoryCard({ category }: { category: Category }) {
   );
 }
 
-export function Newsletter() {
-  const [, update] = useDB();
-  const [email, setEmail] = useState('');
-  const [consent, setConsent] = useState(false);
-  const [msg, setMsg] = useState('');
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { setMsg('Please enter a valid email address.'); return; }
-    if (!consent) { setMsg('Please tick the consent box so we may email you.'); return; }
-    if (supabaseConfigured) {
-      const result = await insertSubscriber(email);
-      if (result === 'error') { setMsg('Sorry — we could not save your subscription right now. Please try again shortly.'); return; }
-      if (result === 'duplicate') { setMsg('That email is already subscribed. Thank you!'); setEmail(''); setConsent(false); return; }
-    } else {
-      update((db) => ({
-        ...db,
-        subscribers: db.subscribers.some((s) => s.email === email.toLowerCase())
-          ? db.subscribers
-          : [...db.subscribers, { id: uid(), email: email.toLowerCase(), date: new Date().toISOString().slice(0, 10), consent: 'pending' as const }],
-      }));
-    }
-    setMsg('Thank you — your subscription is recorded as pending confirmation. We only send email through a properly configured provider with your consent, and you can unsubscribe at any time.');
-    setEmail(''); setConsent(false);
-  };
-  return (
-    <section className="newsletter">
-      <p className="eyebrow">Newsletter</p>
-      <h2>Get Inspired by Beautiful Books</h2>
-      <p>One gentle email with new coloring book finds, reviews and printable inspiration. No spam, ever.</p>
-      <form onSubmit={submit}>
-        <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Your email address" aria-label="Email address" />
-        <button className="btn gold" type="submit">Subscribe</button>
-      </form>
-      <label className="consent">
-        <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
-        I agree to receive emails from The Coloring Book Edit. See our <Link href="/privacy" style={{ color: '#E9DFC8' }}>Privacy Policy</Link>.
-      </label>
-      {msg && <p style={{ marginTop: 16 }} role="status">{msg}</p>}
-    </section>
-  );
-}
-
 export function ShareRow({ title, pinTitle, pinDescription }: { title: string; pinTitle?: string; pinDescription?: string }) {
   const [copied, setCopied] = useState('');
   const share = async (kind: string) => {
@@ -291,7 +254,7 @@ export function EmptyState({ title, children }: { title: string; children?: Reac
  *  .reveal/.in classes via IntersectionObserver (no library, no layout
  *  shift — transforms/opacity only). Admin → Website Appearance →
  *  Animations can switch it fully off; prefers-reduced-motion also wins. */
-const REVEAL_SELECTOR = '.section-head, .card, .empty-state, .hoodie-audience-card, .cta-box, .services-how, .pros-cons > div, .detail-grid > *, .newsletter > *';
+const REVEAL_SELECTOR = '.section-head, .card, .empty-state, .hoodie-audience-card, .cta-box, .services-how, .pros-cons > div, .detail-grid > *';
 export function SiteAnimations() {
   const [db] = useDB();
   const enabled = animationsEnabled(db.appearance);

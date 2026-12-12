@@ -102,12 +102,7 @@ img{max-width:100%;height:auto;display:block}
 .cta-box{background:var(--forest);color:#F5F1E6;border-radius:20px;padding:34px;text-align:center;margin:36px 0}
 .cta-box h2{color:#fff;margin-bottom:10px}
 .share-row{display:flex;gap:10px;flex-wrap:wrap;margin:22px 0}
-/* Newsletter / forms */
-.newsletter{background:var(--forest);color:#EDE8DA;text-align:center;padding:70px 24px}
-.newsletter h2{color:#fff;font-size:36px;margin-bottom:12px}
-.newsletter form{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:26px}
-.newsletter input[type=email]{padding:14px 20px;border-radius:999px;border:none;width:min(380px,90vw);font-size:16px}
-.consent{display:flex;gap:8px;justify-content:center;align-items:center;margin-top:16px;font-size:14px}
+/* Forms */
 .form-card{background:#fff;border:1px solid var(--line);border-radius:18px;padding:32px;max-width:680px;margin:0 auto 64px}
 .form-card label{display:block;font-weight:700;margin:16px 0 5px}
 .form-card input,.form-card textarea,.form-card select{width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:10px;font-size:15px;background:var(--ivory)}

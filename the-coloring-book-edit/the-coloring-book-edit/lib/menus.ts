@@ -24,7 +24,6 @@ const BOOK_MENU_CHILDREN: MenuItem[] = [
   ['All Coloring Books', '/collections'],
   ['Adult Coloring Books', '/category/adult-coloring-books'],
   ['Floral Coloring Books', '/category/floral-coloring-books'],
-  ['Cozy Coloring Books', '/category/cozy-coloring-books'],
   ['Mandala Coloring Books', '/category/mandala-coloring-books'],
   ['Kids Coloring Books', '/category/kids-coloring-books'],
   ['Animal Coloring Books', '/category/animal-coloring-books'],
@@ -79,8 +78,15 @@ export function parseMenu(settings: Record<string, string>, key: MenuKey): MenuI
     }));
     // Hoodies and Supplies sections were removed entirely (owner
     // decision 2026-12-12): stored menu items for them disappear.
-    const migrated = rewriteTshirts(items).filter((it) =>
-      !/^\/(hoodies|coloring-supplies)(\/|$)/.test(it.href));
+    // The empty Cozy/Botanical/Seasonal categories were removed too:
+    // stored menu items/children pointing at them disappear as well.
+    const removedCategoryHrefs = new Set([
+      '/category/cozy-coloring-books', '/category/botanical-coloring-books', '/category/seasonal-coloring-books',
+    ]);
+    const migrated = rewriteTshirts(items)
+      .map((it) => ({ ...it, children: it.children?.filter((c) => !removedCategoryHrefs.has(c.href)) }))
+      .filter((it) =>
+        !/^\/(hoodies|coloring-supplies)(\/|$)/.test(it.href) && !removedCategoryHrefs.has(it.href));
     if (!migrated.length) return DEFAULT_MENUS[key];
     // One-menu migration (2026-12-12): a stored header menu from before the
     // grouping still lists book niches as separate top-level items. Group

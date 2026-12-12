@@ -7,7 +7,7 @@ const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000';
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: { default: 'The Coloring Book Edit — Beautiful Coloring Books', template: '%s | The Coloring Book Edit' },
-  description: 'Discover adult, floral, cozy, mandala and kids coloring books with original reviews, comparisons and curated collections.',
+  description: 'Discover adult, floral, mandala and kids coloring books with original reviews, comparisons and curated collections.',
   alternates: { canonical: '/' },
   openGraph: { type: 'website', siteName: 'The Coloring Book Edit', title: 'The Coloring Book Edit', description: 'Discover Beautiful Books. Find Your Next Favorite.' },
   twitter: { card: 'summary_large_image', title: 'The Coloring Book Edit', description: 'Discover Beautiful Books. Find Your Next Favorite.' },

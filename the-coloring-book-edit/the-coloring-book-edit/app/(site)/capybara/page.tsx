@@ -3,7 +3,7 @@ import { safeExternalUrl } from '@/lib/safe';
 import Link from 'next/link';
 import { fetchPublicContent } from '@/lib/data';
 import { DISCLOSURE } from '@/lib/seed';
-import { ArticleCard, Breadcrumbs, Newsletter, TrackPage } from '@/components/site';
+import { ArticleCard, Breadcrumbs, TrackPage } from '@/components/site';
 import { CAPYBARA_KINDS, capybaraKindCta, capybaraKindLabel } from '@/lib/capybara-products';
 
 export const revalidate = 300; // ISR: CDN-cached HTML, refreshed in background (perf fix 2026-12-12)
@@ -214,7 +214,6 @@ export default async function CapybaraPage() {
           Prices and availability change on Amazon, so we never display invented prices or ratings here.
         </div>
       </div>
-      <Newsletter />
     </>
   );
 }

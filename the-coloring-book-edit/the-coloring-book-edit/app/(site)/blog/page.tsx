@@ -8,25 +8,25 @@ import { fetchPublicContent } from '@/lib/data';
 import { blogPageHref, paginateBlog, parseBlogPage, publishedGuides } from '@/lib/blog';
 
 export const revalidate = 300; // ISR: CDN-cached HTML, refreshed in background (perf fix 2026-12-12)
-import { ArticleCard, Breadcrumbs, EmptyState, Newsletter, TrackPage } from '@/components/site';
+import { ArticleCard, Breadcrumbs, EmptyState, TrackPage } from '@/components/site';
 
 export function generateMetadata({ searchParams }: { searchParams: { page?: string } }): Metadata {
   const page = parseBlogPage(searchParams.page) ?? 1;
   const canonical = blogPageHref(page);
   return {
-  title: { absolute: `Adult Coloring Book Guides${page > 1 ? ` — Page ${page}` : ''} — Floral, Cozy & Mandala Coloring Books | The Coloring Book Edit` },
-  description: 'Adult coloring book guides from The Coloring Book Edit: how to choose adult, floral, cozy and mandala coloring books, colored pencils vs markers, beginner tips, and cozy wildflower, book lover and cat lover t-shirts.',
-  keywords: ['adult coloring books', 'floral coloring books', 'cozy coloring books', 'mandala coloring books', 'coloring books for beginners', 'coloring books for kids', 'adult coloring books for stress relief', 'coloring book gift for women', 'wildflower shirt', 'book lover shirt', 'cat lover shirt'],
+  title: { absolute: `Adult Coloring Book Guides${page > 1 ? ` — Page ${page}` : ''} — Floral & Mandala Coloring Books | The Coloring Book Edit` },
+  description: 'Adult coloring book guides from The Coloring Book Edit: how to choose adult, floral and mandala coloring books, colored pencils vs markers, beginner tips, and cozy wildflower, book lover and cat lover t-shirts.',
+  keywords: ['adult coloring books', 'floral coloring books', 'mandala coloring books', 'coloring books for beginners', 'coloring books for kids', 'adult coloring books for stress relief', 'coloring book gift for women', 'wildflower shirt', 'book lover shirt', 'cat lover shirt'],
   alternates: { canonical },
   openGraph: {
     title: 'Adult Coloring Book Guides | The Coloring Book Edit Blog',
-    description: 'How to choose adult, floral, cozy and mandala coloring books — original guides, pencils vs markers, and beginner tips.',
+    description: 'How to choose adult, floral and mandala coloring books — original guides, pencils vs markers, and beginner tips.',
     type: 'website', url: canonical,
   },
   twitter: {
     card: 'summary_large_image',
     title: 'Adult Coloring Book Guides | The Coloring Book Edit Blog',
-    description: 'How to choose adult, floral, cozy and mandala coloring books — original guides and beginner tips.',
+    description: 'How to choose adult, floral and mandala coloring books — original guides and beginner tips.',
   },
   };
 }
@@ -44,7 +44,7 @@ export default async function Blog({ searchParams }: { searchParams: { page?: st
     '@graph': [
       {
         '@type': 'Blog', name: 'The Coloring Book Edit Blog', url: `${base}/blog`,
-        description: 'Adult coloring book guides: floral, cozy and mandala coloring books, tools and beginner tips.',
+        description: 'Adult coloring book guides: floral and mandala coloring books, tools and beginner tips.',
         publisher: { '@type': 'Organization', name: 'The Coloring Book Edit', url: base },
       },
       {
@@ -88,7 +88,6 @@ export default async function Blog({ searchParams }: { searchParams: { page?: st
           )}
         </section>
       </div>
-      <Newsletter />
     </>
   );
 }

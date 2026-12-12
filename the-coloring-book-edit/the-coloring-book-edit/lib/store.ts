@@ -123,7 +123,7 @@ export function useDB(): [DB, (updater: (db: DB) => DB) => void, DBMeta] {
     if (!supabaseConfigured) { saveDB(next); return; }
     if (remoteIsChrome) return; // never sync writes from the chrome copy
     // Supabase mode: sync only when signed in as admin. Public forms
-    // (newsletter/contact) insert directly via lib/data helpers.
+    // (contact form) insert directly via lib/data helpers.
     queue.current = queue.current.then(async () => {
       const sb = getSupabase();
       if (!sb) return;

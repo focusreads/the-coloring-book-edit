@@ -5,7 +5,7 @@ import { hiddenCategorySlugs } from '@/lib/types';
 import { coloringGuidesOnly, reviewShelf } from '@/lib/blog';
 
 export const revalidate = 300; // ISR: CDN-cached HTML, refreshed in background (perf fix 2026-12-12)
-import { BookCard, ArticleCard, CategoryCard, EmptyState, Newsletter, TrackPage } from '@/components/site';
+import { BookCard, ArticleCard, CategoryCard, EmptyState, TrackPage } from '@/components/site';
 
 export default async function Home() {
   const db = await fetchPublicContent();
@@ -19,10 +19,10 @@ export default async function Home() {
   const guides = coloringGuidesOnly(articles);
   const catName = (slug: string) => categories.find((c) => c.slug === slug)?.name;
   const collections = [
+    ['Best Adult Coloring Books', 'adult-coloring-books'],
     ['Best Floral Coloring Books', 'floral-coloring-books'],
-    ['Beautiful Botanical Coloring Books', 'botanical-coloring-books'],
-    ['Best Cozy Coloring Books', 'cozy-coloring-books'],
     ['Relaxing Mandala Coloring Books', 'mandala-coloring-books'],
+    ['Animal Coloring Books for Adults', 'animal-coloring-books'],
     ['Cute Coloring Books for Kids', 'kids-coloring-books'],
   ] as const;
   return (
@@ -87,7 +87,6 @@ export default async function Home() {
           : <EmptyState title="Guides are being written">New coloring guides will appear here soon.</EmptyState>}
       </div></section>
 
-      <Newsletter />
     </>
   );
 }

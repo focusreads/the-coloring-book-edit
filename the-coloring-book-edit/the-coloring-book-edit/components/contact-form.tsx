@@ -26,7 +26,7 @@ export default function ContactForm() {
         activity: [{ id: uid(), text: `New contact message from ${form.name}`, date: new Date().toISOString() }, ...db.activity],
       }));
     }
-    setMsg('Thank you — your message has been saved and will appear in the admin Comments & Feedback section. In production it will also be emailed once the owner configures email settings.');
+    setMsg('Thank you — your message has been received. We read every message and reply by email when a reply is needed.');
     setForm({ name: '', email: '', subject: '', message: '' });
   };
   return (

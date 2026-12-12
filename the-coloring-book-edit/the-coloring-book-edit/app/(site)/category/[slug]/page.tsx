@@ -9,7 +9,7 @@ export const revalidate = 300; // ISR: CDN-cached HTML, refreshed in background 
 // Empty params + dynamicParams (default) = generate each slug on first
 // visit, then serve it from ISR cache instead of Supabase per visitor.
 export async function generateStaticParams() { return []; }
-import { BookCard, Breadcrumbs, EmptyState, Newsletter, TrackPage } from '@/components/site';
+import { BookCard, Breadcrumbs, EmptyState, TrackPage } from '@/components/site';
 
 export async function generateMetadata({ params }: { params: { slug: string } }): Promise<Metadata> {
   const { categories } = await fetchPublicContent();
@@ -33,7 +33,6 @@ export default async function CategoryPage({ params }: { params: { slug: string 
         {list.length ? <div className="grid">{list.map((b) => <BookCard key={b.id} book={b} categoryName={c.name} />)}</div>
           : <EmptyState title="New picks are being added">We are curating real books for this shelf now. Check back soon, or browse our other collections in the meantime.</EmptyState>}
       </div></section>
-      <Newsletter />
     </>
   );
 }

@@ -22,14 +22,24 @@ const nextConfig = {
     const short = [
       ['adult', 'adult-coloring-books'],
       ['floral', 'floral-coloring-books'],
-      ['cozy', 'cozy-coloring-books'],
       ['mandala', 'mandala-coloring-books'],
       ['kids', 'kids-coloring-books'],
       ['animal', 'animal-coloring-books'],
+    ];
+    // Removed empty categories (owner decision 2026-12-12): every old
+    // Cozy/Botanical/Seasonal URL lands on Adult Coloring Books.
+    const removedCats = [
+      ['cozy', 'cozy-coloring-books'],
       ['botanical', 'botanical-coloring-books'],
       ['seasonal', 'seasonal-coloring-books'],
     ];
     return [
+      ...removedCats.flatMap(([from, slug]) => [
+        { source: `/category/${slug}`, destination: '/category/adult-coloring-books', permanent: false },
+        { source: `/categories/${slug}`, destination: '/category/adult-coloring-books', permanent: false },
+        { source: `/category/${from}`, destination: '/category/adult-coloring-books', permanent: false },
+        { source: `/categories/${from}`, destination: '/category/adult-coloring-books', permanent: false },
+      ]),
       ...short.map(([from, to]) => ({ source: `/categories/${from}`, destination: `/category/${to}`, permanent: true })),
       ...short.map(([from, to]) => ({ source: `/category/${from}`, destination: `/category/${to}`, permanent: true })),
       { source: '/categories/:slug', destination: '/category/:slug', permanent: true },

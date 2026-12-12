@@ -10,7 +10,7 @@ import { EntityForm, SearchBar, badge, download, useConfirm } from './admin-ui';
 import { DEFAULT_MENUS, parseMenu, type MenuItem, type MenuKey } from '@/lib/menus';
 import type { SectionProps } from './admin-content';
 
-const FOLDERS = ['Book Covers', 'Floral Images', 'Cozy Images', 'Kids Images', 'Pinterest Pins', 'Blog Featured Images', 'Website Assets'];
+const FOLDERS = ['Book Covers', 'Floral Images', 'Kids Images', 'Pinterest Pins', 'Blog Featured Images', 'Website Assets'];
 
 function SettingsForm({ db, update, notify, storeKey, fields, title, hint, validate }: SectionProps & {
   storeKey: 'settings' | 'seo' | 'appearance'; title: string; hint: string;
@@ -60,7 +60,7 @@ export function SeoSection(props: SectionProps) {
           { key: 'gaId', label: 'Google Analytics ID (G-…)' },
           { key: 'searchConsoleVerification', label: 'Search Console Verification Code' },
           { key: 'robots', label: 'Robots.txt Rules', type: 'textarea', rows: 3 },
-          { key: 'popularSearches', label: 'Search Settings — Popular Searches (comma separated, shown on the search page)', placeholder: 'floral, mandala, capybara, cozy, kids' },
+          { key: 'popularSearches', label: 'Search Settings — Popular Searches (comma separated, shown on the search page)', placeholder: 'floral, mandala, capybara, kids' },
           { key: 'searchSynonyms', label: 'Search Settings — Extra Synonyms (one per line: word = synonym1, synonym2)', type: 'textarea', rows: 3, placeholder: 'bag = tote, carryall' },
         ]} />
       <div className="a-panel"><h2>SEO Checklist</h2>
@@ -144,83 +144,6 @@ export function MediaSection({ db, update, notify }: SectionProps) {
     </div>
   );
 }
-
-export function NewsletterSection({ db, update, notify }: SectionProps) {
-  const confirm = useConfirm();
-  const [q, setQ] = useState('');
-  const [editingSub, setEditingSub] = useState<{ id: string; email: string; consent: string } | null>(null);
-  const list = db.subscribers.filter((s) => s.email.includes(q.toLowerCase()));
-  const exportCsv = () => {
-    download('newsletter-subscribers.csv',
-      'email,subscription_date,consent_status\n' + db.subscribers.map((s) => `${s.email},${s.date},${s.consent}`).join('\n'),
-      'text/csv');
-    notify('Subscriber CSV exported.');
-  };
-  return (
-    <div className="a-panel">
-      <h2>Newsletter Subscribers</h2>
-      <p className="hint">Consent-based subscriptions only. “Pending” means the double opt-in confirmation still needs a properly configured email provider.</p>
-      <div className="a-row" style={{ marginBottom: 16 }}>
-        <SearchBar value={q} onChange={setQ} placeholder="Search subscribers…" />
-        <button className="a-btn" onClick={exportCsv}>Export CSV</button>
-      </div>
-      {editingSub && (
-        <div className="a-panel" style={{ background: '#171B24', marginBottom: 18 }}>
-          <h3 style={{ marginBottom: 8 }}>Edit Subscriber</h3>
-          <EntityForm initial={{ ...editingSub }} onCancel={() => setEditingSub(null)} saveLabel="Save Subscriber"
-            onSave={(v) => {
-              const email = String(v.email || '').trim().toLowerCase();
-              if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return 'Enter a valid email address.';
-              if (db.subscribers.some((x) => x.email === email && x.id !== editingSub.id)) return 'That email is already subscribed.';
-              update((d) => ({ ...d, subscribers: d.subscribers.map((x) => x.id === editingSub.id ? { ...x, email, consent: v.consent as typeof x.consent } : x) }));
-              setEditingSub(null); notify('Subscriber updated.');
-            }} fields={[
-              { key: 'email', label: 'Email Address', type: 'email', required: true },
-              { key: 'consent', label: 'Consent Status (unsubscribed = hidden from mailings)', type: 'select', options: ['confirmed', 'pending', 'unsubscribed'] },
-            ]} />
-        </div>
-      )}
-      <div className="a-table-wrap"><table className="a-table">
-        <thead><tr><th>Email Address</th><th>Subscription Date</th><th>Consent Status</th><th>Actions</th></tr></thead>
-        <tbody>{list.map((s) => (
-          <tr key={s.id}><td>{s.email}</td><td>{s.date}</td><td>{badge(s.consent)}</td>
-            <td><div className="a-row">
-              <button className="a-btn dark small" onClick={() => setEditingSub({ id: s.id, email: s.email, consent: s.consent })}>Edit</button>
-              {s.consent !== 'confirmed' && s.consent !== 'unsubscribed' &&
-                <button className="a-btn dark small" onClick={() => { update((d) => ({ ...d, subscribers: d.subscribers.map((x) => x.id === s.id ? { ...x, consent: 'confirmed' } : x) })); notify('Subscriber confirmed.'); }}>Confirm</button>}
-              {s.consent !== 'unsubscribed' &&
-                <button className="a-btn dark small" onClick={() => { update((d) => ({ ...d, subscribers: d.subscribers.map((x) => x.id === s.id ? { ...x, consent: 'unsubscribed' } : x) })); notify('Subscriber unsubscribed.'); }}>Unsubscribe</button>}
-              <button className="a-btn danger small" onClick={() => confirm({ title: 'Remove this subscriber?', message: `${s.email} will be permanently removed. This cannot be undone.`, confirmLabel: 'Remove permanently', onConfirm: () => { update((d) => ({ ...d, subscribers: d.subscribers.filter((x) => x.id !== s.id) })); notify('Subscriber removed.'); } })}>Delete</button>
-            </div></td></tr>))}
-        </tbody></table></div>
-      {!list.length && <p style={{ color: '#A0A6B2', marginTop: 14 }}>No subscribers yet. They will appear here after visitors subscribe with consent.</p>}
-    </div>
-  );
-}
-
-export function FeedbackSection({ db, update, notify }: SectionProps) {
-  const confirm = useConfirm();
-  return (
-    <div className="a-panel">
-      <h2>Comments &amp; Feedback</h2>
-      <p className="hint">Messages from the Contact page land here. In production, comment moderation connects to the database with spam protection.</p>
-      <div className="a-table-wrap"><table className="a-table">
-        <thead><tr><th>From</th><th>Subject</th><th>Message</th><th>Date</th><th>Status</th><th>Actions</th></tr></thead>
-        <tbody>{db.feedback.map((f) => (
-          <tr key={f.id}><td><strong>{f.name}</strong><br /><small style={{ color: '#A0A6B2' }}>{f.email}</small></td>
-            <td>{f.subject || '—'}</td><td style={{ maxWidth: 360 }}>{f.message}</td><td>{f.date}</td><td>{badge(f.status)}</td>
-            <td><div className="a-row">
-              <button className="a-btn dark small" onClick={() => { update((d) => ({ ...d, feedback: d.feedback.map((x) => x.id === f.id ? { ...x, status: x.status === 'new' ? 'read' : 'new' } : x) })); notify(f.status === 'new' ? 'Marked as read.' : 'Marked as unread.'); }}>{f.status === 'new' ? 'Mark Read' : 'Mark Unread'}</button>
-              <button className="a-btn dark small" onClick={() => { update((d) => ({ ...d, feedback: d.feedback.map((x) => x.id === f.id ? { ...x, status: x.status === 'replied' ? 'read' : 'replied' } : x) })); notify(f.status === 'replied' ? 'Reply mark removed.' : 'Marked as replied.'); }}>{f.status === 'replied' ? 'Unmark Replied' : 'Mark Replied'}</button>
-              <a className="a-btn dark small" href={`mailto:${f.email}?subject=${encodeURIComponent('Re: ' + (f.subject || 'Your message'))}`}>Reply by Email</a>
-              <button className="a-btn danger small" onClick={() => confirm({ title: 'Delete this message?', message: 'This message will be permanently deleted. This cannot be undone.', onConfirm: () => { update((d) => ({ ...d, feedback: d.feedback.filter((x) => x.id !== f.id) })); notify('Message deleted.'); } })}>Delete</button>
-            </div></td></tr>))}
-        </tbody></table></div>
-      {!db.feedback.length && <p style={{ color: '#A0A6B2', marginTop: 14 }}>No messages yet. Send a test message from the Contact page to see it appear here.</p>}
-    </div>
-  );
-}
-
 
 /* ---------------- Header / Footer Menus (site_settings JSON, no SQL) ---------------- */
 function MenuManager({ db, update, notify, menuKey, title }: SectionProps & { menuKey: MenuKey; title: string }) {
@@ -445,7 +368,6 @@ export function SettingsSection(props: SectionProps) {
         { key: 'moreWebsiteUrl', label: 'Footer “Our More Websites” — Website URL', type: 'url', placeholder: 'https://teamitcenter.com' },
         { key: 'moreWebsiteDescription', label: 'Footer “Our More Websites” — Short Description' },
         { key: 'adminEmail', label: 'Admin Email', type: 'email' },
-        { key: 'newsletterProvider', label: 'Newsletter Provider (name only; API key stays on server)' },
         { key: 'gaId', label: 'Google Analytics ID' },
         { key: 'searchConsole', label: 'Google Search Console (property / verification)' },
         { key: 'adsensePublisherId', label: 'Google AdSense Publisher ID (leave empty until approved; ads show on blog articles only)', placeholder: 'ca-pub-0000000000000000' },
@@ -499,7 +421,7 @@ export function BackupSection({ db, update, notify }: SectionProps) {
   return (
     <div className="a-panel">
       <h2>Backup &amp; Maintenance</h2>
-      <p className="hint">Export a full JSON backup of books, articles, categories, links, pins, media metadata, subscribers and settings. In Supabase mode, restoring a backup writes it back to the database; also keep Supabase's own database backups in mind.</p>
+      <p className="hint">Export a full JSON backup of books, articles, categories, capybara products, media metadata and settings. In Supabase mode, restoring a backup writes it back to the database; also keep Supabase's own database backups in mind.</p>
       <div className="a-row">
         <button className="a-btn" onClick={exportAll}>Export Backup (JSON)</button>
         <label className="a-btn dark" style={{ cursor: 'pointer' }}>Restore Backup
@@ -519,7 +441,7 @@ export function BackupSection({ db, update, notify }: SectionProps) {
         <h3>System Health</h3>
         <p style={{ margin: '10px 0' }}>✅ Public site and admin loaded</p>
         <p style={{ margin: '10px 0' }}>{db.settings.amazonAssociatesId ? '✅' : '⚠️'} Amazon Associates ID {db.settings.amazonAssociatesId ? 'configured' : 'not added yet'}</p>
-        <p style={{ margin: '10px 0' }}>{db.affiliateLinks.length ? '✅' : '⚠️'} {db.affiliateLinks.length} affiliate link(s) configured</p>
+        <p style={{ margin: '10px 0' }}>{(db.books.filter((b) => b.affiliateLink).length + db.capybaraProducts.filter((x) => x.amazonUrl).length) ? '✅' : '⚠️'} {db.books.filter((b) => b.affiliateLink).length + db.capybaraProducts.filter((x) => x.amazonUrl).length} Amazon link(s) configured on books and capybara products</p>
         <p style={{ margin: '10px 0' }}>{supabaseConfigured ? '✅ Supabase mode — data saves to your Supabase database.' : '⚠️ Local mode — Supabase env vars are not set, data stays in this browser.'}</p>
         <h3 style={{ marginTop: 20 }}>Recent Activity / Error Log</h3>
         {db.activity.length ? db.activity.slice(0, 12).map((a) => (

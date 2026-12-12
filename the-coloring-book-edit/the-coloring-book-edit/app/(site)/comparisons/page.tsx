@@ -8,7 +8,7 @@ import { AmazonButton, BookCover, Breadcrumbs, EmptyState, TrackPage } from '@/c
 export const metadata: Metadata = { title: 'Book Comparisons — Best Floral Coloring Books for Adults', description: 'Compare floral coloring books by design style, difficulty and format, with honest editorial notes.', alternates: { canonical: '/comparisons' } };
 export default async function Comparisons() {
   const { books, categories, articles } = await fetchPublicContent();
-  const list = books.filter((b) => b.status === 'published' && ['floral-coloring-books', 'botanical-coloring-books'].includes(b.categorySlug));
+  const list = books.filter((b) => b.status === 'published' && b.categorySlug === 'floral-coloring-books');
   const reviewSlugs = new Set(articles.filter((a) => a.kind === 'review' && a.status === 'published').map((a) => a.bookSlug));
   return (
     <div className="wrap">
@@ -20,7 +20,7 @@ export default async function Comparisons() {
           <p>We compare design style, difficulty and format using verified information only. We never declare a winner from invented customer reviews, and prices are shown only when verified — otherwise, check Amazon for current details.</p>
           <p className="meta">{DISCLOSURE}</p></div>
         {list.length === 0
-          ? <EmptyState title="Comparisons are being prepared">We are adding real floral and botanical books to compare side by side. Check back soon.</EmptyState>
+          ? <EmptyState title="Comparisons are being prepared">We are adding real floral books to compare side by side. Check back soon.</EmptyState>
           : <>
         <div className="compare-wrap"><table className="compare">
           <thead><tr><th>Book</th><th>Author</th><th>Design Style</th><th>Difficulty</th><th>Format</th><th>Verified Price</th><th>Our Editorial Notes</th><th>Amazon</th></tr></thead>
@@ -40,7 +40,7 @@ export default async function Comparisons() {
         </>}
         <div className="prose" style={{ maxWidth: 820, margin: '40px auto 0' }}>
           <h2>How to choose between them</h2>
-          <p>If you love detailed botanical work, start with the botanical collection. If you prefer decorative bouquets and wreaths, start with floral. Beginners usually finish more pages in books with bolder lines and larger shapes, while experienced colorists may enjoy finer detail. Every book in this comparison is a real edition with verified details, and we add new titles only when we can describe them honestly.</p>
+          <p>If you love detailed garden work, start with the floral collection. If you prefer decorative bouquets and wreaths, start with the gentler floral picks. Beginners usually finish more pages in books with bolder lines and larger shapes, while experienced colorists may enjoy finer detail. Every book in this comparison is a real edition with verified details, and we add new titles only when we can describe them honestly.</p>
         </div>
       </section>
     </div>

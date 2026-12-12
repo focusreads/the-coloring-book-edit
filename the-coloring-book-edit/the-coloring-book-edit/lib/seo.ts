@@ -71,12 +71,9 @@ export const siteBase = () => process.env.NEXT_PUBLIC_SITE_URL || 'http://localh
 export const CATEGORY_SEO: Record<string, { description: string; legacy: string[] }> = {
   'adult-coloring-books': { description: 'The best adult coloring books for stress relief and relaxation — detailed, calming designs made for grown-up coloring time.', legacy: ['Relaxing, detailed designs made for grown-up coloring time.'] },
   'floral-coloring-books': { description: 'Floral and flower coloring books for adults: botanical blooms, wildflowers, bouquets and garden scenes to color.', legacy: ['Botanical pages filled with flowers, leaves and garden scenes.'] },
-  'cozy-coloring-books': { description: 'Cozy coloring books with cute, bold-and-easy scenes — reading nooks, cafés and hygge corners for slow evenings.', legacy: ['Warm, gentle scenes for slow evenings and quiet weekends.'] },
   'mandala-coloring-books': { description: 'Mandala coloring books for adults: relaxing symmetrical patterns, from bold-and-easy beginner pages to intricate designs.', legacy: ['Symmetrical patterns for calm, focused coloring sessions.'] },
   'kids-coloring-books': { description: 'The best coloring books for kids ages 4-8 and beyond: cute animals, simple bold pages and gift-ready favorites.', legacy: ['Friendly, simple pages young artists can enjoy with confidence.'] },
   'animal-coloring-books': { description: 'Animal coloring books from cute cats and woodland creatures to beloved pets, in easy and detailed styles.', legacy: ['From woodland creatures to beloved pets, in every style.'] },
-  'botanical-coloring-books': { description: 'Botanical coloring books of plants, herbs, wildflowers and nature studies to color leaf by leaf.', legacy: ['Plants, herbs and nature studies to color leaf by leaf.'] },
-  'seasonal-coloring-books': { description: 'Seasonal coloring books for Christmas, autumn, spring and special occasions — cozy pages for every time of year.', legacy: ['Pages that celebrate the seasons and special occasions.'] },
 };
 export function categoryDescription(c: { slug: string; description: string }) {
   const fb = CATEGORY_SEO[c.slug];

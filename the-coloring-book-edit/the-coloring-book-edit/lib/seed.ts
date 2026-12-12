@@ -5,12 +5,9 @@ export const DISCLOSURE = 'As an Amazon Associate I earn from qualifying purchas
 export const categories: Category[] = [
   ['Adult Coloring Books', 'adult-coloring-books', 'The best adult coloring books for stress relief and relaxation — detailed, calming designs made for grown-up coloring time.'],
   ['Floral Coloring Books', 'floral-coloring-books', 'Floral and flower coloring books for adults: botanical blooms, wildflowers, bouquets and garden scenes to color.'],
-  ['Cozy Coloring Books', 'cozy-coloring-books', 'Cozy coloring books with cute, bold-and-easy scenes — reading nooks, cafés and hygge corners for slow evenings.'],
   ['Mandala Coloring Books', 'mandala-coloring-books', 'Mandala coloring books for adults: relaxing symmetrical patterns, from bold-and-easy beginner pages to intricate designs.'],
   ['Kids Coloring Books', 'kids-coloring-books', 'The best coloring books for kids ages 4-8 and beyond: cute animals, simple bold pages and gift-ready favorites.'],
   ['Animal Coloring Books', 'animal-coloring-books', 'Animal coloring books from cute cats and woodland creatures to beloved pets, in easy and detailed styles.'],
-  ['Botanical Coloring Books', 'botanical-coloring-books', 'Botanical coloring books of plants, herbs, wildflowers and nature studies to color leaf by leaf.'],
-  ['Seasonal Coloring Books', 'seasonal-coloring-books', 'Seasonal coloring books for Christmas, autumn, spring and special occasions — cozy pages for every time of year.'],
 ].map(([name, slug, description], i) => ({
   id: 'cat-' + (i + 1), name, slug, description, imageUrl: '',
   seoTitle: `${name} | The Coloring Book Edit`,
@@ -200,7 +197,7 @@ Cream, ivory, sage and soft washed green are the natural home for wildflower art
 We keep a small, hand-picked selection on our [T-Shirts page](/t-shirts), chosen to sit comfortably beside the books we recommend — no random designs, only the floral, garden and cozy styles our readers already love. As an Amazon Associate I earn from qualifying purchases. If you are shopping for a gardener, a wildflower tee pairs beautifully with a floral coloring book from our [best book collections](/collections), or with a garden classic like [Secret Garden by Johanna Basford](/books/secret-garden-10th-anniversary-special-edition).
 
 ## More cozy styles to explore
-Readers who love flowers often love books and cats too, so we also wrote guides to [cozy book lover t-shirts](/articles/cozy-book-lover-t-shirts) and [cute cat lover t-shirts for women](/articles/cozy-cat-lover-t-shirts). You can browse all of our guides on [the Blog](/blog), and if you want to color the flowers as well as wear them, start with our [botanical coloring books](/category/botanical-coloring-books).
+Readers who love flowers often love books and cats too, so we also wrote guides to [cozy book lover t-shirts](/articles/cozy-book-lover-t-shirts) and [cute cat lover t-shirts for women](/articles/cozy-cat-lover-t-shirts). You can browse all of our guides on [the Blog](/blog), and if you want to color the flowers as well as wear them, start with our [floral coloring books](/category/floral-coloring-books).
 
 ## Find your wildflower shirt
 Ready to look? Browse [our curated wildflower and floral t-shirts](/t-shirts) and pick the bouquet that feels like you — then come back and color a garden to match.
@@ -231,7 +228,7 @@ Cream, ivory, sage and washed green suit botanical prints and pair with jeans, s
 The loveliest bookish t shirts right now borrow from the reading nook itself: a stack of books with wildflowers growing out of the pages, an open book with a teacup beside it, or a gentle line like "just one more chapter" in a soft vintage typeface. Floral details keep the design pretty enough for everyday wear, not just book club. Avoid designs that copy famous book covers or author artwork — original, generic book illustrations age better and respect the artists.
 
 ## Fit for reading, coloring and everything between
-Choose soft cotton or a cotton blend with a relaxed cut; you will wear this shirt curled up with a book as often as you wear it out. Check the seller's size chart before ordering, because women's sizes vary widely, and look at buyer comments about whether the print cracks or fades. Cream, sage, dusty rose and washed denim tones suit bookish artwork and match the calm mood of our [cozy coloring books](/category/cozy-coloring-books).
+Choose soft cotton or a cotton blend with a relaxed cut; you will wear this shirt curled up with a book as often as you wear it out. Check the seller's size chart before ordering, because women's sizes vary widely, and look at buyer comments about whether the print cracks or fades. Cream, sage, dusty rose and washed denim tones suit bookish artwork and match the calm mood of our [adult coloring books](/category/adult-coloring-books).
 
 ## A gift for a book lover
 A book lover shirt is a safe, personal gift for readers, librarians, teachers and book club members — the floral, cozy designs feel thoughtful rather than jokey, which is why they get kept and worn.
@@ -271,7 +268,7 @@ Check the seller's size chart rather than guessing, and read buyer comments abou
     content: `Cats have a way of appearing in every cozy scene — asleep on the books, sitting in the garden, supervising the coloring pencils. A cat lover shirt in the same soft style lets you wear that mood, without the loud meme prints that date so quickly.
 
 ## The cozy cat designs we look for
-The prettiest cute cat t shirts for women keep the artwork gentle: a cat sitting among wildflowers, a black cat framed by a floral wreath, a cat asleep on a stack of books, or a garden cat chasing a butterfly. These designs sit naturally beside our [animal coloring books](/category/animal-coloring-books) and [cozy coloring books](/category/cozy-coloring-books), which is exactly why we chose them. Skip anything that copies a famous cartoon cat or a well-known illustrator's work.
+The prettiest cute cat t shirts for women keep the artwork gentle: a cat sitting among wildflowers, a black cat framed by a floral wreath, a cat asleep on a stack of books, or a garden cat chasing a butterfly. These designs sit naturally beside our [animal coloring books](/category/animal-coloring-books) and [floral coloring books](/category/floral-coloring-books), which is exactly why we chose them. Skip anything that copies a famous cartoon cat or a well-known illustrator's work.
 
 ## A gift for a cat mom
 A floral cat shirt is a sweet gift for a cat mom or cat lady — for Mother's Day, a birthday, a new-cat adoption, or just because. Mid-tone colors and a relaxed fit make it an easy, safe choice.
@@ -306,7 +303,7 @@ export function seedDB(): DB {
     categories: JSON.parse(JSON.stringify(categories)),
     articles: JSON.parse(JSON.stringify(articles)),
     affiliateLinks: [], pins: [], capybaraProducts: [],
-    boards: ['Adult Coloring Books', 'Floral Coloring Books', 'Cozy Coloring Books', 'Mandala Coloring Books', 'Kids Coloring Books', 'Coloring Book Reviews', 'Best Coloring Book Finds'],
+    boards: [],
     media: [], subscribers: [], feedback: [], users: [], events: [], activity: [],
     settings: {
       siteName: 'The Coloring Book Edit', siteUrl: '', timezone: 'America/New_York', language: 'en', currency: 'USD',
@@ -329,7 +326,7 @@ export function seedDB(): DB {
       // Editable in Admin → Settings; clear name or URL to hide it.
       moreWebsiteName: 'Team IT Center', moreWebsiteUrl: 'https://teamitcenter.com',
       moreWebsiteDescription: 'Our training center for computer, design & digital skills.',
-      newsletterProvider: '', gaId: '', searchConsole: '',
+      gaId: '', searchConsole: '',
       // AdSense preparation only: empty until the owner is approved and
       // pastes his real Publisher ID in Admin → Settings. Nothing loads
       // and no ad boxes show while this is empty/invalid.
@@ -341,13 +338,13 @@ export function seedDB(): DB {
       heroHeading: 'Find Your Next Favorite Coloring Book',
       heroDescription: 'Explore beautiful coloring books, creative collections, and inspiring picks for every kind of coloring enthusiast.',
       footerText: 'A premium editorial guide to beautiful coloring books for adults and kids.',
-      navMenu: 'Home, Adult Coloring, Floral Books, Cozy Books, Kids Books, Book Reviews, Comparisons, Capybara Collection, T-Shirts, Blog',
+      navMenu: 'Home, Adult Coloring, Floral Books, Kids Books, Book Reviews, Comparisons, Capybara Collection, T-Shirts, Blog',
     },
     seo: {
       siteTitle: 'The Coloring Book Edit — Beautiful Coloring Books',
-      siteDescription: 'Discover adult, floral, cozy, mandala and kids coloring books with original reviews, comparisons and curated collections.',
+      siteDescription: 'Discover adult, floral, mandala and kids coloring books with original reviews, comparisons and curated collections.',
       homeSeoTitle: 'Best Adult Coloring Books & Beautiful Coloring Book Finds | The Coloring Book Edit',
-      homeMetaDescription: 'Explore beautiful adult coloring books, floral and cozy collections, mandala pages and kids favorites — with honest editorial picks.',
+      homeMetaDescription: 'Explore beautiful adult coloring books, floral collections, mandala pages and kids favorites — with honest editorial picks.',
       ogImage: '', canonicalUrl: '', robots: 'User-agent: *\nAllow: /\nDisallow: /admin',
       gaId: '', searchConsoleVerification: '',
     },

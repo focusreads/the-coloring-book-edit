@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useState } from 'react';
-import { DB, Book, Article, Category, AffiliateLink, MediaFile, Pin, uid, slugify, hiddenCategorySlugs } from '@/lib/types';
+import { DB, Book, Article, Category, MediaFile, uid, slugify, hiddenCategorySlugs } from '@/lib/types';
 import { CAPYBARA_KINDS, MAX_CAPYBARA_PER_KIND, capybaraKindLabel, type CapybaraProduct } from '@/lib/capybara-products';
 import { logActivity } from '@/lib/store';
 import { compressImageFile } from '@/lib/image';
@@ -141,20 +141,23 @@ export function CategoriesSection({ db, update, notify }: SectionProps) {
   );
 }
 
-/* ---------------- Articles & Reviews ---------------- */
-export function ArticlesSection({ db, update, notify, kind }: SectionProps & { kind: 'article' | 'review' }) {
+/* ---------------- Articles / Blog ----------------
+ * The separate Book Reviews management section was removed (owner
+ * decision 2026-12-12); the public /reviews page still shows guides
+ * from these articles. */
+export function ArticlesSection({ db, update, notify }: SectionProps) {
   const confirm = useConfirm();
   const [q, setQ] = useState(''); const [editing, setEditing] = useState<Article | null>(null);
-  const list = db.articles.filter((a) => a.kind === kind && `${a.title} ${a.category}`.toLowerCase().includes(q.toLowerCase()));
-  const blank = (): Article => ({ id: uid(), title: '', slug: '', category: kind === 'review' ? 'Book Reviews' : 'Guides', featuredImage: '', excerpt: '', content: '', relatedBooks: '', relatedArticles: '', seoTitle: '', metaDescription: '', focusKeyword: '', pinTitle: '', pinDescription: '', pinImage: '', date: today(), author: 'The Coloring Book Edit', status: 'draft', kind, bookSlug: db.books[0]?.slug || '', pros: '', cons: '', whoShouldBuy: '', verdict: '', revisions: [] });
+  const list = db.articles.filter((a) => a.kind === 'article' && `${a.title} ${a.category}`.toLowerCase().includes(q.toLowerCase()));
+  const blank = (): Article => ({ id: uid(), title: '', slug: '', category: 'Guides', featuredImage: '', excerpt: '', content: '', relatedBooks: '', relatedArticles: '', seoTitle: '', metaDescription: '', focusKeyword: '', pinTitle: '', pinDescription: '', pinImage: '', date: today(), author: 'The Coloring Book Edit', status: 'draft', kind: 'article', bookSlug: '', pros: '', cons: '', whoShouldBuy: '', verdict: '', revisions: [] });
   const save = (v: Record<string, unknown>) => {
     const art = { ...(editing as Article), ...v } as Article;
     art.slug = slugify(String(v.slug || v.title));
     if (db.articles.some((a) => a.slug === art.slug && a.id !== art.id)) return 'That slug is already used.';
     const prev = db.articles.find((a) => a.id === art.id);
     if (prev && prev.content !== art.content) art.revisions = [...(prev.revisions || []), `${today()}: ${prev.title}`].slice(-20);
-    update((d) => logActivity({ ...d, articles: d.articles.some((a) => a.id === art.id) ? d.articles.map((a) => a.id === art.id ? art : a) : [art, ...d.articles] }, `${kind === 'review' ? 'Review' : 'Article'} saved: ${art.title}`));
-    setEditing(null); notify(`${kind === 'review' ? 'Review' : 'Article'} saved as ${art.status}.`);
+    update((d) => logActivity({ ...d, articles: d.articles.some((a) => a.id === art.id) ? d.articles.map((a) => a.id === art.id ? art : a) : [art, ...d.articles] }, `Article saved: ${art.title}`));
+    setEditing(null); notify(`Article saved as ${art.status}.`);
   };
   const onFeaturedImageFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]; if (!file || !editing) return;
@@ -174,22 +177,19 @@ export function ArticlesSection({ db, update, notify, kind }: SectionProps & { k
     }).catch((e) => notify(e instanceof Error ? e.message : 'Could not read that image file.'));
   };
   const fields = [
-    { key: 'title', label: kind === 'review' ? 'Review Title' : 'Article Title', required: true },
+    { key: 'title', label: 'Article Title', required: true },
     { key: 'slug', label: 'Slug (blank = from title)' },
-    ...(kind === 'review' ? [{ key: 'bookSlug', label: 'Book Selection', type: 'select' as const, options: db.books.map((b) => b.slug) }] : []),
     { key: 'category', label: 'Category', required: true },
     { key: 'status', label: 'Status', type: 'select' as const, options: ['draft', 'published'] },
     { key: 'featuredImage', label: 'Featured Image URL or site path (e.g. /images/wildflower-floral-hoodie.jpg)', type: 'url' as const, placeholder: 'https://… or /images/… or upload below' },
     { key: 'excerpt', label: 'Excerpt / Introduction', type: 'textarea' as const, required: true, rows: 3 },
     {
       key: 'content',
-      label: kind === 'review'
-        ? 'Book Overview & Review (blank line = paragraph, ## = heading, [text](/page) = internal link)'
-        : 'Main Content (blank line = paragraph, ## = heading, - = bullet, [text](/page) = internal link)',
+      label: 'Main Content (blank line = paragraph, ## = heading, - = bullet, [text](/page) = internal link)',
       type: 'textarea' as const, required: true, rows: 12,
       // One-click internal links, fully editable in the content afterwards.
       insertLinks: [
-        { label: 'T-Shirts page', snippet: '[our curated T-Shirts page](/t-shirts)' },
+        { label: 'T-Shirt shop (WildWay Prints)', snippet: '[our T-Shirt shop, WildWay Prints](https://wildwayprints.com/)' },
         { label: 'Collections', snippet: '[our best book collections](/collections)' },
         { label: 'Blog', snippet: '[the Blog](/blog)' },
         ...db.categories.map((c) => ({ label: c.name, snippet: `[${c.name}](/category/${c.slug})` })),
@@ -198,15 +198,8 @@ export function ArticlesSection({ db, update, notify, kind }: SectionProps & { k
           .map((a) => ({ label: `Article: ${a.title}`, snippet: `[${a.title}](/articles/${a.slug})` })),
       ],
     },
-    ...(kind === 'review' ? [
-      { key: 'pros', label: 'Pros (one per line)', type: 'textarea' as const, rows: 4 },
-      { key: 'cons', label: 'Cons (one per line)', type: 'textarea' as const, rows: 4 },
-      { key: 'whoShouldBuy', label: 'Who Should Buy This Book?', type: 'textarea' as const, rows: 3 },
-      { key: 'verdict', label: 'Editorial Verdict', type: 'textarea' as const, rows: 3 },
-    ] : [
-      { key: 'relatedBooks', label: 'Related Books (slugs, comma-separated)' },
-      { key: 'relatedArticles', label: 'Related Articles (slugs, comma-separated)' },
-    ]),
+    { key: 'relatedBooks', label: 'Related Books (slugs, comma-separated)' },
+    { key: 'relatedArticles', label: 'Related Articles (slugs, comma-separated)' },
     { key: 'author', label: 'Author' },
     { key: 'date', label: 'Publication Date', type: 'date' as const },
     { key: 'seoTitle', label: 'SEO Title' },
@@ -218,16 +211,14 @@ export function ArticlesSection({ db, update, notify, kind }: SectionProps & { k
   ];
   return (
     <div className="a-panel">
-      <h2>{kind === 'review' ? 'Book Reviews' : 'Articles / Blog'}</h2>
-      <p className="hint">{kind === 'review'
-        ? 'Write original reviews only. Never fabricate personal experience or claim hands-on testing unless it actually happened. Affiliate disclosure is added automatically near the Amazon button.'
-        : 'Original guides and collections. Schedule publishing is available only when a backend scheduler is connected; drafts stay private until published.'}</p>
+      <h2>Articles / Blog</h2>
+      <p className="hint">Original guides and collections. Schedule publishing is available only when a backend scheduler is connected; drafts stay private until published. Never fabricate personal experience or claim hands-on testing unless it actually happened.</p>
       <div className="a-row" style={{ marginBottom: 16 }}>
-        <SearchBar value={q} onChange={setQ} placeholder={`Search ${kind}s…`} />
-        <button className="a-btn" onClick={() => setEditing(blank())}>+ {kind === 'review' ? 'Write New Review' : 'Write New Article'}</button>
+        <SearchBar value={q} onChange={setQ} placeholder="Search articles…" />
+        <button className="a-btn" onClick={() => setEditing(blank())}>+ Write New Article</button>
       </div>
       {editing && <div className="a-panel" style={{ background: '#171B24' }}>
-        <h3 style={{ marginBottom: 8 }}>{db.articles.some((a) => a.id === editing.id) ? 'Edit' : 'New'} {kind === 'review' ? 'Review' : 'Article'}</h3>
+        <h3 style={{ marginBottom: 8 }}>{db.articles.some((a) => a.id === editing.id) ? 'Edit Article' : 'New Article'}</h3>
         {editing.revisions?.length > 0 && <p className="hint">Revision history: {editing.revisions.join(' · ')}</p>}
         <EntityForm initial={{ ...editing }} externalValues={{ featuredImage: editing.featuredImage }} onCancel={() => setEditing(null)} saveLabel="Save" onSave={save} fields={fields} />
         <div className="a-form" style={{ marginTop: 6 }}>
@@ -243,7 +234,7 @@ export function ArticlesSection({ db, update, notify, kind }: SectionProps & { k
           )}
         </div>
         <div className="a-row" style={{ marginTop: 12 }}>
-          <Link className="a-btn dark" href={kind === 'review' ? `/reviews/${editing.slug}` : `/articles/${editing.slug}`} target="_blank">Preview (published version)</Link>
+          <Link className="a-btn dark" href={`/articles/${editing.slug}`} target="_blank">Preview (published version)</Link>
         </div>
       </div>}
       <div className="a-table-wrap"><table className="a-table">
@@ -252,147 +243,13 @@ export function ArticlesSection({ db, update, notify, kind }: SectionProps & { k
           <tr key={a.id}><td><strong>{a.title}</strong><br /><small style={{ color: '#A0A6B2' }}>/{a.slug}</small></td>
             <td>{a.category}</td><td>{a.date}</td><td>{badge(a.status)}</td>
             <td><div className="a-row">
-              <Link className="a-btn dark small" href={kind === 'review' ? `/reviews/${a.slug}` : `/articles/${a.slug}`} target="_blank">View</Link>
+              <Link className="a-btn dark small" href={`/articles/${a.slug}`} target="_blank">View</Link>
               <button className="a-btn dark small" onClick={() => setEditing({ ...a })}>Edit</button>
               <button className="a-btn dark small" onClick={() => { update((d) => ({ ...d, articles: d.articles.map((x) => x.id === a.id ? { ...x, status: x.status === 'published' ? 'draft' : 'published' } : x) })); notify(a.status === 'published' ? 'Moved to draft.' : 'Published.'); }}>{a.status === 'published' ? 'Unpublish' : 'Publish'}</button>
-              <button className="a-btn danger small" onClick={() => confirm({ title: kind === 'review' ? 'Delete this review?' : 'Delete this article?', message: `“${a.title}” will be permanently deleted. This cannot be undone.`, onConfirm: () => { update((d) => ({ ...d, articles: d.articles.filter((x) => x.id !== a.id) })); notify('Deleted.'); } })}>Delete</button>
+              <button className="a-btn danger small" onClick={() => confirm({ title: 'Delete this article?', message: `“${a.title}” will be permanently deleted. This cannot be undone.`, onConfirm: () => { update((d) => ({ ...d, articles: d.articles.filter((x) => x.id !== a.id) })); notify('Deleted.'); } })}>Delete</button>
             </div></td></tr>))}
         </tbody></table></div>
       {!list.length && <p style={{ color: '#A0A6B2', marginTop: 14 }}>Nothing here yet.</p>}
-    </div>
-  );
-}
-
-/* ---------------- Affiliate Links ---------------- */
-export function AffiliateSection({ db, update, notify }: SectionProps) {
-  const confirm = useConfirm();
-  const [editing, setEditing] = useState<AffiliateLink | null>(null);
-  const blank = (): AffiliateLink => ({ id: uid(), bookName: '', asin: '', productUrl: '', specialLink: '', trackingId: db.settings.trackingId || '', bookSlug: db.books[0]?.slug || '', articleSlug: '', status: 'unchecked', lastChecked: '' });
-  const clicksFor = (slug: string) => db.events.filter((e) => e.type === 'amazon_click' && db.books.find((b) => b.slug === slug)?.title === e.label).length;
-  return (
-    <div className="a-panel">
-      <h2>Affiliate Links</h2>
-      <p className="hint">Use only legitimate Amazon Special Links created in your Amazon Associates account. Never generate or modify links in ways Amazon prohibits. Clicks are not purchases or earnings.</p>
-      <button className="a-btn" onClick={() => setEditing(blank())}>+ Add Affiliate Link</button>
-      {editing && <div className="a-panel" style={{ background: '#171B24', marginTop: 18 }}>
-        <EntityForm initial={{ ...editing }} onCancel={() => setEditing(null)} saveLabel="Save Link"
-          onSave={(v) => {
-            const link = { ...editing, ...v } as AffiliateLink;
-            update((d) => {
-              const books = d.books.map((b) => b.slug === link.bookSlug ? { ...b, affiliateLink: link.specialLink, amazonUrl: link.productUrl || b.amazonUrl } : b);
-              return logActivity({ ...d, books, affiliateLinks: d.affiliateLinks.some((l) => l.id === link.id) ? d.affiliateLinks.map((l) => l.id === link.id ? link : l) : [link, ...d.affiliateLinks] }, `Affiliate link saved for ${link.bookName}`);
-            });
-            setEditing(null); notify('Affiliate link saved and assigned to the book.');
-          }} fields={[
-            { key: 'bookName', label: 'Book Name', required: true },
-            { key: 'asin', label: 'Amazon ASIN' },
-            { key: 'productUrl', label: 'Amazon Product URL', type: 'url' },
-            { key: 'specialLink', label: 'Amazon Special Link', type: 'url', required: true },
-            { key: 'trackingId', label: 'Tracking ID' },
-            { key: 'bookSlug', label: 'Associated Book', type: 'select', options: db.books.map((b) => b.slug) },
-            { key: 'articleSlug', label: 'Assign to Article (slug, optional)' },
-            { key: 'status', label: 'Link Status', type: 'select', options: ['active', 'inactive', 'unchecked'] },
-            { key: 'lastChecked', label: 'Last Checked Date', type: 'date' },
-          ]} />
-      </div>}
-      <div className="a-table-wrap" style={{ marginTop: 18 }}><table className="a-table">
-        <thead><tr><th>Book</th><th>ASIN</th><th>Tracking ID</th><th>Status</th><th>Last Checked</th><th>Outbound Clicks</th><th>Actions</th></tr></thead>
-        <tbody>{db.affiliateLinks.map((l) => (
-          <tr key={l.id}><td><strong>{l.bookName}</strong><br /><small style={{ color: '#A0A6B2' }}>{l.bookSlug}</small></td>
-            <td>{l.asin || '—'}</td><td>{l.trackingId || '—'}</td><td>{badge(l.status)}</td><td>{l.lastChecked || 'Never'}</td>
-            <td>{clicksFor(l.bookSlug)}</td>
-            <td><div className="a-row">
-              <button className="a-btn dark small" onClick={async () => { await navigator.clipboard.writeText(l.specialLink); notify('Special Link copied.'); }}>Copy Link</button>
-              <button className="a-btn dark small" onClick={() => setEditing({ ...l })}>Edit</button>
-              <button className="a-btn dark small" onClick={() => {
-                const hiding = l.status !== 'inactive';
-                update((d) => ({ ...d,
-                  affiliateLinks: d.affiliateLinks.map((x) => x.id === l.id ? { ...x, status: hiding ? 'inactive' as const : 'active' as const } : x),
-                  books: d.books.map((b) => b.slug === l.bookSlug ? { ...b, affiliateLink: hiding ? '' : l.specialLink } : b) }));
-                notify(hiding ? 'Link hidden: Amazon button removed from the book page.' : 'Link shown again on the book page.');
-              }}>{l.status === 'inactive' ? 'Show' : 'Hide'}</button>
-              <button className="a-btn dark small" onClick={() => {
-                const ok = /^https:\/\/(www\.)?amazon\.[a-z.]+/i.test(l.specialLink);
-                update((d) => ({ ...d, affiliateLinks: d.affiliateLinks.map((x) => x.id === l.id ? { ...x, status: ok ? 'active' : 'inactive', lastChecked: today() } : x) }));
-                notify(ok ? 'Link format looks like an Amazon link; marked active. Full broken-link checks run server-side in production.' : 'This does not look like an Amazon link; marked inactive.');
-              }}>Check Link</button>
-              <button className="a-btn danger small" onClick={() => confirm({ title: 'Delete this affiliate link?', message: 'This affiliate link will be permanently deleted. This cannot be undone.', onConfirm: () => { update((d) => ({ ...d, affiliateLinks: d.affiliateLinks.filter((x) => x.id !== l.id) })); notify('Link deleted.'); } })}>Delete</button>
-            </div></td></tr>))}
-        </tbody></table></div>
-      {!db.affiliateLinks.length && <p style={{ color: '#A0A6B2', marginTop: 14 }}>No affiliate links yet. Add your first legitimate Amazon Special Link after Associates approval.</p>}
-      <p className="hint" style={{ marginTop: 16 }}>Total outbound clicks recorded: {db.events.filter((e) => e.type === 'amazon_click').length}. Confirmed purchases and earnings appear only in your Amazon Associates reports.</p>
-    </div>
-  );
-}
-
-/* ---------------- Pinterest ---------------- */
-export function PinterestSection({ db, update, notify }: SectionProps) {
-  const confirm = useConfirm();
-  const [editing, setEditing] = useState<Pin | null>(null);
-  const [newBoard, setNewBoard] = useState('');
-  const blank = (): Pin => ({ id: uid(), title: '', description: '', imageUrl: '', destinationUrl: '', board: db.boards[0] || '', articleSlug: '', bookSlug: '', status: 'draft' });
-  return (
-    <div className="a-panel">
-      <h2>Pinterest Manager</h2>
-      <p className="hint">Plan pins here (1000 × 1500 px, vertical 2:3). Pins are <strong>not</strong> published automatically — publish them yourself on Pinterest, or connect the official Pinterest API with authorization later. Remember affiliate disclosure on destination pages.</p>
-      <div className="a-row">
-        <button className="a-btn" onClick={() => setEditing(blank())}>+ Create New Pin</button>
-        <input className="a-search" style={{ marginLeft: 0 }} value={newBoard} onChange={(e) => setNewBoard(e.target.value)} placeholder="New board name" aria-label="New board name" />
-        <button className="a-btn dark" onClick={() => { if (!newBoard.trim()) return; update((d) => ({ ...d, boards: [...d.boards, newBoard.trim()] })); setNewBoard(''); notify('Board added.'); }}>Add Board</button>
-      </div>
-      <div style={{ marginTop: 14 }}>
-        <p className="hint">Boards (rename or delete here; deleting a board does not delete pins):</p>
-        <div className="a-row" style={{ flexWrap: 'wrap' }}>
-          {db.boards.map((board) => (
-            <span key={board} className="a-badge" style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
-              {board}
-              <button className="a-btn dark small" onClick={() => {
-                const name = window.prompt('Rename board', board)?.trim();
-                if (!name || name === board) return;
-                if (db.boards.includes(name)) { notify('That board name already exists.'); return; }
-                update((d) => ({ ...d, boards: d.boards.map((x) => x === board ? name : x),
-                  pins: d.pins.map((x) => x.board === board ? { ...x, board: name } : x) }));
-                notify(`Board renamed to ${name}.`);
-              }}>Rename</button>
-              <button className="a-btn danger small" onClick={() => confirm({ title: 'Delete this board?', message: `“${board}” will be removed from the board list. Pins on it are kept.`, onConfirm: () => { update((d) => ({ ...d, boards: d.boards.filter((x) => x !== board) })); notify('Board deleted.'); } })}>Delete</button>
-            </span>
-          ))}
-        </div>
-      </div>
-      {editing && <div className="a-panel" style={{ background: '#171B24', marginTop: 8 }}>
-        <EntityForm initial={{ ...editing }} onCancel={() => setEditing(null)} saveLabel="Save Pin Draft"
-          onSave={(v) => {
-            const pin = { ...editing, ...v } as Pin;
-            update((d) => ({ ...d, pins: d.pins.some((p) => p.id === pin.id) ? d.pins.map((p) => p.id === pin.id ? pin : p) : [pin, ...d.pins] }));
-            setEditing(null); notify('Pin saved.');
-          }} fields={[
-            { key: 'title', label: 'Pin Title', required: true },
-            { key: 'board', label: 'Related Board', type: 'select', options: db.boards },
-            { key: 'description', label: 'Pin Description', type: 'textarea', required: true },
-            { key: 'imageUrl', label: 'Pin Image URL (1000×1500)', type: 'url' },
-            { key: 'destinationUrl', label: 'Destination Website URL', type: 'url', required: true },
-            { key: 'articleSlug', label: 'Associated Article (slug)' },
-            { key: 'bookSlug', label: 'Associated Book (slug)' },
-            { key: 'status', label: 'Status', type: 'select', options: ['draft', 'published'] },
-          ]} />
-      </div>}
-      <div className="a-cards" style={{ marginTop: 20 }}>
-        {db.pins.map((p) => (
-          <div className="a-card" key={p.id}>
-            <div className="a-thumb" style={{ aspectRatio: '2/3' }}>{p.imageUrl ? <img src={p.imageUrl} alt={p.title} /> : '📌 1000×1500'}</div>
-            <h3 style={{ margin: '14px 0 6px', fontSize: 17 }}>{p.title}</h3>
-            <p style={{ color: '#A0A6B2', fontSize: 14 }}>{p.description}</p>
-            <p style={{ margin: '10px 0' }}>{badge(p.status)} <span className="a-badge">{p.board}</span></p>
-            <div className="a-row">
-              <button className="a-btn dark small" onClick={async () => { await navigator.clipboard.writeText(`${p.title}\n${p.description}\n${p.destinationUrl}`); notify('Pin content copied.'); }}>Copy Pin Content</button>
-              <button className="a-btn dark small" onClick={() => setEditing({ ...p })}>Edit</button>
-              <button className="a-btn dark small" onClick={() => { update((d) => ({ ...d, pins: d.pins.map((x) => x.id === p.id ? { ...x, status: x.status === 'published' ? 'draft' : 'published' } : x) })); notify(p.status === 'published' ? 'Pin marked as draft.' : 'Pin marked as published (published by you on Pinterest).'); }}>{p.status === 'published' ? 'Mark Draft' : 'Mark Published'}</button>
-              <button className="a-btn danger small" onClick={() => confirm({ title: 'Delete this pin?', message: 'This pin draft will be permanently deleted. This cannot be undone.', onConfirm: () => { update((d) => ({ ...d, pins: d.pins.filter((x) => x.id !== p.id) })); notify('Pin deleted.'); } })}>Delete</button>
-            </div>
-          </div>
-        ))}
-      </div>
-      {!db.pins.length && <p style={{ color: '#A0A6B2' }}>No pins planned yet. Create your first pin draft above.</p>}
     </div>
   );
 }

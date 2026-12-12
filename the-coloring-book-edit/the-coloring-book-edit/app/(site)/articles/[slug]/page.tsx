@@ -10,7 +10,7 @@ export const revalidate = 300; // ISR: CDN-cached HTML, refreshed in background 
 // Empty params + dynamicParams (default) = generate each slug on first
 // visit, then serve it from ISR cache instead of Supabase per visitor.
 export async function generateStaticParams() { return []; }
-import { ArticleCard, BookCard, Breadcrumbs, Newsletter, ShareRow, TrackPage } from '@/components/site';
+import { ArticleCard, BookCard, Breadcrumbs, ShareRow, TrackPage } from '@/components/site';
 import { articleNeighbors, publishedGuides, relatedArticles } from '@/lib/blog';
 import { renderContent, parseFaq } from '@/lib/content';
 import { AdSenseArticleAds } from '@/components/adsense';
@@ -20,11 +20,10 @@ const RELATED_CATEGORIES: Record<string, [string, string][]> = {
   'how-to-choose-an-adult-coloring-book': [
     ['Adult Coloring Books', '/category/adult-coloring-books'],
     ['Floral Coloring Books', '/category/floral-coloring-books'],
-    ['Cozy Coloring Books', '/category/cozy-coloring-books'],
+    ['Mandala Coloring Books', '/category/mandala-coloring-books'],
   ],
   'what-makes-a-good-floral-coloring-book': [
     ['Floral Coloring Books', '/category/floral-coloring-books'],
-    ['Botanical Coloring Books', '/category/botanical-coloring-books'],
     ['Best Book Collections', '/collections'],
   ],
   'colored-pencils-vs-markers': [
@@ -35,18 +34,16 @@ const RELATED_CATEGORIES: Record<string, [string, string][]> = {
   ],
   'how-to-start-coloring-as-a-beginner': [
     ['Adult Coloring Books', '/category/adult-coloring-books'],
-    ['Cozy Coloring Books', '/category/cozy-coloring-books'],
     ['Kids Coloring Books', '/category/kids-coloring-books'],
   ],
   'wildflower-t-shirts-for-garden-lovers': [
     ['Our T-Shirt Shop', 'https://wildwayprints.com/'],
     ['Floral Coloring Books', '/category/floral-coloring-books'],
-    ['Botanical Coloring Books', '/category/botanical-coloring-books'],
     ['Best Book Collections', '/collections'],
   ],
   'cozy-book-lover-t-shirts': [
     ['Our T-Shirt Shop', 'https://wildwayprints.com/'],
-    ['Cozy Coloring Books', '/category/cozy-coloring-books'],
+    ['Adult Coloring Books', '/category/adult-coloring-books'],
     ['Best Book Collections', '/collections'],
   ],
   'cozy-floral-hoodies-for-coloring-lovers': [
@@ -57,7 +54,6 @@ const RELATED_CATEGORIES: Record<string, [string, string][]> = {
   'cozy-cat-lover-t-shirts': [
     ['Our T-Shirt Shop', 'https://wildwayprints.com/'],
     ['Animal Coloring Books', '/category/animal-coloring-books'],
-    ['Cozy Coloring Books', '/category/cozy-coloring-books'],
     ['Best Book Collections', '/collections'],
   ],
 };
@@ -202,7 +198,6 @@ export default async function ArticlePage({ params }: { params: { slug: string }
           <div className="grid">{related.map((b) => <BookCard key={b.id} book={b} />)}</div>
         </div></section>
       )}
-      <Newsletter />
     </>
   );
 }

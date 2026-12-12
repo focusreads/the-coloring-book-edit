@@ -105,7 +105,7 @@ export function parseAdminSynonyms(raw?: string): Record<string, string[]> {
 /** Admin-managed popular searches (db.seo.popularSearches, comma separated). */
 export function popularSearches(db: DB): string[] {
   const raw = (db.seo.popularSearches || '').split(',').map((x) => x.trim()).filter(Boolean);
-  return raw.length ? raw.slice(0, 10) : ['floral', 'mandala', 'capybara', 'capybara mug', 'cozy', 'kids'];
+  return raw.length ? raw.slice(0, 10) : ['floral', 'mandala', 'capybara', 'capybara mug', 'kids'];
 }
 
 /** Score >0 when every query token (or a synonym) appears; title hits weigh more. */
@@ -130,8 +130,8 @@ const STATIC_SECTIONS: SectionDef[] = [
   { title: 'Capybara Collection', href: '/capybara', tag: 'Collection', description: 'Cozy capybara plush, hoodies and wearable blankets, mugs, tote bags, gel pens and gift ideas for capybara lovers.', keywords: 'capybara capybaras cute cozy animal plush hoodie wearable blanket tote bag gel pens mug mugs coffee gifts gift set instagram' },
   { title: 'T-Shirts', href: 'https://wildwayprints.com/', tag: 'Our T-Shirt Shop', description: 'Floral, wildflower, cozy book lover and cat lover T-shirts for women and men — on our T-shirt shop, WildWay Prints.', keywords: 't shirt tshirt tee shirts women men wildflower floral cozy book lover cat lover wildway prints shop' },
   { title: 'Blog — Reviews & Guides', href: '/blog', tag: 'Section', description: 'Coloring book guides, reviews and cozy gift articles with honest editorial notes.', keywords: 'blog articles guides reviews' },
-  { title: 'Book Reviews', href: '/reviews', tag: 'Section', description: 'Honest editorial reviews of adult, floral, cozy, mandala and kids coloring books.', keywords: 'reviews review coloring books adult floral' },
-  { title: 'Best Book Collections', href: '/collections', tag: 'Section', description: 'Curated coloring book collections by theme: floral, garden, mandala, cozy and more.', keywords: 'collections best coloring books floral garden gifts' },
+  { title: 'Book Reviews', href: '/reviews', tag: 'Section', description: 'Honest editorial reviews of adult, floral, mandala and kids coloring books.', keywords: 'reviews review coloring books adult floral' },
+  { title: 'Best Book Collections', href: '/collections', tag: 'Section', description: 'Curated coloring book collections by theme: floral, garden, mandala, animal and more.', keywords: 'collections best coloring books floral garden gifts' },
   { title: 'Book Comparisons', href: '/comparisons', tag: 'Section', description: 'Side-by-side coloring book comparisons to help you choose.', keywords: 'comparisons compare vs coloring books' },
 ];
 
@@ -145,7 +145,7 @@ export function searchSite(db: DB, q: string): SearchResult[] {
     if (score > 0) results.push({ ...r, score });
   };
 
-  // Category pages (Adult, Floral, Cozy, Mandala, Kids, Animal, …)
+  // Category pages (Adult, Floral, Mandala, Kids, Animal, …)
   const hiddenCats = new Set(hiddenCategorySlugs(db.settings));
   for (const c of db.categories) {
     if (hiddenCats.has(c.slug)) continue;

@@ -38,7 +38,7 @@ export default async function Search({ searchParams }: { searchParams: { q?: str
       <section className="section" style={{ paddingTop: 28 }}>
         <div className="section-head"><h1 style={{ fontSize: 42 }}>Search</h1>
           <form action="/search" role="search" style={{ display: 'flex', gap: 10, justifyContent: 'center', marginTop: 20, flexWrap: 'wrap' }}>
-            <input name="q" type="search" defaultValue={q} placeholder="Try: floral, mandala, capybara, cozy, kids…"
+            <input name="q" type="search" defaultValue={q} placeholder="Try: floral, mandala, capybara, kids…"
               aria-label="Search coloring books, capybara gifts, reviews and guides" style={{ padding: '13px 20px', borderRadius: 999, border: '1px solid var(--line)', width: 'min(440px,90vw)', fontSize: 16 }} />
             <button className="btn" type="submit">Search</button>
           </form>

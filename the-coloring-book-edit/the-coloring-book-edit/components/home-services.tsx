@@ -31,7 +31,6 @@ const CARDS: ServiceCard[] = [
     chips: [
       { label: 'Adult', href: '/category/adult-coloring-books', categorySlug: 'adult-coloring-books' },
       { label: 'Floral', href: '/category/floral-coloring-books', categorySlug: 'floral-coloring-books' },
-      { label: 'Cozy', href: '/category/cozy-coloring-books', categorySlug: 'cozy-coloring-books' },
       { label: 'Mandala', href: '/category/mandala-coloring-books', categorySlug: 'mandala-coloring-books' },
       { label: 'Kids', href: '/category/kids-coloring-books', categorySlug: 'kids-coloring-books' },
       { label: 'Animal', href: '/category/animal-coloring-books', categorySlug: 'animal-coloring-books' },

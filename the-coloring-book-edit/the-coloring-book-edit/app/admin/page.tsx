@@ -3,24 +3,23 @@ import './admin.css';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import {
-  LayoutDashboard, BookOpen, FolderOpen, Star, FileText, Link2, Pin, SearchCheck, Image as ImageIcon,
-  BarChart3, Mail, MessageSquare, Palette, Users, Settings as SettingsIcon, DatabaseBackup,
-  Eye, EyeOff, LogOut, PanelLeftClose, PanelLeftOpen, Plus, PenLine, MousePointerClick, Globe, Home, ShoppingBag,
+  LayoutDashboard, BookOpen, FolderOpen, FileText, SearchCheck, Image as ImageIcon,
+  BarChart3, Palette, Users, Settings as SettingsIcon, DatabaseBackup,
+  Eye, EyeOff, LogOut, PanelLeftClose, PanelLeftOpen, Plus, PenLine, Globe, Home, ShoppingBag,
 } from 'lucide-react';
 import { DB } from '@/lib/types';
 import { sha256, useDB, logActivity, reloadRemote } from '@/lib/store';
 import { getSupabase, supabaseConfigured } from '@/lib/supabase';
 import { BarList, ConfirmProvider, LineChart } from '@/components/admin-ui';
-import { BooksSection, CategoriesSection, ArticlesSection, AffiliateSection, PinterestSection, CapybaraSection } from '@/components/admin-content';
-import { SeoSection, MediaSection, NewsletterSection, FeedbackSection, AppearanceSection, UsersSection, SettingsSection, BackupSection } from '@/components/admin-system';
+import { BooksSection, CategoriesSection, ArticlesSection, CapybaraSection } from '@/components/admin-content';
+import { SeoSection, MediaSection, AppearanceSection, UsersSection, SettingsSection, BackupSection } from '@/components/admin-system';
 
 const SECTIONS = [
   ['home', 'Home', Home], ['dashboard', 'Dashboard', LayoutDashboard], ['books', 'Books Management', BookOpen],
-  ['categories', 'Categories', FolderOpen], ['reviews', 'Book Reviews', Star],
-  ['articles', 'Articles / Blog', FileText], ['affiliate', 'Affiliate Links', Link2], ['capybara', 'Capybara Collection', ShoppingBag],
-  ['pinterest', 'Pinterest Manager', Pin], ['seo', 'SEO Manager', SearchCheck],
+  ['categories', 'Categories', FolderOpen],
+  ['articles', 'Articles / Blog', FileText], ['capybara', 'Capybara Collection', ShoppingBag],
+  ['seo', 'SEO Manager', SearchCheck],
   ['media', 'Media Library', ImageIcon], ['analytics', 'Analytics & Reports', BarChart3],
-  ['newsletter', 'Newsletter Subscribers', Mail], ['feedback', 'Comments & Feedback', MessageSquare],
   ['appearance', 'Website Appearance', Palette], ['users', 'User Management', Users],
   ['settings', 'Settings', SettingsIcon], ['backup', 'Backup & Maintenance', DatabaseBackup],
 ] as const;
@@ -110,8 +109,7 @@ function Dashboard({ db, go }: { db: DB; go: (s: SectionId) => void }) {
           <div className="a-row" style={{ marginTop: 14 }}>
             <button className="a-btn" onClick={() => go('books')}><Plus size={16} /> Add New Book</button>
             <button className="a-btn" onClick={() => go('articles')}><PenLine size={16} /> Write New Article</button>
-            <button className="a-btn" onClick={() => go('affiliate')}><MousePointerClick size={16} /> Add Affiliate Link</button>
-            <button className="a-btn" onClick={() => go('pinterest')}><Pin size={16} /> Create Pinterest Content</button>
+            <button className="a-btn" onClick={() => go('capybara')}><ShoppingBag size={16} /> Add Capybara Product</button>
           </div>
           <h3 style={{ margin: '24px 0 10px' }}>Top Book Recommendations</h3>
           {!db.books.some((b) => b.featured) && <p className="hint">No featured books yet. Mark a real book as Featured in Books Management and it will appear here.</p>}
@@ -255,7 +253,7 @@ function AuthGate({ onLogin }: { onLogin: (email: string) => void }) {
       <p>{supabaseConfigured
         ? 'Supabase mode: sign in with your approved admin email and password. New admin accounts are created by the Super Admin only.'
         : existing
-          ? 'Local mode: sign in to manage books, articles, affiliate links and Pinterest content.'
+          ? 'Local mode: sign in to manage books, articles and capybara products.'
           : 'Local mode, first visit: create the owner (Super Admin) account. No credentials are hardcoded or pre-filled.'}</p>
       <label htmlFor="aemail">Email</label>
       <input id="aemail" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
@@ -372,16 +370,11 @@ export default function AdminPage() {
         {(section === 'home' || section === 'dashboard') && <Dashboard db={db} go={setSection} />}
         {section === 'books' && <BooksSection {...props} />}
         {section === 'categories' && <CategoriesSection {...props} />}
-        {section === 'reviews' && <ArticlesSection {...props} kind="review" />}
-        {section === 'articles' && <ArticlesSection {...props} kind="article" />}
-        {section === 'affiliate' && <AffiliateSection {...props} />}
+        {section === 'articles' && <ArticlesSection {...props} />}
         {section === 'capybara' && <CapybaraSection {...props} />}
-        {section === 'pinterest' && <PinterestSection {...props} />}
         {section === 'seo' && <SeoSection {...props} />}
         {section === 'media' && <MediaSection {...props} />}
         {section === 'analytics' && <Analytics db={db} />}
-        {section === 'newsletter' && <NewsletterSection {...props} />}
-        {section === 'feedback' && <FeedbackSection {...props} />}
         {section === 'appearance' && <AppearanceSection {...props} />}
         {section === 'users' && <UsersSection {...props} />}
         {section === 'settings' && <SettingsSection {...props} />}
