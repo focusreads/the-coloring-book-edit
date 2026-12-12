@@ -6,6 +6,7 @@ import { Book, Article, Category, hiddenCategorySlugs, animationsEnabled } from 
 import { DISCLOSURE } from '@/lib/seed';
 import { track, useDB } from '@/lib/store';
 import { visibleMenu } from '@/lib/menus';
+import { displayArticleCategory } from '@/lib/article-category';
 
 export const MOTIFS: Record<string, string> = {
   'adult-coloring-books': '🌿', 'floral-coloring-books': '🌸',
@@ -176,7 +177,7 @@ export function ArticleCard({ article }: { article: Article }) {
         ? <div className="article-img"><img src={article.featuredImage} alt={article.title} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'contain' }} /></div>
         : <div className="article-img" role="img" aria-label={`Illustration for ${article.title}`}>🎨</div>}
       <div className="card-body">
-        <span className="tag">{article.category}</span>
+        <span className="tag">{displayArticleCategory(article.category)}</span>
         <h3><Link className="card-title-link" href={href}>{article.title}</Link></h3>
         <p className="meta">{article.date} · {article.author}</p>
         <p className="desc">{article.excerpt}</p>

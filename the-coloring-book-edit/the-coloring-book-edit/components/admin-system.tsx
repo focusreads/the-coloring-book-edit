@@ -12,20 +12,34 @@ import type { SectionProps } from './admin-content';
 
 const FOLDERS = ['Book Covers', 'Floral Images', 'Kids Images', 'Pinterest Pins', 'Blog Featured Images', 'Website Assets'];
 
-function SettingsForm({ db, update, notify, storeKey, fields, title, hint, validate }: SectionProps & {
+function SettingsForm({ db, update, notify, storeKey, fields, title, hint, validate, initialOverride }: SectionProps & {
   storeKey: 'settings' | 'seo' | 'appearance'; title: string; hint: string;
   fields: { key: string; label: string; type?: 'text' | 'textarea' | 'url' | 'email' | 'select'; options?: string[]; rows?: number; placeholder?: string }[];
   validate?: (values: Record<string, unknown>) => string | void;
+  initialOverride?: Record<string, unknown>;
 }) {
   return (
     <div className="a-panel">
       <h2>{title}</h2><p className="hint">{hint}</p>
-      <EntityForm initial={{ ...db[storeKey] }} onCancel={() => notify('No changes saved.')} saveLabel="Save Changes"
+      <EntityForm initial={{ ...db[storeKey], ...initialOverride }} onCancel={() => notify('No changes saved.')} saveLabel="Save Changes"
         onSave={(v) => {
           const err = validate?.(v);
           if (err) return err;
           const { animations: _ownedByToggle, ...values } = v as Record<string, unknown>;
-          update((d) => logActivity({ ...d, [storeKey]: { ...d[storeKey], ...values } }, `${title} updated`));
+          update((d) => {
+            const next = { ...d, [storeKey]: { ...d[storeKey], ...values } };
+            /* SEO Manager is the single editor for Google Analytics /
+             * Search Console. Mirror its values to the legacy Settings
+             * keys so nothing that read them breaks. */
+            if (storeKey === 'seo') {
+              next.settings = {
+                ...next.settings,
+                gaId: String(values.gaId ?? next.settings.gaId ?? ''),
+                searchConsole: String(values.searchConsoleVerification ?? next.settings.searchConsole ?? ''),
+              };
+            }
+            return logActivity(next, `${title} updated`);
+          });
           notify(`${title} saved.`);
         }}
         fields={fields} />
@@ -39,8 +53,8 @@ export function SeoSection(props: SectionProps) {
     ['Homepage SEO title set', Boolean(db.seo.homeSeoTitle)],
     ['Homepage meta description set', Boolean(db.seo.homeMetaDescription)],
     ['Canonical URL configured', Boolean(db.seo.canonicalUrl)],
-    ['Google Analytics ID added', Boolean(db.seo.gaId)],
-    ['Search Console verification added', Boolean(db.seo.searchConsoleVerification)],
+    ['Google Analytics ID added', Boolean(db.seo.gaId || db.settings.gaId)],
+    ['Search Console verification added', Boolean(db.seo.searchConsoleVerification || db.settings.searchConsole)],
     ['All published books have descriptions', db.books.filter((b) => b.status === 'published').every((b) => b.description)],
     ['No fake Review/AggregateRating schema', true],
     ['Sitemap available at /sitemap.xml', true],
@@ -49,7 +63,11 @@ export function SeoSection(props: SectionProps) {
   return (
     <>
       <SettingsForm {...props} storeKey="seo" title="SEO Manager"
-        hint="Global SEO settings. Per-book, per-article and per-category SEO fields live in their editors. Structured data is limited to accurate WebSite data — no fake review schema."
+        initialOverride={{
+          gaId: db.seo.gaId || db.settings.gaId || '',
+          searchConsoleVerification: db.seo.searchConsoleVerification || db.settings.searchConsole || '',
+        }}
+        hint="Global SEO settings, including Google Analytics and Search Console (edited only here). Per-book, per-article and per-category SEO fields live in their editors. Structured data is limited to accurate WebSite data — no fake review schema."
         fields={[
           { key: 'siteTitle', label: 'Website Title' },
           { key: 'siteDescription', label: 'Website Description', type: 'textarea', rows: 2 },
@@ -73,12 +91,87 @@ export function SeoSection(props: SectionProps) {
   );
 }
 
+/* Duplicate detection: admin media rows carry proxy URLs, so identical
+ * images have different dataUrl strings. Group by size+type first, then
+ * compare the actual image bytes (SHA-256) so only true duplicates are
+ * offered for removal. */
+async function mediaHash(m: MediaFile): Promise<string> {
+  const res = await fetch(m.dataUrl);
+  const buf = await res.arrayBuffer();
+  const digest = await crypto.subtle.digest('SHA-256', buf);
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function rewriteMediaRefs(value: unknown, fromId: string, toId: string): unknown {
+  if (typeof value === 'string') return value.split(`/api/img/media/${fromId}`).join(`/api/img/media/${toId}`);
+  if (Array.isArray(value)) return value.map((v) => rewriteMediaRefs(v, fromId, toId));
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([k, v]) => [k, rewriteMediaRefs(v, fromId, toId)]));
+  }
+  return value;
+}
+
 export function MediaSection({ db, update, notify }: SectionProps) {
   const confirm = useConfirm();
   const [q, setQ] = useState(''); const [folder, setFolder] = useState('All');
   const [alt, setAlt] = useState(''); const [upFolder, setUpFolder] = useState(FOLDERS[0]);
   const [editingMedia, setEditingMedia] = useState<MediaFile | null>(null);
+  const [dupGroups, setDupGroups] = useState<MediaFile[][] | null>(null);
+  const [scanning, setScanning] = useState(false);
   const list = db.media.filter((m) => (folder === 'All' || m.folder === folder) && m.name.toLowerCase().includes(q.toLowerCase()));
+  const findDuplicates = async () => {
+    setScanning(true);
+    try {
+      const bySize = new Map<string, MediaFile[]>();
+      for (const m of db.media) {
+        const key = `${m.size}|${m.type}`;
+        bySize.set(key, [...(bySize.get(key) || []), m]);
+      }
+      const groups: MediaFile[][] = [];
+      for (const candidates of bySize.values()) {
+        if (candidates.length < 2) continue;
+        const byHash = new Map<string, MediaFile[]>();
+        for (const m of candidates) {
+          try {
+            const h = await mediaHash(m);
+            byHash.set(h, [...(byHash.get(h) || []), m]);
+          } catch { /* unreadable image: never treated as a duplicate */ }
+        }
+        for (const g of byHash.values()) if (g.length > 1) groups.push(g);
+      }
+      setDupGroups(groups);
+      notify(groups.length ? `Found ${groups.length} duplicate group(s). Review them below before removing anything.` : 'No duplicate images found — every image in the library is unique.');
+    } finally { setScanning(false); }
+  };
+  const removeDuplicates = () => {
+    if (!dupGroups?.length) return;
+    const removals = dupGroups.flatMap((g) => g.slice(1).map((dup) => ({ dup, keep: g[0] })));
+    confirm({
+      title: 'Remove duplicate images?',
+      message: `The first copy of each image is kept. These ${removals.length} duplicate(s) will be deleted, and any book/article/product using one is re-pointed to the kept copy:\n${removals.map(({ dup, keep }) => `• “${dup.name}” → kept copy “${keep.name}”`).join('\n')}`,
+      confirmLabel: 'Remove duplicates',
+      onConfirm: () => {
+        update((d) => {
+          let next = { ...d, media: d.media.filter((m) => !removals.some(({ dup }) => dup.id === m.id)) };
+          for (const { dup, keep } of removals) {
+            next = {
+              ...next,
+              books: rewriteMediaRefs(next.books, dup.id, keep.id) as typeof next.books,
+              articles: rewriteMediaRefs(next.articles, dup.id, keep.id) as typeof next.articles,
+              capybaraProducts: rewriteMediaRefs(next.capybaraProducts, dup.id, keep.id) as typeof next.capybaraProducts,
+              categories: rewriteMediaRefs(next.categories, dup.id, keep.id) as typeof next.categories,
+              appearance: rewriteMediaRefs(next.appearance, dup.id, keep.id) as typeof next.appearance,
+              seo: rewriteMediaRefs(next.seo, dup.id, keep.id) as typeof next.seo,
+              settings: rewriteMediaRefs(next.settings, dup.id, keep.id) as typeof next.settings,
+            };
+          }
+          return logActivity(next, `Removed ${removals.length} duplicate media image(s)`);
+        });
+        setDupGroups(null);
+        notify(`Removed ${removals.length} duplicate image(s). Kept copies and all references updated.`);
+      },
+    });
+  };
   const onFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]; if (!file) return;
     if (!file.type.startsWith('image/')) { notify('Only image files are allowed.'); return; }
@@ -110,6 +203,29 @@ export function MediaSection({ db, update, notify }: SectionProps) {
             <input value={alt} onChange={(e) => setAlt(e.target.value)} placeholder="Describe the image for accessibility & SEO" /></div>
           <div className="full"><label>Image File</label><input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={onFile} /></div>
         </div>
+      </div>
+      <div className="a-panel" style={{ background: '#171B24', marginTop: 18 }}>
+        <h3 style={{ marginBottom: 8 }}>Duplicate Images</h3>
+        <p className="hint">Scans the library and compares actual image bytes. Nothing is deleted until you review the list and confirm; the first copy of each image is always kept, and anything using a removed copy is re-pointed to the kept one.</p>
+        <div className="a-row" style={{ marginTop: 10 }}>
+          <button className="a-btn dark" onClick={findDuplicates} disabled={scanning}>{scanning ? 'Scanning…' : 'Find Duplicates'}</button>
+          {dupGroups && dupGroups.length > 0 && <button className="a-btn danger" onClick={removeDuplicates}>Remove Duplicates (keep first copy)</button>}
+        </div>
+        {dupGroups && dupGroups.length > 0 && (
+          <div style={{ marginTop: 14 }}>
+            {dupGroups.map((g) => (
+              <div key={g[0].id} className="a-row" style={{ alignItems: 'center', gap: 12, marginBottom: 10 }}>
+                <div className="a-thumb" style={{ width: 72, height: 72 }}><img src={g[0].dataUrl} alt={g[0].alt} /></div>
+                <p style={{ color: '#A0A6B2', fontSize: 14, margin: 0 }}>
+                  <strong style={{ color: '#F5F5F5' }}>{g.length} identical copies</strong> ({(g[0].size / 1024).toFixed(0)} KB)<br />
+                  Keep: “{g[0].name}” ({g[0].folder})<br />
+                  Remove: {g.slice(1).map((m) => `“${m.name}” (${m.folder})`).join(', ')}
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
+        {dupGroups && dupGroups.length === 0 && <p style={{ color: '#A0A6B2', marginTop: 10 }}>No duplicates — every image is unique.</p>}
       </div>
       {editingMedia && (
         <div className="a-panel" style={{ background: '#171B24', marginTop: 18 }}>
@@ -267,7 +383,6 @@ export function AppearanceSection(props: SectionProps) {
           { key: 'heroHeading', label: 'Hero Heading' },
           { key: 'heroDescription', label: 'Hero Description', type: 'textarea', rows: 2 },
           { key: 'heroImage', label: 'Homepage Hero Image URL', type: 'url' },
-          { key: 'navMenu', label: 'Navigation Menu (comma-separated)' },
           { key: 'footerText', label: 'Footer Content', type: 'textarea', rows: 2 },
         ]} />
       <div className="a-panel">
@@ -340,7 +455,7 @@ export function UsersSection({ db, update, notify }: SectionProps) {
 export function SettingsSection(props: SectionProps) {
   return (
     <SettingsForm {...props} storeKey="settings" title="Settings"
-      hint="General, affiliate, social, email and integration settings. Sensitive values (API keys, SMTP passwords) belong in server environment variables — see .env.example — never in this form or frontend code."
+      hint="General, affiliate, social, email and integration settings. Google Analytics and Search Console are managed in SEO Manager. Header/footer menus are managed in Website Appearance. Sensitive values (API keys, SMTP passwords) belong in server environment variables — see .env.example — never in this form or frontend code."
       fields={[
         { key: 'siteName', label: 'Website Name' },
         { key: 'siteUrl', label: 'Website URL', type: 'url' },
@@ -368,8 +483,6 @@ export function SettingsSection(props: SectionProps) {
         { key: 'moreWebsiteUrl', label: 'Footer “Our More Websites” — Website URL', type: 'url', placeholder: 'https://teamitcenter.com' },
         { key: 'moreWebsiteDescription', label: 'Footer “Our More Websites” — Short Description' },
         { key: 'adminEmail', label: 'Admin Email', type: 'email' },
-        { key: 'gaId', label: 'Google Analytics ID' },
-        { key: 'searchConsole', label: 'Google Search Console (property / verification)' },
         { key: 'adsensePublisherId', label: 'Google AdSense Publisher ID (leave empty until approved; ads show on blog articles only)', placeholder: 'ca-pub-0000000000000000' },
         { key: 'adsenseSlotId', label: 'Google AdSense Article Ad Slot ID (optional, numbers only)', placeholder: '1234567890' },
       ]}

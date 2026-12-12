@@ -5,6 +5,7 @@ import { DB, Book, Article, Category, MediaFile, uid, slugify, hiddenCategorySlu
 import { CAPYBARA_KINDS, MAX_CAPYBARA_PER_KIND, capybaraKindLabel, type CapybaraProduct } from '@/lib/capybara-products';
 import { logActivity } from '@/lib/store';
 import { compressImageFile } from '@/lib/image';
+import { displayArticleCategory } from '@/lib/article-category';
 import { EntityForm, SearchBar, badge, useConfirm } from './admin-ui';
 
 export type Update = (updater: (db: DB) => DB) => void;
@@ -176,12 +177,16 @@ export function ArticlesSection({ db, update, notify }: SectionProps) {
       notify('Featured image uploaded and added to the Media Library. Use only artwork you are authorized to use — never copied Amazon images.');
     }).catch((e) => notify(e instanceof Error ? e.message : 'Could not read that image file.'));
   };
+  /* Category options: "Guides" plus any non-legacy categories already in
+   * use. Legacy labels from the removed T-Shirts/Hoodies/Supplies
+   * sections are shown as "Guides" (see lib/article-category.ts). */
+  const categoryOptions = [...new Set(['Guides', ...db.articles.map((a) => displayArticleCategory(a.category))])];
   const fields = [
     { key: 'title', label: 'Article Title', required: true },
     { key: 'slug', label: 'Slug (blank = from title)' },
-    { key: 'category', label: 'Category', required: true },
+    { key: 'category', label: 'Category', required: true, type: 'select' as const, options: categoryOptions },
     { key: 'status', label: 'Status', type: 'select' as const, options: ['draft', 'published'] },
-    { key: 'featuredImage', label: 'Featured Image URL or site path (e.g. /images/wildflower-floral-hoodie.jpg)', type: 'url' as const, placeholder: 'https://… or /images/… or upload below' },
+    { key: 'featuredImage', label: 'Featured Image URL or site path (e.g. /images/floral-coloring-book.jpg)', type: 'url' as const, placeholder: 'https://… or /images/… or upload below' },
     { key: 'excerpt', label: 'Excerpt / Introduction', type: 'textarea' as const, required: true, rows: 3 },
     {
       key: 'content',
@@ -241,10 +246,10 @@ export function ArticlesSection({ db, update, notify }: SectionProps) {
         <thead><tr><th>Title</th><th>Category</th><th>Date</th><th>Status</th><th>Actions</th></tr></thead>
         <tbody>{list.map((a) => (
           <tr key={a.id}><td><strong>{a.title}</strong><br /><small style={{ color: '#A0A6B2' }}>/{a.slug}</small></td>
-            <td>{a.category}</td><td>{a.date}</td><td>{badge(a.status)}</td>
+            <td>{displayArticleCategory(a.category)}</td><td>{a.date}</td><td>{badge(a.status)}</td>
             <td><div className="a-row">
               <Link className="a-btn dark small" href={`/articles/${a.slug}`} target="_blank">View</Link>
-              <button className="a-btn dark small" onClick={() => setEditing({ ...a })}>Edit</button>
+              <button className="a-btn dark small" onClick={() => setEditing({ ...a, category: displayArticleCategory(a.category) })}>Edit</button>
               <button className="a-btn dark small" onClick={() => { update((d) => ({ ...d, articles: d.articles.map((x) => x.id === a.id ? { ...x, status: x.status === 'published' ? 'draft' : 'published' } : x) })); notify(a.status === 'published' ? 'Moved to draft.' : 'Published.'); }}>{a.status === 'published' ? 'Unpublish' : 'Publish'}</button>
               <button className="a-btn danger small" onClick={() => confirm({ title: 'Delete this article?', message: `“${a.title}” will be permanently deleted. This cannot be undone.`, onConfirm: () => { update((d) => ({ ...d, articles: d.articles.filter((x) => x.id !== a.id) })); notify('Deleted.'); } })}>Delete</button>
             </div></td></tr>))}

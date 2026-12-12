@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   LayoutDashboard, BookOpen, FolderOpen, FileText, SearchCheck, Image as ImageIcon,
   BarChart3, Palette, Users, Settings as SettingsIcon, DatabaseBackup,
-  Eye, EyeOff, LogOut, PanelLeftClose, PanelLeftOpen, Plus, PenLine, Globe, Home, ShoppingBag,
+  Eye, EyeOff, LogOut, PanelLeftClose, PanelLeftOpen, Plus, PenLine, Globe, ShoppingBag,
 } from 'lucide-react';
 import { DB } from '@/lib/types';
 import { sha256, useDB, logActivity, reloadRemote } from '@/lib/store';
@@ -15,7 +15,7 @@ import { BooksSection, CategoriesSection, ArticlesSection, CapybaraSection } fro
 import { SeoSection, MediaSection, AppearanceSection, UsersSection, SettingsSection, BackupSection } from '@/components/admin-system';
 
 const SECTIONS = [
-  ['home', 'Home', Home], ['dashboard', 'Dashboard', LayoutDashboard], ['books', 'Books Management', BookOpen],
+  ['dashboard', 'Dashboard', LayoutDashboard], ['books', 'Books Management', BookOpen],
   ['categories', 'Categories', FolderOpen],
   ['articles', 'Articles / Blog', FileText], ['capybara', 'Capybara Collection', ShoppingBag],
   ['seo', 'SEO Manager', SearchCheck],
@@ -289,7 +289,7 @@ export default function AdminPage() {
   const [db, update, meta] = useDB();
   const [user, setUser] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
-  const [section, setSection] = useState<SectionId>('home');
+  const [section, setSection] = useState<SectionId>('dashboard');
   const [collapsed, setCollapsed] = useState(false);
   const [query, setQuery] = useState('');
   const [notice, setNotice] = useState('');
@@ -305,14 +305,14 @@ export default function AdminPage() {
     setUser(sessionStorage.getItem('tcbe-session')); setReady(true);
   }, []);
   const notify = (m: string) => { setNotice(m); window.scrollTo({ top: 0, behavior: 'smooth' }); };
-  // Owner UX rule: Home/logo always returns to the dashboard home view from
-  // any section. Sidebar sections toggle like an accordion: click an
-  // inactive section to open it on the right; click the open section again
-  // to close it and return to the dashboard overview.
-  const goHome = () => setSection('home');
+  // Owner UX rule: the logo always returns to the Dashboard (the single
+  // admin home; there is no separate Home entry). Sidebar sections toggle
+  // like an accordion: click an inactive section to open it on the right;
+  // click the open section again to close it and return to the Dashboard.
+  const goHome = () => setSection('dashboard');
   const toggleSection = (id: SectionId) => {
-    if (id === 'home') { goHome(); return; }
-    setSection((current) => (current === id ? 'home' : id));
+    if (id === 'dashboard') { goHome(); return; }
+    setSection((current) => (current === id ? 'dashboard' : id));
   };
   if (!ready) return <div className="login-wrap"><p style={{ color: '#A0A6B2' }}>Loading admin…</p></div>;
   if (!user) return <AuthGate onLogin={(email) => { setUser(email); if (!supabaseConfigured) update((d) => logActivity(d, `Admin signed in: ${email}`)); }} />;
@@ -330,7 +330,7 @@ export default function AdminPage() {
     <ConfirmProvider>
     <div className="admin-shell">
       <aside className={'a-sidebar' + (collapsed ? ' collapsed' : '')}>
-        <button type="button" className="a-logo" onClick={goHome} title="Home — back to dashboard" aria-label="Home — back to dashboard">
+        <button type="button" className="a-logo" onClick={goHome} title="Dashboard — back to admin home" aria-label="Dashboard — back to admin home">
           Coloring Book <em>Edit</em>
         </button>
         <p className="a-sub">Admin Panel · {user}</p>
@@ -338,7 +338,7 @@ export default function AdminPage() {
           {SECTIONS.map(([id, label, Icon]) => (
             <button key={id} className={section === id ? 'active' : ''} onClick={() => toggleSection(id)} title={label}
               aria-label={label} aria-current={section === id ? 'page' : undefined}
-              aria-expanded={id === 'home' ? undefined : section === id}>
+              aria-expanded={id === 'dashboard' ? undefined : section === id}>
               <Icon size={19} /><span>{label}</span>
             </button>
           ))}
@@ -367,7 +367,7 @@ export default function AdminPage() {
         </p>
         {meta.syncError && <p className="a-msg err" role="alert">{meta.syncError}</p>}
         {notice && <p className="a-msg ok" role="status">{notice}</p>}
-        {(section === 'home' || section === 'dashboard') && <Dashboard db={db} go={setSection} />}
+        {section === 'dashboard' && <Dashboard db={db} go={setSection} />}
         {section === 'books' && <BooksSection {...props} />}
         {section === 'categories' && <CategoriesSection {...props} />}
         {section === 'articles' && <ArticlesSection {...props} />}

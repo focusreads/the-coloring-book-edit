@@ -13,6 +13,7 @@ export async function generateStaticParams() { return []; }
 import { ArticleCard, BookCard, Breadcrumbs, ShareRow, TrackPage } from '@/components/site';
 import { articleNeighbors, publishedGuides, relatedArticles } from '@/lib/blog';
 import { renderContent, parseFaq } from '@/lib/content';
+import { displayArticleCategory } from '@/lib/article-category';
 import { AdSenseArticleAds } from '@/components/adsense';
 
 /* Relevant category shelves for internal linking, per guide. */
@@ -115,7 +116,7 @@ export default async function ArticlePage({ params }: { params: { slug: string }
     publisher: { '@type': 'Organization', name: 'The Coloring Book Edit', url: base },
     datePublished: a.date || undefined,
     mainEntityOfPage: { '@type': 'WebPage', '@id': `${base}/articles/${a.slug}` },
-    articleSection: a.category || 'Guides',
+    articleSection: displayArticleCategory(a.category),
   };
   // FAQPage schema mirrors the visible FAQ section exactly (parseFaq
   // reads it from the article content readers see). No Review/rating schema.
@@ -136,7 +137,7 @@ export default async function ArticlePage({ params }: { params: { slug: string }
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }} />
         <Breadcrumbs items={[{ label: 'Blog', href: '/blog' }, { label: a.title }]} />
         <article style={{ padding: '30px 0 50px' }}>
-          <span className="tag">{a.category}</span>
+          <span className="tag">{displayArticleCategory(a.category)}</span>
           <h1 style={{ fontSize: 42, margin: '14px 0 10px' }}>{a.title}</h1>
           <p className="meta">{a.date} · {a.author}</p>
           {a.featuredImage ? (
@@ -171,14 +172,14 @@ export default async function ArticlePage({ params }: { params: { slug: string }
                 <Link className="article-nav-card" href={`/articles/${previousArticle.slug}`} rel="prev">
                   <span className="article-nav-label">← Previous Article</span>
                   <strong>{previousArticle.title}</strong>
-                  <span className="meta">{previousArticle.category}</span>
+                  <span className="meta">{displayArticleCategory(previousArticle.category)}</span>
                 </Link>
               ) : <span />}
               {nextArticle ? (
                 <Link className="article-nav-card next" href={`/articles/${nextArticle.slug}`} rel="next">
                   <span className="article-nav-label">Next Article →</span>
                   <strong>{nextArticle.title}</strong>
-                  <span className="meta">{nextArticle.category}</span>
+                  <span className="meta">{displayArticleCategory(nextArticle.category)}</span>
                 </Link>
               ) : <span />}
             </nav>

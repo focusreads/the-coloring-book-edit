@@ -1,5 +1,6 @@
 import { hiddenCategorySlugs, type DB } from './types';
 import { capybaraKindLabel } from './capybara-products';
+import { displayArticleCategory } from './article-category';
 
 /**
  * Site-wide search index.
@@ -182,7 +183,7 @@ export function searchSite(db: DB, q: string): SearchResult[] {
   for (const a of db.articles) {
     if (a.status !== 'published') continue;
     add(
-      { group: 'Reviews & Guides', title: a.title, description: a.excerpt, href: a.kind === 'review' ? `/reviews/${a.slug}` : `/articles/${a.slug}`, imageUrl: a.featuredImage || '', tag: a.category },
+      { group: 'Reviews & Guides', title: a.title, description: a.excerpt, href: a.kind === 'review' ? `/reviews/${a.slug}` : `/articles/${a.slug}`, imageUrl: a.featuredImage || '', tag: displayArticleCategory(a.category) },
       `${a.excerpt} ${a.category} ${a.focusKeyword} ${a.seoTitle} ${a.metaDescription}`,
     );
   }

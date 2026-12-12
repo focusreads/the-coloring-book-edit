@@ -10,6 +10,7 @@ export const revalidate = 300; // ISR: CDN-cached HTML, refreshed in background 
 export async function generateStaticParams() { return []; }
 import { AmazonButton, Breadcrumbs, ShareRow, TrackPage } from '@/components/site';
 import { renderContent } from '@/lib/content';
+import { displayArticleCategory } from '@/lib/article-category';
 
 export async function generateMetadata({ params }: { params: { slug: string } }): Promise<Metadata> {
   const { articles } = await fetchPublicContent();
@@ -29,7 +30,7 @@ export default async function ReviewPage({ params }: { params: { slug: string } 
       <TrackPage label={a.title} />
       <Breadcrumbs items={[{ label: 'Book Reviews', href: '/reviews' }, { label: a.title }]} />
       <article style={{ padding: '30px 0 64px' }}>
-        <span className="tag">{a.category}</span>
+        <span className="tag">{displayArticleCategory(a.category)}</span>
         <h1 style={{ fontSize: 42, margin: '14px 0 10px' }}>{a.title}</h1>
         <p className="meta">Published {a.date} · {a.author}{book ? <> · Book: <Link href={`/books/${book.slug}`}>{book.title}</Link> by {book.author}</> : null}</p>
         <div className="disclosure">{DISCLOSURE} If you buy through a link on this page, we may earn a commission at no extra cost to you.</div>

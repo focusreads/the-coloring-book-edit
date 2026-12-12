@@ -170,7 +170,7 @@ Many adults find a short coloring session relaxing, especially with simple, fini
   }),
   article({
     id: 'art-5', title: 'Wildflower T-Shirts for Garden Lovers', slug: 'wildflower-t-shirts-for-garden-lovers',
-    category: 'T-Shirt Guides',
+    category: 'Guides',
     excerpt: 'How to choose a wildflower shirt you will actually wear: vintage botanical prints, soft cottagecore florals, fabric, fit and colors that pair with everything.',
     focusKeyword: 'wildflower shirt',
     seoTitle: 'Wildflower T-Shirts for Garden Lovers | Floral T Shirts for Women',
@@ -214,7 +214,7 @@ Cream, ivory, sage and washed green suit botanical prints and pair with jeans, s
   }),
   article({
     id: 'art-6', title: 'Cozy Book Lover T-Shirts for Readers', slug: 'cozy-book-lover-t-shirts',
-    category: 'T-Shirt Guides',
+    category: 'Guides',
     excerpt: 'Bookish t shirts with a cozy, floral twist: book stacks with wildflowers, teacups and reading nooks — how to choose a book lover shirt that feels like you.',
     focusKeyword: 'book lover shirt',
     seoTitle: 'Cozy Book Lover T-Shirts | Bookish T Shirts for Women Readers',
@@ -257,7 +257,7 @@ Check the seller's size chart rather than guessing, and read buyer comments abou
   }),
   article({
     id: 'art-7', title: 'Cozy Cat Lover T-Shirts for Cat Moms', slug: 'cozy-cat-lover-t-shirts',
-    category: 'T-Shirt Guides',
+    category: 'Guides',
     excerpt: 'Cute cat t shirts for women, the cozy way: cats in wildflowers, cats asleep on books, and black cats with floral wreaths — plus how to choose well.',
     focusKeyword: 'cat lover shirt',
     seoTitle: 'Cozy Cat Lover T-Shirts | Cute Cat T Shirts for Women',
@@ -338,7 +338,7 @@ export function seedDB(): DB {
       heroHeading: 'Find Your Next Favorite Coloring Book',
       heroDescription: 'Explore beautiful coloring books, creative collections, and inspiring picks for every kind of coloring enthusiast.',
       footerText: 'A premium editorial guide to beautiful coloring books for adults and kids.',
-      navMenu: 'Home, Adult Coloring, Floral Books, Kids Books, Book Reviews, Comparisons, Capybara Collection, T-Shirts, Blog',
+      navMenu: 'Home, Coloring Books, Book Reviews, Capybara Collection, T-Shirts, Blog',
     },
     seo: {
       siteTitle: 'The Coloring Book Edit — Beautiful Coloring Books',
