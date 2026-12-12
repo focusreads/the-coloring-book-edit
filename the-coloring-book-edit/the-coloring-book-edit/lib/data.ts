@@ -231,7 +231,7 @@ export async function fetchPublicContent(opts?: { products?: boolean }): Promise
  * subquery on a cold cache silently produced empty books/products and
  * 404 book pages for visitors. Each query now retries with backoff, and
  * queries run in two smaller batches to reduce concurrent pressure. */
-async function withRetry<T extends { error: unknown }>(run: () => PromiseLike<T>, attempts = 4): Promise<T> {
+async function withRetry<T extends { error: unknown }>(run: () => PromiseLike<T>, attempts = 3): Promise<T> {
   let last = await run();
   for (let i = 1; i < attempts && last.error; i++) {
     await new Promise((r) => setTimeout(r, 400 * i * i));
@@ -376,15 +376,28 @@ export async function fetchAdminDB(): Promise<DB> {
   const sb = getSupabase();
   const seed = seedDB();
   if (!sb) return seed;
-  const q = (t: string) => sb.from(t).select('*').order('created_at', { ascending: false });
-  const [cats, books, arts, revs, links, boards, pins, media, subs, feedback, users, roles, events, activity, settings] =
+  // Admin-path reliability (2026-12-12): cap every query at 8s and run in
+  // two batches so a slow database returns a fast, honest error instead
+  // of exceeding the serverless time limit (HTTP 504 on sign-in).
+  type AdminResult = { data: Row[] | null; error: { message: string } | null };
+  const timed = (run: () => PromiseLike<AdminResult>): Promise<AdminResult> => Promise.race([
+    Promise.resolve(run()).catch((e) => ({ data: null, error: { message: String(e) } })),
+    new Promise<AdminResult>((resolve) => setTimeout(
+      () => resolve({ data: null, error: { message: 'query timed out after 8s' } }), 8000)),
+  ]);
+  const q = (t: string) => timed(() => sb.from(t).select('*').order('created_at', { ascending: false }) as PromiseLike<AdminResult>);
+  const [cats, books, arts, revs, settings] = await Promise.all([
+    timed(() => sb.from('categories').select('*').order('created_at') as PromiseLike<AdminResult>),
+    q('books'), q('articles'), q('book_reviews'),
+    timed(() => sb.from('site_settings').select('*') as PromiseLike<AdminResult>),
+  ]);
+  const [links, boards, pins, media, subs, feedback, users, roles, events, activity] =
     await Promise.all([
-      sb.from('categories').select('*').order('created_at'), q('books'), q('articles'), q('book_reviews'),
-      q('affiliate_links'), sb.from('pinterest_boards').select('*').order('created_at'), q('pinterest_pins'),
-      q('media_files'), q('newsletter_subscribers'), q('feedback'), q('users'), sb.from('roles').select('*'),
-      sb.from('analytics_events').select('*').order('created_at', { ascending: false }).limit(5000),
-      sb.from('activity_logs').select('*').order('created_at', { ascending: false }).limit(100),
-      sb.from('site_settings').select('*'),
+      q('affiliate_links'), timed(() => sb.from('pinterest_boards').select('*').order('created_at') as PromiseLike<AdminResult>), q('pinterest_pins'),
+      q('media_files'), q('newsletter_subscribers'), q('feedback'), q('users'),
+      timed(() => sb.from('roles').select('*') as PromiseLike<AdminResult>),
+      timed(() => sb.from('analytics_events').select('*').order('created_at', { ascending: false }).limit(1000) as PromiseLike<AdminResult>),
+      timed(() => sb.from('activity_logs').select('*').order('created_at', { ascending: false }).limit(100) as PromiseLike<AdminResult>),
     ]);
   const firstError = [cats, books, arts, revs, settings].find((r) => r.error);
   if (firstError?.error) throw new Error(`Supabase read failed: ${firstError.error.message}. Has schema.sql been run once in the SQL Editor?`);
