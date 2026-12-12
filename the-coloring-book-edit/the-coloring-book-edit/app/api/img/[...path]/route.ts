@@ -115,7 +115,10 @@ export async function GET(req: Request, { params }: { params: { path: string[] }
       const item = (data.value as Record<string, unknown>[])
         .find((x) => x && String(x.id).trim() === b
           && (x.status == null || String(x.status).trim().toLowerCase() === 'published'));
-      if (!item) return new Response('Not found', { status: 404 });
+      if (!item) {
+        const ids = (data.value as Record<string, unknown>[]).map((x) => `${String(x?.id)}:${String(x?.status)}`);
+        return new Response('NF-item ids=' + ids.join(',').slice(0, 400), { status: 404 });
+      }
       const stored = String(item.imageUrl || '');
       // Self-referential proxy paths (stored by an earlier admin save)
       // carry no artwork. Fall back to the matching blog article's
