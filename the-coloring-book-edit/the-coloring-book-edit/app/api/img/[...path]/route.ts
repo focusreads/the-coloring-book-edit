@@ -103,16 +103,24 @@ export async function GET(req: Request, { params }: { params: { path: string[] }
       const stop = new Set(['capybara', 'cozy', 'gift', 'gifts', 'with', 'for', 'the', 'and', 'inch', 'women', 'men']);
       const tokens = (t: string) => new Set(t.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !stop.has(w)));
       const want = tokens(String(item.title || ''));
-      const { data: arts } = await sb.from('articles').select('slug,title,featured_image_url')
-        .eq('status', 'published').not('featured_image_url', 'is', null).neq('featured_image_url', '');
-      let best: { score: number; img: string } | null = null;
+      // Light first pass (slug+title only): pulling every article's
+      // base64 image at once times out on the free database.
+      const { data: arts } = await sb.from('articles').select('slug,title')
+        .eq('status', 'published');
+      let bestSlug = '';
+      let bestScore = 0;
       for (const art of (arts || []) as Record<string, unknown>[]) {
         const have = tokens(`${String(art.slug || '')} ${String(art.title || '')}`);
         let score = 0;
         want.forEach((w) => { if (have.has(w)) score += 1; });
-        if (score >= 2 && (!best || score > best.score)) best = { score, img: String(art.featured_image_url || '') };
+        if (score >= 2 && score > bestScore) { bestScore = score; bestSlug = String(art.slug || ''); }
       }
-      if (best?.img) return serve(best.img, new URL(req.url).origin);
+      if (bestSlug) {
+        const { data: one } = await sb.from('articles').select('featured_image_url')
+          .eq('slug', bestSlug).eq('status', 'published').maybeSingle();
+        const img = String((one as Record<string, unknown> | null)?.featured_image_url || '');
+        if (img) return serve(img, new URL(req.url).origin);
+      }
       return new Response('Not found', { status: 404 });
     }
   } catch {
