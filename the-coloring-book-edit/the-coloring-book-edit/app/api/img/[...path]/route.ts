@@ -28,9 +28,14 @@ function serve(value: string, origin: string): Response {
   if (v.startsWith('https://') || v.startsWith('/')) {
     return Response.redirect(v.startsWith('/') ? new URL(v, origin) : v, 302);
   }
-  const m = v.match(/^data:([^;,]+);base64,([A-Za-z0-9+/=\s]+)$/);
+  // Lenient data-URL parse (2026-12-12): some stored artwork carries
+  // extra parameters (e.g. ;charset=utf-8) or base64url characters,
+  // which the strict regex rejected with 404s on product pages.
+  const m = v.match(/^data:([^;,]+)(?:;[^,]*)?;base64,([\s\S]+)$/);
   if (!m || !IMAGE_TYPES.includes(m[1].toLowerCase())) return new Response('Not found', { status: 404 });
-  const bytes = Buffer.from(m[2], 'base64');
+  const b64 = m[2].replace(/\s+/g, '').replace(/-/g, '+').replace(/_/g, '/');
+  if (!/^[A-Za-z0-9+/=]+$/.test(b64)) return new Response('Not found', { status: 404 });
+  const bytes = Buffer.from(b64, 'base64');
   return new Response(bytes, {
     headers: {
       'Content-Type': m[1].toLowerCase(),
