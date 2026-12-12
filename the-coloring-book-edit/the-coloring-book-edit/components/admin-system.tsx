@@ -244,9 +244,9 @@ function MenuManager({ db, update, notify, menuKey, title }: SectionProps & { me
       <p className="hint">Add, rename, reorder, hide/show or delete menu items. Built-in items can be hidden (the page itself still works); custom items can be deleted. Changes show on the website after saving.</p>
       <div className="a-table-wrap"><table className="a-table">
         <thead><tr><th>Label</th><th>URL</th><th>Type</th><th>Visible</th><th>Actions</th></tr></thead>
-        <tbody>{items.map((item, i) => (
+        <tbody>{items.flatMap((item, i) => [
           <tr key={item.id}>
-            <td><strong>{item.label}</strong></td><td>{item.href}</td>
+            <td><strong>{item.label}</strong>{item.children?.length ? <><br /><small style={{ color: '#A0A6B2' }}>Dropdown menu — {item.children.length} item(s) inside</small></> : null}</td><td>{item.href}</td>
             <td>{item.builtin ? 'Built-in' : 'Custom'}</td>
             <td>{item.hidden ? 'Hidden' : 'Shown'}</td>
             <td><div className="a-row">
@@ -272,8 +272,28 @@ function MenuManager({ db, update, notify, menuKey, title }: SectionProps & { me
                     onConfirm: () => save(items.filter((x) => x.id !== item.id), 'Menu item deleted.'),
                   })}>Delete</button>}
             </div></td>
-          </tr>
-        ))}</tbody></table></div>
+          </tr>,
+          ...(item.children || []).map((child) => (
+            <tr key={child.id}>
+              <td style={{ paddingLeft: 28 }}>↳ {child.label}</td><td>{child.href}</td>
+              <td>{child.builtin ? 'Built-in' : 'Custom'}</td>
+              <td>{child.hidden ? 'Hidden' : 'Shown'}</td>
+              <td><div className="a-row">
+                <button className="a-btn dark small" onClick={() => {
+                  const label = window.prompt('Edit menu label', child.label)?.trim();
+                  if (!label) return;
+                  const href = window.prompt('Edit menu URL (start with / for this website)', child.href)?.trim();
+                  if (!href || !(/^(\/|https:\/\/)/.test(href))) { notify('URL must start with / or https://'); return; }
+                  save(items.map((x) => x.id === item.id ? { ...x, children: (x.children || []).map((c) => c.id === child.id ? { ...c, label, href } : c) } : x), 'Menu item saved.');
+                }}>Edit</button>
+                <button className="a-btn dark small" onClick={() =>
+                  save(items.map((x) => x.id === item.id ? { ...x, children: (x.children || []).map((c) => c.id === child.id ? { ...c, hidden: !c.hidden } : c) } : x),
+                    child.hidden ? `Shown in menu: ${child.label}` : `Hidden from menu (page still works): ${child.label}`)}>
+                  {child.hidden ? 'Show' : 'Hide'}</button>
+              </div></td>
+            </tr>
+          )),
+        ])}</tbody></table></div>
       <div className="a-row" style={{ marginTop: 16, flexWrap: 'wrap' }}>
         <input className="a-search" style={{ marginLeft: 0 }} value={newLabel} onChange={(e) => setNewLabel(e.target.value)} placeholder="New item label" aria-label="New menu item label" />
         <input className="a-search" style={{ marginLeft: 0 }} value={newHref} onChange={(e) => setNewHref(e.target.value)} placeholder="/page or https://…" aria-label="New menu item URL" />

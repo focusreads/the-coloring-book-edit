@@ -22,6 +22,7 @@ export function TrackPage({ label }: { label: string }) {
 
 export function Header() {
   const [open, setOpen] = useState(false);
+  const [dropOpen, setDropOpen] = useState<string | null>(null);
   const [scrolled, setScrolled] = useState(false);
   const [db] = useDB();
   useEffect(() => {
@@ -38,9 +39,26 @@ export function Header() {
           <Link className="logo" href="/" onClick={() => setOpen(false)}>The Coloring Book <em>Edit</em></Link>
           <button className="burger" aria-label="Open menu" onClick={() => setOpen(!open)}>☰</button>
           <nav className={'main-nav' + (open ? ' open' : '')} aria-label="Main navigation">
-            {visibleMenu(db.settings, 'headerMenu').map((item) => (
-              <Link key={item.id} href={item.href} onClick={() => setOpen(false)}>{item.label}</Link>
-            ))}
+            {visibleMenu(db.settings, 'headerMenu').map((item) => {
+              const kids = (item.children || []).filter((c) => !c.hidden && c.label.trim() && c.href.trim());
+              if (!kids.length) {
+                return <Link key={item.id} href={item.href} onClick={() => setOpen(false)}>{item.label}</Link>;
+              }
+              const expanded = dropOpen === item.id;
+              return (
+                <span key={item.id} className={'nav-drop' + (expanded ? ' open' : '')}>
+                  <button type="button" className="nav-drop-btn" aria-expanded={expanded}
+                    onClick={() => setDropOpen(expanded ? null : item.id)}>
+                    {item.label} <span aria-hidden="true">▾</span>
+                  </button>
+                  <span className="nav-drop-menu">
+                    {kids.map((c) => (
+                      <Link key={c.id} href={c.href} onClick={() => { setOpen(false); setDropOpen(null); }}>{c.label}</Link>
+                    ))}
+                  </span>
+                </span>
+              );
+            })}
           </nav>
           <form className={'search-form' + (open ? ' open' : '')} action="/search" role="search">
             <input name="q" type="search" placeholder="Search books, hoodies, supplies…" aria-label="Search coloring books, T-shirts, hoodies and supplies" />
