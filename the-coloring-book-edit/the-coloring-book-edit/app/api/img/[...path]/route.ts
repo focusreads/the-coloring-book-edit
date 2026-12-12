@@ -28,17 +28,38 @@ function serve(value: string, origin: string): Response {
   if (v.startsWith('https://') || v.startsWith('/')) {
     return Response.redirect(v.startsWith('/') ? new URL(v, origin) : v, 302);
   }
-  // Lenient data-URL parse (2026-12-12): some stored artwork carries
-  // extra parameters (e.g. ;charset=utf-8) or base64url characters,
-  // which the strict regex rejected with 404s on product pages.
-  const m = v.match(/^data:([^;,]+)(?:;[^,]*)?;base64,([\s\S]+)$/);
-  if (!m || !IMAGE_TYPES.includes(m[1].toLowerCase())) return new Response('Not found', { status: 404 });
-  const b64 = m[2].replace(/\s+/g, '').replace(/-/g, '+').replace(/_/g, '/');
+  // Lenient artwork parse (2026-12-12): stored artwork arrives in
+  // several shapes — data URLs with extra parameters, base64url
+  // characters, image/jpg mime, or raw base64 without a prefix. The
+  // strict parse 404'd real product images (mugs/plush), so accept
+  // every image shape and sniff the type from magic bytes when the
+  // declared mime is missing or nonstandard.
+  let mime = '';
+  let payload = '';
+  const comma = v.indexOf(',');
+  if (v.startsWith('data:') && comma > 5) {
+    mime = v.slice(5, comma).split(';')[0].trim().toLowerCase();
+    payload = v.slice(comma + 1);
+  } else if (/^[A-Za-z0-9+/=\s_-]{100,}$/.test(v)) {
+    payload = v;
+  } else {
+    return new Response('Not found', { status: 404 });
+  }
+  if (mime === 'image/jpg') mime = 'image/jpeg';
+  const b64 = payload.replace(/\s+/g, '').replace(/-/g, '+').replace(/_/g, '/');
   if (!/^[A-Za-z0-9+/=]+$/.test(b64)) return new Response('Not found', { status: 404 });
   const bytes = Buffer.from(b64, 'base64');
+  if (!bytes.length) return new Response('Not found', { status: 404 });
+  if (!IMAGE_TYPES.includes(mime)) {
+    if (bytes[0] === 0xff && bytes[1] === 0xd8) mime = 'image/jpeg';
+    else if (bytes[0] === 0x89 && bytes[1] === 0x50) mime = 'image/png';
+    else if (bytes.subarray(0, 4).toString('ascii') === 'RIFF') mime = 'image/webp';
+    else if (bytes.subarray(0, 3).toString('ascii') === 'GIF') mime = 'image/gif';
+    else return new Response('Not found', { status: 404 });
+  }
   return new Response(bytes, {
     headers: {
-      'Content-Type': m[1].toLowerCase(),
+      'Content-Type': mime,
       'Content-Length': String(bytes.length),
       // Artwork for a slug/id changes rarely; CDN + browser cache it,
       // revalidating in the background after a day.
@@ -71,7 +92,8 @@ export async function GET(req: Request, { params }: { params: { path: string[] }
         .eq('key', a).eq('is_secret', false).maybeSingle();
       if (error || !Array.isArray(data?.value)) return new Response('Not found', { status: 404 });
       const item = (data.value as Record<string, unknown>[])
-        .find((x) => x && String(x.id) === b && x.status === 'published');
+        .find((x) => x && String(x.id) === b
+          && (x.status == null || String(x.status).toLowerCase() === 'published'));
       if (!item) return new Response('Not found', { status: 404 });
       return serve(String(item.imageUrl || ''), new URL(req.url).origin);
     }
