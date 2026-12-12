@@ -204,7 +204,7 @@ const PRODUCT_SETTING_KEYS = ['tshirts', 'hoodies', 'supplies'];
 type PublicVariant = 'base' | 'products';
 const publicCaches: Record<PublicVariant, { at: number; db: DB } | null> = { base: null, products: null };
 const publicInflight: Record<PublicVariant, Promise<DB> | null> = { base: null, products: null };
-const PUBLIC_TTL_MS = 30_000;
+const PUBLIC_TTL_MS = 120_000;
 
 export async function fetchPublicContent(opts?: { products?: boolean }): Promise<DB> {
   const variant: PublicVariant = opts?.products ? 'products' : 'base';
@@ -218,25 +218,42 @@ export async function fetchPublicContent(opts?: { products?: boolean }): Promise
   return publicInflight[variant]!;
 }
 
+/* Reliability fix 2026-12-12: Supabase (Nano) intermittently times out
+ * individual queries under concurrent load. Previously one timed-out
+ * subquery on a cold cache silently produced empty books/products and
+ * 404 book pages for visitors. Each query now retries with backoff, and
+ * queries run in two smaller batches to reduce concurrent pressure. */
+async function withRetry<T extends { error: unknown }>(run: () => PromiseLike<T>, attempts = 3): Promise<T> {
+  let last = await run();
+  for (let i = 1; i < attempts && last.error; i++) {
+    await new Promise((r) => setTimeout(r, 350 * i * i));
+    last = await run();
+  }
+  return last;
+}
+
 async function fetchPublicContentUncached(variant: PublicVariant): Promise<DB> {
   const seed = seedDB();
   const sb = getSupabase();
   if (!sb) return seed;
   const stale = publicCaches[variant]?.db;
   try {
-    const settingsQuery = sb.from('site_settings').select(PUBLIC_COLUMNS.settings).eq('is_secret', false);
-    const [cats, books, arts, revs, settings, bookImgs, artImgs, revImgs] = await Promise.all([
-      sb.from('categories').select(PUBLIC_COLUMNS.categories).order('created_at'),
-      sb.from('books').select(PUBLIC_COLUMNS.books).eq('status', 'published').order('created_at', { ascending: false }),
-      sb.from('articles').select(PUBLIC_COLUMNS.articles).eq('status', 'published').order('created_at', { ascending: false }),
-      sb.from('book_reviews').select(PUBLIC_COLUMNS.reviews).eq('status', 'published').order('created_at', { ascending: false }),
-      variant === 'products'
-        ? settingsQuery
-        : settingsQuery.not('key', 'in', `(${PRODUCT_SETTING_KEYS.join(',')})`),
+    const settingsRun = () => {
+      const q = sb.from('site_settings').select(PUBLIC_COLUMNS.settings).eq('is_secret', false);
+      return variant === 'products' ? q : q.not('key', 'in', `(${PRODUCT_SETTING_KEYS.join(',')})`);
+    };
+    const [cats, books, settings] = await Promise.all([
+      withRetry(() => sb.from('categories').select(PUBLIC_COLUMNS.categories).order('created_at')),
+      withRetry(() => sb.from('books').select(PUBLIC_COLUMNS.books).eq('status', 'published').order('created_at', { ascending: false })),
+      withRetry(settingsRun),
+    ]);
+    const [arts, revs, bookImgs, artImgs, revImgs] = await Promise.all([
+      withRetry(() => sb.from('articles').select(PUBLIC_COLUMNS.articles).eq('status', 'published').order('created_at', { ascending: false })),
+      withRetry(() => sb.from('book_reviews').select(PUBLIC_COLUMNS.reviews).eq('status', 'published').order('created_at', { ascending: false })),
       // Which rows have artwork (slug only — fast, no base64 transfer).
-      sb.from('books').select('slug').eq('status', 'published').not('cover_url', 'is', null).neq('cover_url', ''),
-      sb.from('articles').select('slug').eq('status', 'published').not('featured_image_url', 'is', null).neq('featured_image_url', ''),
-      sb.from('book_reviews').select('slug').eq('status', 'published').not('featured_image_url', 'is', null).neq('featured_image_url', ''),
+      withRetry(() => sb.from('books').select('slug').eq('status', 'published').not('cover_url', 'is', null).neq('cover_url', '')),
+      withRetry(() => sb.from('articles').select('slug').eq('status', 'published').not('featured_image_url', 'is', null).neq('featured_image_url', '')),
+      withRetry(() => sb.from('book_reviews').select('slug').eq('status', 'published').not('featured_image_url', 'is', null).neq('featured_image_url', '')),
     ]);
     if (cats.error && books.error) {
       if (stale) return stale; // stale beats empty on timeout
