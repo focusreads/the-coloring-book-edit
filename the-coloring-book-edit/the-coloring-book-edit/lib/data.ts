@@ -275,14 +275,23 @@ async function fetchPublicContentUncached(variant: PublicVariant): Promise<DB> {
       const productRows: Row[] = [];
       let productError: unknown = null;
       for (const key of PRODUCT_SETTING_KEYS) {
-        const r = await withRetry(() => sb.from('site_settings').select(PUBLIC_COLUMNS.settings).eq('key', key).maybeSingle());
+        // Heavy rows (base64 artwork) get extra attempts; a single slow
+        // key must not blank every product page (observed 2026-12-12:
+        // mugs/t-shirts/hoodies served the empty seed state for minutes
+        // because one product key timed out and the whole render threw).
+        const r = await withRetry(() => sb.from('site_settings').select(PUBLIC_COLUMNS.settings).eq('key', key).maybeSingle(), 4);
         if (r.error) productError = r.error;
         else if (r.data) productRows.push(r.data as Row);
       }
       settings = {
         data: [...((settingsBase.data as Row[] | null) || []), ...productRows],
-        error: settingsBase.error || productError,
+        // Product-row failures are NOT fatal degradation: serve the rows
+        // that arrived instead of throwing the whole render (which left
+        // freshly deployed product pages stuck on the empty seed state).
+        // ISR revalidates within 5 minutes and fills any missing row.
+        error: settingsBase.error,
       };
+      void productError;
     }
     const [arts, revs, bookImgs, artImgs, revImgs] = await Promise.all([
       withRetry(() => sb.from('articles').select(PUBLIC_COLUMNS.articles).eq('status', 'published').order('created_at', { ascending: false })),
