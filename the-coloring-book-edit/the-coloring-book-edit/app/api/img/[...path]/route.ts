@@ -115,7 +115,7 @@ export async function GET(req: Request, { params }: { params: { path: string[] }
       const item = (data.value as Record<string, unknown>[])
         .find((x) => x && String(x.id) === b
           && (x.status == null || String(x.status).toLowerCase() === 'published'));
-      if (!item) return new Response('Not found', { status: 404 });
+      if (!item) return new Response('NF-item', { status: 404 });
       const stored = String(item.imageUrl || '');
       // Self-referential proxy paths (stored by an earlier admin save)
       // carry no artwork. Fall back to the matching blog article's
@@ -140,6 +140,7 @@ export async function GET(req: Request, { params }: { params: { path: string[] }
           .eq('slug', known).eq('status', 'published').maybeSingle();
         const img = String((one as Record<string, unknown> | null)?.featured_image_url || '');
         if (img) return serve(img, new URL(req.url).origin);
+        return new Response('NF-known-img', { status: 404 });
       }
       const stop = new Set(['capybara', 'cozy', 'gift', 'gifts', 'with', 'for', 'the', 'and', 'inch', 'women', 'men']);
       const tokens = (t: string) => new Set(t.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !stop.has(w)));
