@@ -44,7 +44,7 @@ export const audienceMatches = (a: string | undefined, page: 'women' | 'men'): b
 };
 export const audienceLabel = (a?: string): string =>
   normalizeAudience(a) === 'both' ? 'Women & Men' : normalizeAudience(a) === 'men' ? 'Men' : 'Women';
-export type SupplyCategory = 'colored-pencils' | 'markers' | 'gel-pens' | 'tote-bags' | 'mugs';
+export type SupplyCategory = 'colored-pencils' | 'markers' | 'gel-pens' | 'tote-bags' | 'mugs' | 'plush-gifts';
 export interface Supply {
   id: string; title: string; description: string;
   /** Original/authorized artwork only — never a copied Amazon image. */

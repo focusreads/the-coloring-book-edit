@@ -213,7 +213,15 @@ export async function fetchPublicContent(opts?: { products?: boolean }): Promise
   if (publicInflight[variant]) return publicInflight[variant]!;
   publicInflight[variant] = fetchPublicContentUncached(variant)
     .then((db) => { publicCaches[variant] = { at: Date.now(), db }; return db; })
-    .catch(() => publicCaches[variant]?.db ?? seedDB())
+    .catch((e) => {
+      // Reliability v2 2026-12-12: a degraded fetch must never replace a
+      // good page with an empty/404 one. With stale data, serve stale;
+      // without it, throw so ISR keeps the last good page instead of
+      // caching an empty render (the stuck-blank-page bug).
+      const staleDb = publicCaches[variant]?.db;
+      if (staleDb) return staleDb;
+      throw e;
+    })
     .finally(() => { publicInflight[variant] = null; });
   return publicInflight[variant]!;
 }
@@ -223,10 +231,10 @@ export async function fetchPublicContent(opts?: { products?: boolean }): Promise
  * subquery on a cold cache silently produced empty books/products and
  * 404 book pages for visitors. Each query now retries with backoff, and
  * queries run in two smaller batches to reduce concurrent pressure. */
-async function withRetry<T extends { error: unknown }>(run: () => PromiseLike<T>, attempts = 3): Promise<T> {
+async function withRetry<T extends { error: unknown }>(run: () => PromiseLike<T>, attempts = 4): Promise<T> {
   let last = await run();
   for (let i = 1; i < attempts && last.error; i++) {
-    await new Promise((r) => setTimeout(r, 350 * i * i));
+    await new Promise((r) => setTimeout(r, 400 * i * i));
     last = await run();
   }
   return last;
@@ -238,15 +246,31 @@ async function fetchPublicContentUncached(variant: PublicVariant): Promise<DB> {
   if (!sb) return seed;
   const stale = publicCaches[variant]?.db;
   try {
-    const settingsRun = () => {
-      const q = sb.from('site_settings').select(PUBLIC_COLUMNS.settings).eq('is_secret', false);
-      return variant === 'products' ? q : q.not('key', 'in', `(${PRODUCT_SETTING_KEYS.join(',')})`);
-    };
-    const [cats, books, settings] = await Promise.all([
+    // Reliability v2: the heavy product settings (tshirts/hoodies/supplies
+    // JSON with base64 artwork) are fetched one key at a time so a single
+    // slow row cannot time out the whole settings query and blank the
+    // product pages (observed 2026-12-12 on /t-shirts/women).
+    const settingsBaseRun = () => sb.from('site_settings').select(PUBLIC_COLUMNS.settings)
+      .eq('is_secret', false).not('key', 'in', `(${PRODUCT_SETTING_KEYS.join(',')})`);
+    const [cats, books, settingsBase] = await Promise.all([
       withRetry(() => sb.from('categories').select(PUBLIC_COLUMNS.categories).order('created_at')),
       withRetry(() => sb.from('books').select(PUBLIC_COLUMNS.books).eq('status', 'published').order('created_at', { ascending: false })),
-      withRetry(settingsRun),
+      withRetry(settingsBaseRun),
     ]);
+    let settings: { data: Row[] | null; error: unknown } = settingsBase;
+    if (variant === 'products') {
+      const productRows: Row[] = [];
+      let productError: unknown = null;
+      for (const key of PRODUCT_SETTING_KEYS) {
+        const r = await withRetry(() => sb.from('site_settings').select(PUBLIC_COLUMNS.settings).eq('key', key).maybeSingle());
+        if (r.error) productError = r.error;
+        else if (r.data) productRows.push(r.data as Row);
+      }
+      settings = {
+        data: [...((settingsBase.data as Row[] | null) || []), ...productRows],
+        error: settingsBase.error || productError,
+      };
+    }
     const [arts, revs, bookImgs, artImgs, revImgs] = await Promise.all([
       withRetry(() => sb.from('articles').select(PUBLIC_COLUMNS.articles).eq('status', 'published').order('created_at', { ascending: false })),
       withRetry(() => sb.from('book_reviews').select(PUBLIC_COLUMNS.reviews).eq('status', 'published').order('created_at', { ascending: false })),
@@ -255,11 +279,13 @@ async function fetchPublicContentUncached(variant: PublicVariant): Promise<DB> {
       withRetry(() => sb.from('articles').select('slug').eq('status', 'published').not('featured_image_url', 'is', null).neq('featured_image_url', '')),
       withRetry(() => sb.from('book_reviews').select('slug').eq('status', 'published').not('featured_image_url', 'is', null).neq('featured_image_url', '')),
     ]);
-    if (cats.error && books.error) {
+    const degraded = Boolean(cats.error || books.error || settings.error || arts.error || revs.error);
+    if (degraded) {
       if (stale) return stale; // stale beats empty on timeout
-      return seed; // schema not run yet: categories + real guides only, no books
+      // No good copy in this instance: fail the render so ISR keeps the
+      // last good page instead of caching blank pages / false 404s.
+      throw new Error('public content degraded: supabase query timeout');
     }
-    if ((arts.error || settings.error || books.error) && stale) return stale;
     const db = seed;
     if (cats.data?.length) db.categories = cats.data.map(mapCategory);
     // Trust the database for books/articles/reviews, even when empty.
@@ -304,8 +330,9 @@ async function fetchPublicContentUncached(variant: PublicVariant): Promise<DB> {
       db.supplies = proxify(db.supplies, 'supplies');
     }
     return db;
-  } catch {
-    return stale ?? seed;
+  } catch (e) {
+    if (stale) return stale;
+    throw e;
   }
 }
 

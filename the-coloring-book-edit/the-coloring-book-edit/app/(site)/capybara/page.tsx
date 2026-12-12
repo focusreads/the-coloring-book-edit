@@ -139,6 +139,7 @@ export default async function CapybaraPage() {
     }));
   const bags = supplyPicks(['tote-bags'], 'Tote Bags', 'Check This Bag on Amazon');
   const mugs = supplyPicks(['mugs'], 'Mugs', 'Check This Mug on Amazon');
+  const plush = supplyPicks(['plush-gifts'], 'Plush & Cozy Gifts', 'Check This Plush on Amazon');
   // Gel pens, colored pencils, markers — and any future supply category
   // (see CAPYBARA_SUPPLIES_CATEGORIES) — surface here automatically
   // when an admin supplies item mentions capybara.
@@ -149,7 +150,7 @@ export default async function CapybaraPage() {
   );
   const articles = db.articles.filter((a) => a.status === 'published'
     && hasCapybara(a.title, a.excerpt, a.focusKeyword, a.slug));
-  const totalPicks = books.length + tshirts.length + hoodies.length + bags.length + mugs.length + supplies.length;
+  const totalPicks = books.length + tshirts.length + hoodies.length + bags.length + mugs.length + plush.length + supplies.length;
   const suppliesVisible = (settings.capybaraSuppliesVisible || 'on').trim().toLowerCase() !== 'off';
   const suppliesHeading = settings.capybaraSuppliesHeading || 'Capybara Gel Pens & Coloring Supplies';
 
@@ -252,6 +253,7 @@ export default async function CapybaraPage() {
         {pickSection('Cozy layers', 'Capybara Hoodies', hoodies, '/hoodies', 'all hoodies')}
         {pickSection('Carry the calm', 'Capybara Tote Bags', bags, '/coloring-supplies/tote-bags', 'all tote bags')}
         {pickSection('Sip the calm', 'Capybara Mugs', mugs, '/coloring-supplies/mugs', 'all cozy mugs')}
+        {pickSection('Cuddle the calm', 'Capybara Plush & Cozy Gifts', plush, '/coloring-supplies/plush-gifts', 'all plush & cozy gifts')}
         {suppliesVisible && pickSection('Write & color calmly', suppliesHeading, supplies, '/coloring-supplies', 'all coloring supplies')}
 
         <section className="section capy-section">

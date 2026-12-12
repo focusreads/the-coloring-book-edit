@@ -147,7 +147,7 @@ const STATIC_SECTIONS: SectionDef[] = [
 ];
 
 const SUPPLY_LABEL: Record<string, string> = {
-  'tote-bags': 'Tote Bags', 'colored-pencils': 'Colored Pencils',
+  'tote-bags': 'Tote Bags', 'plush-gifts': 'Plush & Cozy Gifts', 'colored-pencils': 'Colored Pencils',
   markers: 'Markers', 'gel-pens': 'Gel Pens', mugs: 'Mugs',
 };
 
