@@ -15,5 +15,25 @@ const nextConfig = {
   async headers() {
     return [{ source: '/:path*', headers: securityHeaders }];
   },
+  // Article backlinks sometimes use the plural /categories/... form or a
+  // short category name; send those to the real category pages instead of
+  // a 404 (found 2026-12-12: /categories/cozy).
+  async redirects() {
+    const short = [
+      ['adult', 'adult-coloring-books'],
+      ['floral', 'floral-coloring-books'],
+      ['cozy', 'cozy-coloring-books'],
+      ['mandala', 'mandala-coloring-books'],
+      ['kids', 'kids-coloring-books'],
+      ['animal', 'animal-coloring-books'],
+      ['botanical', 'botanical-coloring-books'],
+      ['seasonal', 'seasonal-coloring-books'],
+    ];
+    return [
+      ...short.map(([from, to]) => ({ source: `/categories/${from}`, destination: `/category/${to}`, permanent: true })),
+      ...short.map(([from, to]) => ({ source: `/category/${from}`, destination: `/category/${to}`, permanent: true })),
+      { source: '/categories/:slug', destination: '/category/:slug', permanent: true },
+    ];
+  },
 };
 export default nextConfig;
