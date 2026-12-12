@@ -13,7 +13,9 @@ export default async function Home() {
   const published = books.filter((b) => b.status === 'published');
   const featured = published.filter((b) => b.featured);
   const picks = featured.length ? featured : published.slice(0, 4);
-  const reviews = reviewShelf(articles).slice(0, 6);
+  // Sir's rule (2026-12-12): this shelf shows our BOOKS with their covers,
+  // never articles. Latest published books first.
+  const latestBooks = [...published].sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || '')).slice(0, 6);
   const guides = coloringGuidesOnly(articles);
   const catName = (slug: string) => categories.find((c) => c.slug === slug)?.name;
   const collections = [
@@ -44,13 +46,6 @@ export default async function Home() {
         </div>
       </section>
 
-      <section className="section"><div className="wrap">
-        <div className="section-head"><p className="eyebrow">Browse by mood</p><h2>Featured Categories</h2><p>Start with the kind of page you love to color most.</p></div>
-        <div className="grid cats">
-          {categories.filter((c) => !hiddenCategorySlugs(db.settings).includes(c.slug)).slice(0, 6).map((c) => <CategoryCard key={c.id} category={c} />)}
-        </div>
-      </div></section>
-
       <section className="section alt"><div className="wrap">
         <div className="section-head"><p className="eyebrow">Curated for you</p><h2>Editor&apos;s Picks</h2>
           <p>Real books, chosen one at a time — with verified details and legitimate Amazon links.</p></div>
@@ -76,13 +71,13 @@ export default async function Home() {
       </div></section>
 
       <section className="section alt"><div className="wrap">
-        <div className="section-head"><p className="eyebrow">Original editorial</p><h2>Latest Book Reviews</h2></div>
-        {reviews.length
+        <div className="section-head"><p className="eyebrow">Fresh from our shelves</p><h2>Latest Coloring Books</h2></div>
+        {latestBooks.length
           ? <>
-              <div className="grid">{reviews.map((a) => <ArticleCard key={a.id} article={a} />)}</div>
-              <p style={{ textAlign: 'center', marginTop: 28 }}><Link className="btn" href="/reviews">See All Book Reviews</Link></p>
+              <div className="grid">{latestBooks.map((b) => <BookCard key={b.id} book={b} categoryName={catName(b.categorySlug)} />)}</div>
+              <p style={{ textAlign: 'center', marginTop: 28 }}><Link className="btn" href="/collections">See All Books</Link></p>
             </>
-          : <EmptyState title="Reviews are on their way">Our first original book reviews are being written now. In the meantime, browse our editor&apos;s picks and coloring guides.</EmptyState>}
+          : <EmptyState title="Books are on their way">Our newest coloring books are being added now. In the meantime, browse our editor&apos;s picks and coloring guides.</EmptyState>}
       </div></section>
 
       <section className="section"><div className="wrap">
