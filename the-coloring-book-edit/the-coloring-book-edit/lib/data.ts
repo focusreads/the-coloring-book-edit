@@ -389,23 +389,56 @@ export async function fetchAdminDB(): Promise<DB> {
   // Admin-path reliability (2026-12-12): cap every query at 8s and run in
   // two batches so a slow database returns a fast, honest error instead
   // of exceeding the serverless time limit (HTTP 504 on sign-in).
+  // Admin light-read fix (2026-12-12): bulk select('*') pulled ~9 MB of
+  // base64 artwork (articles/media/settings) on every admin load and hit
+  // the 8s cap on the Nano instance, so saves could not persist. Bulk
+  // reads now exclude image columns; published artwork is referenced via
+  // /api/img proxy URLs and draft artwork (few rows) is fetched in one
+  // small follow-up query. syncDiff guards /api/img values so a proxy
+  // URL can never overwrite stored artwork.
   type AdminResult = { data: Row[] | null; error: { message: string } | null };
   const timed = (run: () => PromiseLike<AdminResult>): Promise<AdminResult> => Promise.race([
     Promise.resolve(run()).catch((e) => ({ data: null, error: { message: String(e) } })),
     new Promise<AdminResult>((resolve) => setTimeout(
       () => resolve({ data: null, error: { message: 'query timed out after 8s' } }), 8000)),
   ]);
-  const q = (t: string) => timed(() => sb.from(t).select('*').order('created_at', { ascending: false }) as PromiseLike<AdminResult>);
-  const [cats, books, arts, revs, settings] = await Promise.all([
-    timed(() => sb.from('categories').select('*').order('created_at') as PromiseLike<AdminResult>),
-    q('books'), q('articles'), q('book_reviews'),
-    timed(() => sb.from('site_settings').select('*') as PromiseLike<AdminResult>),
+  const q = (t: string, cols = '*') => timed(() => sb.from(t).select(cols).order('created_at', { ascending: false }) as PromiseLike<AdminResult>);
+  const ADMIN_BOOK_COLS = `${PUBLIC_COLUMNS.books},interior_images`;
+  const ADMIN_ARTICLE_COLS = PUBLIC_COLUMNS.articles;
+  const ADMIN_REVIEW_COLS = `${PUBLIC_COLUMNS.reviews},revisions`;
+  const [cats, books, arts, revs, settingsBase] = await Promise.all([
+    timed(() => sb.from('categories').select(PUBLIC_COLUMNS.categories).order('created_at') as PromiseLike<AdminResult>),
+    q('books', ADMIN_BOOK_COLS), q('articles', ADMIN_ARTICLE_COLS), q('book_reviews', ADMIN_REVIEW_COLS),
+    timed(() => sb.from('site_settings').select(PUBLIC_COLUMNS.settings)
+      .not('key', 'in', `(${PRODUCT_SETTING_KEYS.join(',')})`) as PromiseLike<AdminResult>),
+  ]);
+  // Heavy product settings one key at a time (same as public fetch).
+  const productRows: Row[] = [];
+  let productError: { message: string } | null = null;
+  for (const key of PRODUCT_SETTING_KEYS) {
+    const r = await timed(() => sb.from('site_settings').select(PUBLIC_COLUMNS.settings)
+      .eq('key', key).maybeSingle() as PromiseLike<AdminResult>);
+    if (r.error) productError = r.error;
+    else if (r.data) productRows.push(r.data as unknown as Row);
+  }
+  const settings: AdminResult = {
+    data: [...(settingsBase.data || []), ...productRows],
+    error: settingsBase.error || productError,
+  };
+  // Which rows have artwork (slug only — fast), plus draft artwork itself.
+  const [bookImgs, artImgs, revImgs, draftBookImgs, draftArtImgs, draftRevImgs] = await Promise.all([
+    timed(() => sb.from('books').select('slug').not('cover_url', 'is', null).neq('cover_url', '') as PromiseLike<AdminResult>),
+    timed(() => sb.from('articles').select('slug').not('featured_image_url', 'is', null).neq('featured_image_url', '') as PromiseLike<AdminResult>),
+    timed(() => sb.from('book_reviews').select('slug').not('featured_image_url', 'is', null).neq('featured_image_url', '') as PromiseLike<AdminResult>),
+    timed(() => sb.from('books').select('slug,cover_url').neq('status', 'published') as PromiseLike<AdminResult>),
+    timed(() => sb.from('articles').select('slug,featured_image_url,pin_image_url').neq('status', 'published') as PromiseLike<AdminResult>),
+    timed(() => sb.from('book_reviews').select('slug,featured_image_url,pin_image_url').neq('status', 'published') as PromiseLike<AdminResult>),
   ]);
   const [links, boards, pins, media, subs, feedback, users, roles, events, activity] =
     await Promise.all([
       q('affiliate_links'), timed(() => sb.from('pinterest_boards').select('*').order('created_at') as PromiseLike<AdminResult>), q('pinterest_pins'),
-      q('media_files'), q('newsletter_subscribers'), q('feedback'), q('users'),
-      timed(() => sb.from('roles').select('*') as PromiseLike<AdminResult>),
+      q('media_files', 'id,name,folder,alt_text,size_bytes,mime_type,created_at'), q('newsletter_subscribers'), q('feedback'), q('users'),
+      timed(() => sb.from('roles').select('*').order('created_at') as PromiseLike<AdminResult>),
       timed(() => sb.from('analytics_events').select('*').order('created_at', { ascending: false }).limit(1000) as PromiseLike<AdminResult>),
       timed(() => sb.from('activity_logs').select('*').order('created_at', { ascending: false }).limit(100) as PromiseLike<AdminResult>),
     ]);
@@ -413,17 +446,40 @@ export async function fetchAdminDB(): Promise<DB> {
   if (firstError?.error) throw new Error(`Supabase read failed: ${firstError.error.message}. Has schema.sql been run once in the SQL Editor?`);
   const db = seed;
   if (cats.data?.length) db.categories = cats.data.map(mapCategory);
-  db.books = (books.data || []).map(mapBook);
+  const bookImgSlugs = new Set((bookImgs.data || []).map((r: Row) => s(r.slug)));
+  const draftBookCover = new Map((draftBookImgs.data || []).map((r: Row) => [s(r.slug), s(r.cover_url)]));
+  db.books = (books.data || []).map(mapBook).map((b) => ({
+    ...b,
+    coverUrl: b.status === 'published'
+      ? (bookImgSlugs.has(b.slug) ? `/api/img/book/${b.slug}` : '')
+      : (draftBookCover.get(b.slug) || ''),
+  }));
   const slugById = new Map((books.data || []).map((b: Row) => [b.id, b.slug]));
+  const artImgSlugs = new Set((artImgs.data || []).map((r: Row) => s(r.slug)));
+  const revImgSlugs = new Set((revImgs.data || []).map((r: Row) => s(r.slug)));
+  const draftArtImg = new Map((draftArtImgs.data || []).map((r: Row) => [s(r.slug), r]));
+  const draftRevImg = new Map((draftRevImgs.data || []).map((r: Row) => [s(r.slug), r]));
   db.articles = [
-    ...(arts.data || []).map(mapArticle),
-    ...(revs.data || []).map((r: Row) => mapReview(r, slugById)),
+    ...(arts.data || []).map(mapArticle).map((a) => ({
+      ...a,
+      featuredImage: a.status === 'published'
+        ? (artImgSlugs.has(a.slug) ? `/api/img/article/${a.slug}` : '')
+        : s(draftArtImg.get(a.slug)?.featured_image_url),
+      pinImage: a.status === 'published' ? a.pinImage : s(draftArtImg.get(a.slug)?.pin_image_url),
+    })),
+    ...(revs.data || []).map((r: Row) => mapReview(r, slugById)).map((a) => ({
+      ...a,
+      featuredImage: a.status === 'published'
+        ? (revImgSlugs.has(a.slug) ? `/api/img/review/${a.slug}` : '')
+        : s(draftRevImg.get(a.slug)?.featured_image_url),
+      pinImage: a.status === 'published' ? a.pinImage : s(draftRevImg.get(a.slug)?.pin_image_url),
+    })),
   ];
   db.affiliateLinks = (links.data || []).map(mapLink);
   if (boards.data?.length) db.boards = boards.data.map((b: Row) => b.name);
   const boardById = new Map((boards.data || []).map((b: Row) => [b.id, b.name]));
   db.pins = (pins.data || []).map((r: Row) => mapPin(r, boardById));
-  db.media = (media.data || []).map(mapMedia);
+  db.media = (media.data || []).map((r: Row) => ({ ...mapMedia(r), dataUrl: `/api/img/media/${r.id}` }));
   db.subscribers = (subs.data || []).map(mapSubscriber);
   db.feedback = (feedback.data || []).map(mapFeedback);
   const roleById = new Map((roles.data || []).map((r: Row) => [r.id, r.name]));
@@ -434,6 +490,12 @@ export async function fetchAdminDB(): Promise<DB> {
   db.events = (events.data || []).map(mapEvent).reverse();
   db.activity = (activity.data || []).map((r: Row) => ({ id: r.id, text: s(r.action), date: s(r.created_at) }));
   if (settings.data?.length) applySettings(db, settings.data);
+  const proxify = <T extends { id: string; imageUrl: string; status: string }>(items: T[], key: string): T[] =>
+    items.map((x) => x.status === 'published' && x.imageUrl?.startsWith('data:')
+      ? { ...x, imageUrl: `/api/img/setting/${key}/${encodeURIComponent(x.id)}` } : x);
+  db.tshirts = proxify(db.tshirts, 'tshirts');
+  db.hoodies = proxify(db.hoodies, 'hoodies');
+  db.supplies = proxify(db.supplies, 'supplies');
   return db;
 }
 
@@ -506,7 +568,7 @@ function categoryToRow(c: Category): Row {
 function bookToRow(b: Book, _ctx: Ctx): Row {
   return withId({
     title: b.title, slug: b.slug, author: b.author, isbn: b.isbn || null, description: b.description || null,
-    category_slug: b.categorySlug || null, cover_url: b.coverUrl || null,
+    category_slug: b.categorySlug || null, cover_url: b.coverUrl?.startsWith('/api/img/') ? undefined : (b.coverUrl || null),
     interior_images: b.interiorImages ? b.interiorImages.split(',').map((x) => x.trim()).filter(Boolean) : [],
     format: b.format || null, page_count: intOrNull(b.pageCount), trim_size: b.trimSize || null,
     amazon_product_url: b.amazonUrl || null, affiliate_link: b.affiliateLink || null,
@@ -516,7 +578,7 @@ function bookToRow(b: Book, _ctx: Ctx): Row {
 }
 function articleToRow(a: Article): Row {
   return withId({
-    title: a.title, slug: a.slug, category: a.category || null, featured_image_url: a.featuredImage || null,
+    title: a.title, slug: a.slug, category: a.category || null, featured_image_url: a.featuredImage?.startsWith('/api/img/') ? undefined : (a.featuredImage || null),
     excerpt: a.excerpt || null, content: a.content, related_books: a.relatedBooks || null,
     related_articles: a.relatedArticles || null, seo_title: a.seoTitle || null,
     meta_description: a.metaDescription || null, focus_keyword: a.focusKeyword || null,
@@ -528,7 +590,7 @@ function articleToRow(a: Article): Row {
 function reviewToRow(a: Article, ctx: Ctx): Row {
   return withId({
     book_id: ctx.bookIdBySlug?.get(a.bookSlug) || null, book_slug: a.bookSlug || null,
-    title: a.title, slug: a.slug, category: a.category || null, featured_image_url: a.featuredImage || null,
+    title: a.title, slug: a.slug, category: a.category || null, featured_image_url: a.featuredImage?.startsWith('/api/img/') ? undefined : (a.featuredImage || null),
     excerpt: a.excerpt || null, content: a.content, introduction: a.excerpt || null, overview: a.content,
     pros: a.pros || null, cons: a.cons || null, who_should_buy: a.whoShouldBuy || null, verdict: a.verdict || null,
     seo_title: a.seoTitle || null, meta_description: a.metaDescription || null, focus_keyword: a.focusKeyword || null,
@@ -558,7 +620,7 @@ function pinToRow(p: Pin, ctx: Ctx): Row {
 }
 function mediaToRow(m: MediaFile): Row {
   return withId({ name: m.name, folder: m.folder, storage_path: m.dataUrl?.startsWith('http') ? m.dataUrl : m.name,
-    url: m.dataUrl || null, alt_text: m.alt || null, mime_type: m.type || null, size_bytes: m.size || null }, m.id);
+    url: m.dataUrl?.startsWith('/api/img/') ? undefined : (m.dataUrl || null), alt_text: m.alt || null, mime_type: m.type || null, size_bytes: m.size || null }, m.id);
 }
 function subscriberToRow(x: Subscriber): Row {
   return withId({ email: x.email, consent_status: x.consent,
@@ -678,12 +740,23 @@ export async function syncDiff(prev: DB, next: DB): Promise<void> {
     settingRows.push({ key: 'seo', value: next.seo, is_secret: false });
   if (prev.maintenance !== next.maintenance)
     settingRows.push({ key: 'maintenance', value: { enabled: next.maintenance }, is_secret: false });
+  // Admin light-read guard: proxified /api/img artwork URLs must never
+  // overwrite stored base64 artwork in the settings JSON. Restore the
+  // stored imageUrl for any item still carrying a proxy URL.
+  const restoreArtwork = async <T extends { id: string; imageUrl: string }>(key: string, items: T[]): Promise<T[]> => {
+    if (!items.some((x) => x.imageUrl?.startsWith('/api/img/'))) return items;
+    const { data } = await sb.from('site_settings').select('value').eq('key', key).maybeSingle();
+    const stored = new Map<string, string>(
+      (Array.isArray(data?.value) ? data.value : []).map((x: Row) => [s(x.id), s(x.imageUrl)]));
+    return items.map((x) => x.imageUrl?.startsWith('/api/img/')
+      ? { ...x, imageUrl: stored.get(x.id) || '' } : x);
+  };
   if (JSON.stringify(prev.tshirts) !== JSON.stringify(next.tshirts))
-    settingRows.push({ key: 'tshirts', value: next.tshirts.slice(0, 60) /* 30 Women + 30 Men */, is_secret: false });
+    settingRows.push({ key: 'tshirts', value: (await restoreArtwork('tshirts', next.tshirts)).slice(0, 60) /* 30 Women + 30 Men */, is_secret: false });
   if (JSON.stringify(prev.hoodies) !== JSON.stringify(next.hoodies))
-    settingRows.push({ key: 'hoodies', value: next.hoodies.slice(0, 30), is_secret: false });
+    settingRows.push({ key: 'hoodies', value: (await restoreArtwork('hoodies', next.hoodies)).slice(0, 30), is_secret: false });
   if (JSON.stringify(prev.supplies) !== JSON.stringify(next.supplies))
-    settingRows.push({ key: 'supplies', value: next.supplies.slice(0, 120) /* 30 per subcategory x 4 */, is_secret: false });
+    settingRows.push({ key: 'supplies', value: (await restoreArtwork('supplies', next.supplies)).slice(0, 120) /* 30 per subcategory x 4 */, is_secret: false });
   if (settingRows.length) {
     const { error } = await sb.from('site_settings').upsert(settingRows, { onConflict: 'key' });
     if (error) errors.push(`site_settings: ${error.message}`);

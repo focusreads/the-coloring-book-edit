@@ -56,6 +56,11 @@ export async function GET(req: Request, { params }: { params: { path: string[] }
       if (error || !data) return new Response('Not found', { status: 404 });
       return serve(String((data as Record<string, unknown>)[column] || ''), new URL(req.url).origin);
     }
+    if (kind === 'media' && a && /^[0-9a-f-]{36}$/i.test(a) && !b) {
+      const { data, error } = await sb.from('media_files').select('url').eq('id', a).maybeSingle();
+      if (error || !data) return new Response('Not found', { status: 404 });
+      return serve(String((data as Record<string, unknown>).url || ''), new URL(req.url).origin);
+    }
     if (kind === 'setting' && a && SETTING_KEYS.includes(a) && b && ITEM_ID.test(b)) {
       const { data, error } = await sb.from('site_settings').select('value')
         .eq('key', a).eq('is_secret', false).maybeSingle();
