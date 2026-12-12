@@ -762,11 +762,21 @@ export async function syncDiff(prev: DB, next: DB): Promise<void> {
   // stored imageUrl for any item still carrying a proxy URL.
   const restoreArtwork = async <T extends { id: string; imageUrl: string }>(key: string, items: T[]): Promise<T[]> => {
     if (!items.some((x) => x.imageUrl?.startsWith('/api/img/'))) return items;
-    const { data } = await sb.from('site_settings').select('value').eq('key', key).maybeSingle();
+    const { data, error } = await sb.from('site_settings').select('value').eq('key', key).maybeSingle();
+    // Never persist a proxy URL or an empty imageUrl over stored
+    // artwork: if the stored artwork cannot be read back, abort the
+    // save instead of silently destroying images (2026-12-12: six
+    // supplies items lost their artwork this way).
+    if (error) throw new Error(`artwork restore failed for ${key}: ${error.message}`);
     const stored = new Map<string, string>(
       (Array.isArray(data?.value) ? data.value : []).map((x: Row) => [s(x.id), s(x.imageUrl)]));
-    return items.map((x) => x.imageUrl?.startsWith('/api/img/')
-      ? { ...x, imageUrl: stored.get(x.id) || '' } : x);
+    return items.map((x) => {
+      if (!x.imageUrl?.startsWith('/api/img/')) return x;
+      const restored = stored.get(x.id) || '';
+      if (!restored || restored.startsWith('/api/img/'))
+        throw new Error(`artwork restore failed for ${key} item ${x.id}: stored image missing`);
+      return { ...x, imageUrl: restored };
+    });
   };
   if (JSON.stringify(prev.tshirts) !== JSON.stringify(next.tshirts))
     settingRows.push({ key: 'tshirts', value: (await restoreArtwork('tshirts', next.tshirts)).slice(0, 60) /* 30 Women + 30 Men */, is_secret: false });
