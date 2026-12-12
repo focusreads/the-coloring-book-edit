@@ -305,7 +305,7 @@ export function seedDB(): DB {
     books: JSON.parse(JSON.stringify(books)),
     categories: JSON.parse(JSON.stringify(categories)),
     articles: JSON.parse(JSON.stringify(articles)),
-    affiliateLinks: [], pins: [], tshirts: [], hoodies: [], supplies: [],
+    affiliateLinks: [], pins: [], capybaraProducts: [],
     boards: ['Adult Coloring Books', 'Floral Coloring Books', 'Cozy Coloring Books', 'Mandala Coloring Books', 'Kids Coloring Books', 'Coloring Book Reviews', 'Best Coloring Book Finds'],
     media: [], subscribers: [], feedback: [], users: [], events: [], activity: [],
     settings: {
@@ -316,9 +316,9 @@ export function seedDB(): DB {
       // Instagram bio. Heading/intro/Instagram link editable in
       // Admin → Settings; empty values fall back to the page defaults.
       capybaraHeading: '', capybaraIntro: '', capybaraInstagramUrl: '',
-      // Capybara gel pens & supplies shelf on /capybara: capybara items
-      // from Admin → Coloring Supplies appear there automatically;
-      // visible 'off' hides the shelf, empty heading = default.
+      // Capybara gel pens shelf on /capybara: gel-pen products from
+      // Admin → Capybara Collection appear there; visible 'off' hides
+      // the shelf, empty heading = default.
       capybaraSuppliesVisible: '', capybaraSuppliesHeading: '',
       // Homepage "What You'll Find Here" services section. Editable in
       // Admin → Settings; empty text = built-in defaults, visible 'off'

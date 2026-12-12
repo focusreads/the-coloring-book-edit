@@ -11,7 +11,8 @@ import { getSupabase } from '@/lib/supabase';
  *   /api/img/article/<slug>          published article featured image
  *   /api/img/review/<slug>           published review featured image
  *   /api/img/book/<slug>             published book cover
- *   /api/img/setting/<key>/<itemId>  tshirts|hoodies|supplies artwork
+ *   /api/img/setting/<key>/<itemId>  capybaraProducts artwork
+ *     (pre-migration ids also resolve from legacy hoodies/supplies rows)
  * Only published rows / whitelisted setting keys are served. Stored
  * https URLs redirect; data URLs are decoded. Nothing else is exposed.
  */
@@ -19,7 +20,7 @@ export const runtime = 'nodejs';
 
 const SLUG = /^[a-z0-9][a-z0-9-]{0,200}$/;
 const ITEM_ID = /^[A-Za-z0-9_-]{1,80}$/;
-const SETTING_KEYS = ['tshirts', 'hoodies', 'supplies'];
+const SETTING_KEYS = ['capybaraProducts', 'hoodies', 'supplies'];
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/svg+xml', 'image/avif'];
 
 function serve(value: string, origin: string): Response {
@@ -111,8 +112,13 @@ export async function GET(req: Request, { params }: { params: { path: string[] }
       // Duplicate settings rows can exist for a key; merge every row's
       // items by id (later rows win) instead of trusting one row —
       // a single-row read missed newer supplies items (2026-12-12).
+      // Capybara artwork stored before the 2026-12-12 section-removal
+      // migration still lives under the legacy hoodies/supplies keys;
+      // merge those rows so proxified capybaraProducts URLs resolve
+      // until the first admin save persists the new key.
+      const readKeys = a === 'capybaraProducts' ? ['capybaraProducts', 'hoodies', 'supplies'] : [a];
       const { data: rows, error } = await withRetry(() => sb.from('site_settings').select('value')
-        .eq('key', a).eq('is_secret', false));
+        .in('key', readKeys).eq('is_secret', false));
       if (error) return dbError();
       if (!rows?.length) return new Response('Not found', { status: 404 });
       const byId = new Map<string, Record<string, unknown>>();

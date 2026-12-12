@@ -60,7 +60,7 @@ export function SeoSection(props: SectionProps) {
           { key: 'gaId', label: 'Google Analytics ID (G-…)' },
           { key: 'searchConsoleVerification', label: 'Search Console Verification Code' },
           { key: 'robots', label: 'Robots.txt Rules', type: 'textarea', rows: 3 },
-          { key: 'popularSearches', label: 'Search Settings — Popular Searches (comma separated, shown on the search page)', placeholder: 'floral, mandala, hoodie, tote bag, markers' },
+          { key: 'popularSearches', label: 'Search Settings — Popular Searches (comma separated, shown on the search page)', placeholder: 'floral, mandala, capybara, cozy, kids' },
           { key: 'searchSynonyms', label: 'Search Settings — Extra Synonyms (one per line: word = synonym1, synonym2)', type: 'textarea', rows: 3, placeholder: 'bag = tote, carryall' },
         ]} />
       <div className="a-panel"><h2>SEO Checklist</h2>
@@ -432,14 +432,14 @@ export function SettingsSection(props: SectionProps) {
         { key: 'capybaraHeading', label: 'Capybara Page (/capybara) — Heading (empty = “Capybara Corner”)' },
         { key: 'capybaraIntro', label: 'Capybara Page — Intro Text (empty = default)', type: 'textarea', rows: 3 },
         { key: 'capybaraInstagramUrl', label: 'Capybara Page — Capybara Instagram URL (empty = main Instagram URL)', type: 'url', placeholder: 'https://www.instagram.com/your-capybara-page' },
-        { key: 'capybaraSuppliesVisible', label: 'Capybara Page — Gel Pens & Supplies Shelf: Show? (empty or on = show, off = hide; capybara supplies items appear there automatically)', placeholder: 'on' },
-        { key: 'capybaraSuppliesHeading', label: 'Capybara Page — Gel Pens & Supplies Shelf Heading (empty = “Capybara Gel Pens & Coloring Supplies”)' },
+        { key: 'capybaraSuppliesVisible', label: 'Capybara Page — Gel Pens & Writing Shelf: Show? (empty or on = show, off = hide; gel-pen products from Admin → Capybara Collection appear there)', placeholder: 'on' },
+        { key: 'capybaraSuppliesHeading', label: 'Capybara Page — Gel Pens & Writing Shelf Heading (empty = “Capybara Gel Pens & Writing”)' },
         { key: 'homeServicesVisible', label: 'Homepage “What You’ll Find Here” Section — Show? (empty or on = show, off = hide)', placeholder: 'on' },
         { key: 'homeServicesEyebrow', label: 'Homepage Services Section — Small Top Line (empty = default)' },
         { key: 'homeServicesHeading', label: 'Homepage Services Section — Heading (empty = “What You’ll Find Here”)' },
         { key: 'homeServicesIntro', label: 'Homepage Services Section — Intro Text (empty = default)', type: 'textarea', rows: 3 },
         { key: 'homeServicesNote', label: 'Homepage Services Section — Amazon Affiliate Note (empty = default; disclosure line always shows)', type: 'textarea', rows: 3 },
-        { key: 'homeServicesHiddenCards', label: 'Homepage Services Section — Hide Cards (comma list: books, reviews, tshirts, hoodies, supplies, mugs, capybara, blog)', placeholder: 'e.g. mugs, blog' },
+        { key: 'homeServicesHiddenCards', label: 'Homepage Services Section — Hide Cards (comma list: books, reviews, capybara, blog)', placeholder: 'e.g. capybara, blog' },
         { key: 'facebookUrl', label: 'Facebook URL', type: 'url' },
         { key: 'moreWebsiteName', label: 'Footer “Our More Websites” — Website Name (clear to hide)' },
         { key: 'moreWebsiteUrl', label: 'Footer “Our More Websites” — Website URL', type: 'url', placeholder: 'https://teamitcenter.com' },
@@ -462,11 +462,11 @@ export function SettingsSection(props: SectionProps) {
         if (capyUrl && !/^https:\/\/[^\s]+$/.test(capyUrl)) return 'Capybara Instagram URL must start with https://, or be left empty.';
         const capySuppliesVisible = String(v.capybaraSuppliesVisible || '').trim().toLowerCase();
         if (capySuppliesVisible && capySuppliesVisible !== 'on' && capySuppliesVisible !== 'off')
-          return 'Capybara gel pens & supplies shelf visibility must be on, off, or left empty.';
+          return 'Capybara gel pens shelf visibility must be on, off, or left empty.';
         const svcVisible = String(v.homeServicesVisible || '').trim().toLowerCase();
         if (svcVisible && svcVisible !== 'on' && svcVisible !== 'off')
           return 'Homepage services section visibility must be on, off, or left empty.';
-        const svcKeys = ['books', 'reviews', 'tshirts', 'hoodies', 'supplies', 'mugs', 'capybara', 'blog'];
+        const svcKeys = ['books', 'reviews', 'capybara', 'blog'];
         const svcHidden = String(v.homeServicesHiddenCards || '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
         const svcBad = svcHidden.find((k) => !svcKeys.includes(k));
         if (svcBad) return `Unknown services card “${svcBad}”. Use only: ${svcKeys.join(', ')}.`;

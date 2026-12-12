@@ -6,8 +6,8 @@ import { Breadcrumbs, TrackPage } from '@/components/site';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
-  title: 'Search Coloring Books, T-Shirts, Hoodies & Supplies',
-  description: 'Search coloring books, T-shirts, hoodies, coloring supplies, reviews and guides on The Coloring Book Edit.',
+  title: 'Search Coloring Books & Capybara Gifts',
+  description: 'Search coloring books, capybara gifts, reviews and guides on The Coloring Book Edit.',
   robots: { index: false, follow: true },
 };
 
@@ -38,8 +38,8 @@ export default async function Search({ searchParams }: { searchParams: { q?: str
       <section className="section" style={{ paddingTop: 28 }}>
         <div className="section-head"><h1 style={{ fontSize: 42 }}>Search</h1>
           <form action="/search" role="search" style={{ display: 'flex', gap: 10, justifyContent: 'center', marginTop: 20, flexWrap: 'wrap' }}>
-            <input name="q" type="search" defaultValue={q} placeholder="Try: floral, mandala, hoodie, tote bag, markers…"
-              aria-label="Search coloring books, T-shirts, hoodies and supplies" style={{ padding: '13px 20px', borderRadius: 999, border: '1px solid var(--line)', width: 'min(440px,90vw)', fontSize: 16 }} />
+            <input name="q" type="search" defaultValue={q} placeholder="Try: floral, mandala, capybara, cozy, kids…"
+              aria-label="Search coloring books, capybara gifts, reviews and guides" style={{ padding: '13px 20px', borderRadius: 999, border: '1px solid var(--line)', width: 'min(440px,90vw)', fontSize: 16 }} />
             <button className="btn" type="submit">Search</button>
           </form>
           {q && <p style={{ marginTop: 16 }}>{results.length} result(s) for “{q}”</p>}
@@ -51,7 +51,7 @@ export default async function Search({ searchParams }: { searchParams: { q?: str
           </p>
         </div>
         {q && !results.length && (
-          <p style={{ textAlign: 'center' }}>No results yet. Try “floral”, “mandala”, “hoodie”, “tote bag” or browse the <Link href="/collections">collections</Link>.</p>
+          <p style={{ textAlign: 'center' }}>No results yet. Try “floral”, “mandala”, “capybara” or browse the <Link href="/collections">collections</Link>.</p>
         )}
         {SEARCH_GROUPS.map((group) => {
           const items = results.filter((r) => r.group === group);

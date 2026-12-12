@@ -4,7 +4,7 @@ import {
   DB, Book, Article, Category, AffiliateLink, Pin, MediaFile, Subscriber,
   Feedback, AdminUser, AnalyticsEvent,
 } from './types';
-import { SUPPLY_CATEGORY_SLUGS } from './supplies';
+import { parseCapybaraProducts } from './capybara-products';
 
 /**
  * Supabase data layer.
@@ -154,36 +154,21 @@ const mapEvent = (r: Row): AnalyticsEvent => ({
 });
 
 function applySettings(db: DB, rows: Row[]) {
+  const productValues: Record<string, unknown> = {};
   for (const r of rows) {
     if (r.key === 'settings' && r.value) db.settings = { ...db.settings, ...r.value };
     if (r.key === 'appearance' && r.value) db.appearance = { ...db.appearance, ...r.value };
     if (r.key === 'seo' && r.value) db.seo = { ...db.seo, ...r.value };
     if (r.key === 'maintenance') db.maintenance = Boolean(r.value?.enabled);
-    if (r.key === 'supplies' && Array.isArray(r.value)) {
-      const cats = SUPPLY_CATEGORY_SLUGS;
-      db.supplies = r.value
-        .filter((x: Row) => x && typeof x.title === 'string')
-        .map((x: Row) => ({
-          id: s(x.id), title: s(x.title), description: s(x.description),
-          imageUrl: s(x.imageUrl), affiliateLink: s(x.affiliateLink),
-          status: x.status === 'published' ? 'published' as const : 'draft' as const,
-          sortOrder: Number(x.sortOrder) || 0,
-          category: (cats.includes(x.category) ? x.category : 'colored-pencils') as DB['supplies'][number]['category'],
-          searchKeywords: s(x.searchKeywords),
-        }));
-    }
-    if ((r.key === 'tshirts' || r.key === 'hoodies') && Array.isArray(r.value)) {
-      db[r.key as 'tshirts' | 'hoodies'] = r.value
-        .filter((x: Row) => x && typeof x.title === 'string')
-        .map((x: Row) => ({
-          id: s(x.id), title: s(x.title), description: s(x.description),
-          imageUrl: s(x.imageUrl), affiliateLink: s(x.affiliateLink),
-          status: x.status === 'published' ? 'published' as const : 'draft' as const,
-          sortOrder: Number(x.sortOrder) || 0, audience: x.audience === 'men' || x.audience === 'both' ? x.audience as 'men' | 'both' : 'women' as const,
-          searchKeywords: s(x.searchKeywords),
-        }));
-    }
+    // Capybara Collection products. 'capybaraProducts' is the current
+    // key; legacy 'hoodies'/'supplies' rows are still read so the
+    // in-memory migration (lib/capybara-products.ts) can surface the
+    // capybara designs until the first admin save persists the new
+    // key and deletes the legacy ones (owner decision 2026-12-12).
+    if (r.key === 'capybaraProducts' || r.key === 'hoodies' || r.key === 'supplies')
+      productValues[r.key] = r.value;
   }
+  db.capybaraProducts = parseCapybaraProducts(productValues);
 }
 
 /* ---------------- public fetch (server + client) ----------------
@@ -208,7 +193,10 @@ const PUBLIC_COLUMNS = {
   reviews: 'id,book_id,book_slug,title,slug,category,excerpt,content,introduction,overview,key_features,pros,cons,who_should_buy,verdict,seo_title,meta_description,focus_keyword,pin_title,pin_description,author_name,status,published_at,created_at',
   settings: 'key,value',
 } as const;
-const PRODUCT_SETTING_KEYS = ['tshirts', 'hoodies', 'supplies'];
+// Heavy product settings fetched one key at a time. 'hoodies' and
+// 'supplies' are legacy migration sources only (see applySettings);
+// they stop being fetched once the first admin save deletes them.
+const PRODUCT_SETTING_KEYS = ['capybaraProducts', 'hoodies', 'supplies'];
 type PublicVariant = 'base' | 'products';
 const publicCaches: Record<PublicVariant, { at: number; db: DB } | null> = { base: null, products: null };
 const publicInflight: Record<PublicVariant, Promise<DB> | null> = { base: null, products: null };
@@ -365,9 +353,7 @@ async function fetchPublicContentUncached(variant: PublicVariant): Promise<DB> {
         items.map((x) => x.imageUrl?.startsWith('data:')
           ? { ...x, imageUrl: `/api/img/setting/${key}/${encodeURIComponent(x.id)}` }
           : { ...x, imageUrl: normalizeImgUrl(x.imageUrl || '') });
-      db.tshirts = proxify(db.tshirts, 'tshirts');
-      db.hoodies = proxify(db.hoodies, 'hoodies');
-      db.supplies = proxify(db.supplies, 'supplies');
+      db.capybaraProducts = proxify(db.capybaraProducts, 'capybaraProducts');
     }
     return db;
   } catch (e) {
@@ -395,10 +381,10 @@ export async function fetchPublicChrome(): Promise<DB> {
     const [cats, settings] = await Promise.all([
       sb.from('categories').select(PUBLIC_COLUMNS.categories).order('created_at'),
       sb.from('site_settings').select(PUBLIC_COLUMNS.settings)
-        .eq('is_secret', false).not('key', 'in', '(tshirts,hoodies,supplies)'),
+        .eq('is_secret', false).not('key', 'in', '(capybaraProducts,hoodies,supplies)'),
     ]);
     const db = seed;
-    db.books = []; db.articles = []; db.tshirts = []; db.hoodies = []; db.supplies = [];
+    db.books = []; db.articles = []; db.capybaraProducts = [];
     if (cats.data?.length) db.categories = cats.data.map(mapCategory);
     if (settings.data?.length) applySettings(db, settings.data);
     return db;
@@ -520,9 +506,7 @@ export async function fetchAdminDB(): Promise<DB> {
     items.map((x) => x.status === 'published' && x.imageUrl?.startsWith('data:')
       ? { ...x, imageUrl: `/api/img/setting/${key}/${encodeURIComponent(x.id)}` }
       : { ...x, imageUrl: normalizeImgUrl(x.imageUrl || '') });
-  db.tshirts = proxify(db.tshirts, 'tshirts');
-  db.hoodies = proxify(db.hoodies, 'hoodies');
-  db.supplies = proxify(db.supplies, 'supplies');
+  db.capybaraProducts = proxify(db.capybaraProducts, 'capybaraProducts');
   return db;
 }
 
@@ -772,14 +756,21 @@ export async function syncDiff(prev: DB, next: DB): Promise<void> {
   // stored imageUrl for any item still carrying a proxy URL.
   const restoreArtwork = async <T extends { id: string; imageUrl: string }>(key: string, items: T[]): Promise<T[]> => {
     if (!items.some((x) => x.imageUrl?.startsWith('/api/img/'))) return items;
-    const { data, error } = await sb.from('site_settings').select('value').eq('key', key).maybeSingle();
+    // Pre-migration, capybara artwork still lives under the legacy
+    // 'hoodies'/'supplies' keys; read those rows too so a proxified
+    // imageUrl restores to the real stored artwork on first save.
+    const readKeys = key === 'capybaraProducts' ? ['capybaraProducts', 'hoodies', 'supplies'] : [key];
+    const { data, error } = await sb.from('site_settings').select('key,value').in('key', readKeys);
     // Never persist a proxy URL or an empty imageUrl over stored
     // artwork: if the stored artwork cannot be read back, abort the
     // save instead of silently destroying images (2026-12-12: six
     // supplies items lost their artwork this way).
     if (error) throw new Error(`artwork restore failed for ${key}: ${error.message}`);
-    const stored = new Map<string, string>(
-      (Array.isArray(data?.value) ? data.value : []).map((x: Row) => [s(x.id), s(x.imageUrl)]));
+    const stored = new Map<string, string>();
+    for (const row of (data || []) as Row[]) {
+      if (!Array.isArray(row.value)) continue;
+      for (const x of row.value as Row[]) stored.set(s(x.id), s(x.imageUrl));
+    }
     const out: T[] = [];
     for (const x of items) {
       if (!x.imageUrl?.startsWith('/api/img/')) { out.push(x); continue; }
@@ -803,15 +794,21 @@ export async function syncDiff(prev: DB, next: DB): Promise<void> {
     }
     return out;
   };
-  if (JSON.stringify(prev.tshirts) !== JSON.stringify(next.tshirts))
-    settingRows.push({ key: 'tshirts', value: (await restoreArtwork('tshirts', next.tshirts)).slice(0, 60) /* 30 Women + 30 Men */, is_secret: false });
-  if (JSON.stringify(prev.hoodies) !== JSON.stringify(next.hoodies))
-    settingRows.push({ key: 'hoodies', value: (await restoreArtwork('hoodies', next.hoodies)).slice(0, 30), is_secret: false });
-  if (JSON.stringify(prev.supplies) !== JSON.stringify(next.supplies))
-    settingRows.push({ key: 'supplies', value: (await restoreArtwork('supplies', next.supplies)).slice(0, 120) /* 30 per subcategory x 4 */, is_secret: false });
+  const capybaraChanged = JSON.stringify(prev.capybaraProducts) !== JSON.stringify(next.capybaraProducts);
+  if (capybaraChanged)
+    settingRows.push({ key: 'capybaraProducts', value: (await restoreArtwork('capybaraProducts', next.capybaraProducts)).slice(0, 240) /* 30 per kind x 8 kinds */, is_secret: false });
   if (settingRows.length) {
     const { error } = await sb.from('site_settings').upsert(settingRows, { onConflict: 'key' });
     if (error) errors.push(`site_settings: ${error.message}`);
+  }
+  // Section-removal cleanup (owner decision 2026-12-12): once the
+  // Capybara Collection list is persisted under 'capybaraProducts',
+  // the legacy T-Shirts/Hoodies/Supplies settings rows are deleted so
+  // the removed sections leave no data behind. Best-effort: a failed
+  // delete is ignored (the rows are simply never read again once
+  // 'capybaraProducts' exists) and retried on the next product save.
+  if (capybaraChanged && !errors.length) {
+    await sb.from('site_settings').delete().in('key', ['tshirts', 'hoodies', 'supplies']);
   }
 
   // New activity entries only.

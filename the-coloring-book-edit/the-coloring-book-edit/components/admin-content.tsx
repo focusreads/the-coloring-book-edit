@@ -1,9 +1,8 @@
 'use client';
 import Link from 'next/link';
 import { useState } from 'react';
-import { DB, Book, Article, Category, AffiliateLink, MediaFile, Pin, TShirt, Supply, SupplyCategory, uid, slugify, hiddenCategorySlugs, audienceMatches, audienceLabel, normalizeAudience } from '@/lib/types';
-import { MAX_TSHIRTS } from '@/lib/tshirts';
-import { MAX_SUPPLIES_PER_CATEGORY, SUPPLY_CATEGORIES, supplyCategoryLabel } from '@/lib/supplies';
+import { DB, Book, Article, Category, AffiliateLink, MediaFile, Pin, uid, slugify, hiddenCategorySlugs } from '@/lib/types';
+import { CAPYBARA_KINDS, MAX_CAPYBARA_PER_KIND, capybaraKindLabel, type CapybaraProduct } from '@/lib/capybara-products';
 import { logActivity } from '@/lib/store';
 import { compressImageFile } from '@/lib/image';
 import { EntityForm, SearchBar, badge, useConfirm } from './admin-ui';
@@ -398,307 +397,48 @@ export function PinterestSection({ db, update, notify }: SectionProps) {
   );
 }
 
-/* ---------------- T-Shirts (stored in site_settings JSON, key 'tshirts') ---------------- */
-export function TShirtsSection({ db, update, notify }: SectionProps) {
+/* ---------------- Capybara Collection (site_settings JSON, key 'capybaraProducts') ----------------
+ * Owner decision 2026-12-12: T-Shirts/Hoodies/Supplies admin sections
+ * were removed. Capybara designs from Hoodies/Supplies appear here
+ * pre-migrated (lib/capybara-products.ts); the first save persists
+ * 'capybaraProducts' and deletes the legacy settings keys (see
+ * syncDiff in lib/data.ts). T-Shirts live on wildwayprints.com now. */
+export function CapybaraSection({ db, update, notify }: SectionProps) {
   const confirm = useConfirm();
-  const [q, setQ] = useState(''); const [editing, setEditing] = useState<TShirt | null>(null);
-  const list = [...db.tshirts]
-    .sort((a, b) => a.sortOrder - b.sortOrder || a.title.localeCompare(b.title))
-    .filter((x) => x.title.toLowerCase().includes(q.toLowerCase()));
-  const womenCount = db.tshirts.filter((x) => audienceMatches(x.audience, 'women')).length;
-  const menCount = db.tshirts.filter((x) => audienceMatches(x.audience, 'men')).length;
-  const atCap = womenCount >= MAX_TSHIRTS && menCount >= MAX_TSHIRTS;
-  const blank = (): TShirt => ({
-    id: uid(), title: '', description: '', imageUrl: '', affiliateLink: '',
-    status: 'draft', sortOrder: db.tshirts.length + 1, audience: 'women',
+  const [q, setQ] = useState(''); const [editing, setEditing] = useState<CapybaraProduct | null>(null);
+  const list = [...db.capybaraProducts]
+    .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0) || a.name.localeCompare(b.name))
+    .filter((x) => `${x.name} ${capybaraKindLabel(x.kind)}`.toLowerCase().includes(q.toLowerCase()));
+  const counts = CAPYBARA_KINDS.map((k) => ({ ...k, n: db.capybaraProducts.filter((x) => x.kind === k.slug).length }));
+  const atCap = counts.every((k) => k.n >= MAX_CAPYBARA_PER_KIND);
+  const blank = (): CapybaraProduct => ({
+    id: uid(), name: '', description: '', imageUrl: '', amazonUrl: '',
+    status: 'draft', sortOrder: db.capybaraProducts.length + 1, kind: 'plush', searchKeywords: '',
   });
   const save = (v: Record<string, unknown>) => {
-    const tee = { ...(editing as TShirt), ...v, sortOrder: Number(v.sortOrder) || 0,
-      audience: normalizeAudience(String(v.audience || '')) } as TShirt;
-    for (const page of ['women', 'men'] as const) {
-      if (!audienceMatches(tee.audience, page)) continue;
-      const audienceCount = db.tshirts.filter((x) => x.id !== tee.id && audienceMatches(x.audience, page)).length;
-      if (audienceCount >= MAX_TSHIRTS) return `Maximum ${MAX_TSHIRTS} T-shirts on the ${page === 'men' ? 'Men' : 'Women'} page. Delete or replace an existing design first.`;
-    }
-    if (tee.affiliateLink) {
-      let ok = false;
-      try {
-        const u = new URL(tee.affiliateLink);
-        ok = /(^|\.)amazon\.com$/i.test(u.hostname) && u.searchParams.has('tag');
-      } catch { ok = false; }
-      if (!ok) return 'Affiliate link must be a full amazon.com SiteStripe Special Link containing tag= (your Associates ID).';
-    }
-    if (tee.status === 'published' && !tee.affiliateLink) {
-      return 'Add the Amazon affiliate Special Link before publishing, or save as draft.';
-    }
+    const kinds = CAPYBARA_KINDS.map((k) => k.slug);
+    const item = { ...(editing as CapybaraProduct), ...v, sortOrder: Number(v.sortOrder) || 0,
+      name: String(v.name || '').trim(),
+      kind: kinds.includes(String(v.kind)) ? String(v.kind) : 'other',
+      status: (v.status === 'published' || v.status === 'hidden' ? v.status : 'draft') as CapybaraProduct['status'],
+    } as CapybaraProduct;
+    if (!item.name) return 'A product name is required.';
+    const kindCount = db.capybaraProducts.filter((x) => x.id !== item.id && x.kind === item.kind).length;
+    if (kindCount >= MAX_CAPYBARA_PER_KIND) return `Maximum ${MAX_CAPYBARA_PER_KIND} items on the ${capybaraKindLabel(item.kind)} shelf. Delete or replace an existing item first.`;
+    if (!item.amazonUrl) return 'An Amazon affiliate Special Link is required (https://www.amazon.com/… with tag=). Save as draft after adding it.';
+    let ok = false;
+    try {
+      const u = new URL(item.amazonUrl);
+      ok = u.protocol === 'https:' && /(^|\.)amazon\.com$/i.test(u.hostname) && u.searchParams.has('tag');
+    } catch { ok = false; }
+    if (!ok) return 'Amazon link must be a full https://www.amazon.com SiteStripe Special Link containing tag= (your Associates ID).';
     update((d) => logActivity({
       ...d,
-      tshirts: d.tshirts.some((x) => x.id === tee.id)
-        ? d.tshirts.map((x) => x.id === tee.id ? tee : x)
-        : [...d.tshirts, tee],
-    }, `T-Shirt saved: ${tee.title}`));
-    setEditing(null); notify(`T-Shirt saved as ${tee.status}: ${tee.title}`);
-  };
-  const onImageFile = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]; if (!file || !editing) return;
-    if (!file.type.startsWith('image/')) { notify('Only image files are allowed.'); return; }
-    if (file.size > 8000000) { notify('Image is larger than 8 MB. Please use a smaller file.'); return; }
-    // Auto-compress before saving: base64 rows must stay small or pages load slowly.
-    compressImageFile(file).then(({ dataUrl, size, type }) => {
-      const item: MediaFile = {
-        id: uid(), name: file.name, folder: 'Website Assets',
-        alt: editing.title || file.name.replace(/\.[^.]+$/, '').replace(/[-_]/g, ' '),
-        size, type, dataUrl,
-        uploadedAt: new Date().toISOString().slice(0, 10),
-      };
-      update((d) => logActivity({ ...d, media: [item, ...d.media] }, `Media uploaded: ${file.name}`));
-      setEditing({ ...editing, imageUrl: dataUrl });
-      notify('Design image uploaded and added to the Media Library. Use only artwork you are authorized to use — never copied Amazon images.');
-    }).catch((e) => notify(e instanceof Error ? e.message : 'Could not read that image file.'));
-  };
-  return (
-    <div className="a-panel">
-      <h2>T-Shirts</h2>
-      <p className="hint">
-        Women page: {womenCount}/{MAX_TSHIRTS} designs. Men page: {menCount}/{MAX_TSHIRTS} designs.
-        Real designs only, with a legitimate Amazon SiteStripe Special Link containing your tag=.
-        No prices or ratings are shown. Stored in site settings — no extra setup needed.
-      </p>
-      <div className="a-row" style={{ marginBottom: 16 }}>
-        <SearchBar value={q} onChange={setQ} placeholder="Search T-shirts…" />
-        <button className="a-btn" disabled={atCap}
-          onClick={() => atCap
-            ? notify(`Both T-shirt pages are full (${MAX_TSHIRTS} each). Delete or replace an existing design first.`)
-            : setEditing(blank())}>
-          + Add New T-Shirt
-        </button>
-        {atCap && <span className="a-badge amber">Both pages full — {MAX_TSHIRTS} each</span>}
-      </div>
-      {editing && (
-        <div className="a-panel" style={{ background: '#171B24' }}>
-          <h3 style={{ marginBottom: 8 }}>{db.tshirts.some((x) => x.id === editing.id) ? 'Edit T-Shirt' : 'Add New T-Shirt'}</h3>
-          <EntityForm initial={{ ...editing }} externalValues={{ imageUrl: editing.imageUrl }} onCancel={() => setEditing(null)} saveLabel="Save T-Shirt"
-            onSave={(v) => save(v)} fields={[
-              { key: 'title', label: 'T-Shirt Title', required: true },
-              { key: 'description', label: 'Short Description', type: 'textarea', rows: 3, required: true },
-              { key: 'imageUrl', label: 'Design Image URL (original/authorized artwork only)', placeholder: 'https://… or upload below' },
-              { key: 'affiliateLink', label: 'Amazon Affiliate Special Link (must contain tag=)', type: 'url', placeholder: 'https://www.amazon.com/…&tag=yourtag-20' },
-              { key: 'audience', label: 'Audience Page', type: 'select', options: [{ value: 'women', label: 'Women' }, { value: 'men', label: 'Men' }, { value: 'both', label: 'Both (Women & Men)' }] },
-              { key: 'searchKeywords', label: 'Search Keywords (extra words customers may type, comma separated)', placeholder: 'e.g. wildflower, cottagecore, gift for mom' },
-              { key: 'status', label: 'Publication Status', type: 'select', options: ['draft', 'published'] },
-              { key: 'sortOrder', label: 'Sort Order (1 = first)', type: 'number' },
-            ]} />
-          <div className="a-form" style={{ marginTop: 6 }}>
-            <div>
-              <label>Or Upload Design Image (max 1.5 MB)</label>
-              <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={onImageFile} />
-            </div>
-            {editing.imageUrl && (
-              <div>
-                <label>Current Image</label>
-                <div className="a-thumb" style={{ maxWidth: 180 }}><img src={editing.imageUrl} alt={editing.title || 'T-Shirt design'} /></div>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-      <div className="a-table-wrap"><table className="a-table">
-        <thead><tr><th>Design</th><th>Title</th><th>Audience</th><th>Order</th><th>Status</th><th>Amazon Link</th><th>Actions</th></tr></thead>
-        <tbody>{list.map((tee) => (
-          <tr key={tee.id}>
-            <td><div className="a-cover">{tee.imageUrl ? <img src={tee.imageUrl} alt="" /> : '👕'}</div></td>
-            <td><strong>{tee.title}</strong><br /><small style={{ color: '#A0A6B2' }}>{tee.description}</small></td>
-            <td>{audienceLabel(tee.audience)}</td>
-            <td>{tee.sortOrder}</td><td>{badge(tee.status)}</td>
-            <td>{tee.affiliateLink ? badge('active') : <span className="a-badge amber">No link yet</span>}</td>
-            <td><div className="a-row">
-              <button className="a-btn dark small" onClick={() => setEditing({ ...tee, audience: normalizeAudience(tee.audience) })}>Edit</button>
-              <button className="a-btn dark small" onClick={() => {
-                if (tee.status !== 'published' && !tee.affiliateLink) { notify('Add the Amazon affiliate Special Link before publishing.'); return; }
-                update((d) => ({ ...d, tshirts: d.tshirts.map((x) => x.id === tee.id ? { ...x, status: x.status === 'published' ? 'draft' as const : 'published' as const } : x) }));
-                notify(tee.status === 'published' ? 'T-Shirt unpublished.' : 'T-Shirt published.');
-              }}>{tee.status === 'published' ? 'Unpublish' : 'Publish'}</button>
-              <button className="a-btn danger small" onClick={() => confirm({
-                title: 'Delete this T-Shirt?',
-                message: `“${tee.title}” will be permanently deleted. This cannot be undone.`,
-                onConfirm: () => { update((d) => ({ ...d, tshirts: d.tshirts.filter((x) => x.id !== tee.id) })); notify('T-Shirt deleted.'); },
-              })}>Delete</button>
-            </div></td>
-          </tr>))}
-        </tbody></table></div>
-      {!list.length && <p style={{ color: '#A0A6B2', marginTop: 14 }}>
-        No T-shirts yet. Add your first real design with its Amazon SiteStripe link — the public page shows an honest empty state until one is published.
-      </p>}
-    </div>
-  );
-}
-
-/* ---------------- Hoodies (stored in site_settings JSON, key 'hoodies') ---------------- */
-export function HoodiesSection({ db, update, notify }: SectionProps) {
-  const confirm = useConfirm();
-  const [q, setQ] = useState(''); const [editing, setEditing] = useState<TShirt | null>(null);
-  const list = [...db.hoodies]
-    .sort((a, b) => a.sortOrder - b.sortOrder || a.title.localeCompare(b.title))
-    .filter((x) => x.title.toLowerCase().includes(q.toLowerCase()));
-  const atCap = db.hoodies.length >= MAX_TSHIRTS;
-  const blank = (): TShirt => ({
-    id: uid(), title: '', description: '', imageUrl: '', affiliateLink: '',
-    status: 'draft', sortOrder: db.hoodies.length + 1, audience: 'women',
-  });
-  const save = (v: Record<string, unknown>) => {
-    const hoodie = { ...(editing as TShirt), ...v, sortOrder: Number(v.sortOrder) || 0, audience: normalizeAudience(String(v.audience || '')) } as TShirt;
-    const isNew = !db.hoodies.some((x) => x.id === hoodie.id);
-    if (isNew && atCap) return `Maximum ${MAX_TSHIRTS} Hoodies on one page. Delete or replace an existing design first.`;
-    if (hoodie.affiliateLink) {
-      let ok = false;
-      try {
-        const u = new URL(hoodie.affiliateLink);
-        ok = /(^|\.)amazon\.com$/i.test(u.hostname) && u.searchParams.has('tag');
-      } catch { ok = false; }
-      if (!ok) return 'Affiliate link must be a full amazon.com SiteStripe Special Link containing tag= (your Associates ID).';
-    }
-    if (hoodie.status === 'published' && !hoodie.affiliateLink) {
-      return 'Add the Amazon affiliate Special Link before publishing, or save as draft.';
-    }
-    update((d) => logActivity({
-      ...d,
-      hoodies: d.hoodies.some((x) => x.id === hoodie.id)
-        ? d.hoodies.map((x) => x.id === hoodie.id ? hoodie : x)
-        : [...d.hoodies, hoodie].slice(0, MAX_TSHIRTS),
-    }, `Hoodie saved: ${hoodie.title}`));
-    setEditing(null); notify(`Hoodie saved as ${hoodie.status}: ${hoodie.title}`);
-  };
-  const onImageFile = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]; if (!file || !editing) return;
-    if (!file.type.startsWith('image/')) { notify('Only image files are allowed.'); return; }
-    if (file.size > 8000000) { notify('Image is larger than 8 MB. Please use a smaller file.'); return; }
-    // Auto-compress before saving: base64 rows must stay small or pages load slowly.
-    compressImageFile(file).then(({ dataUrl, size, type }) => {
-      const item: MediaFile = {
-        id: uid(), name: file.name, folder: 'Website Assets',
-        alt: editing.title || file.name.replace(/\.[^.]+$/, '').replace(/[-_]/g, ' '),
-        size, type, dataUrl,
-        uploadedAt: new Date().toISOString().slice(0, 10),
-      };
-      update((d) => logActivity({ ...d, media: [item, ...d.media] }, `Media uploaded: ${file.name}`));
-      setEditing({ ...editing, imageUrl: dataUrl });
-      notify('Design image uploaded and added to the Media Library. Use only artwork you are authorized to use — never copied Amazon images.');
-    }).catch((e) => notify(e instanceof Error ? e.message : 'Could not read that image file.'));
-  };
-  return (
-    <div className="a-panel">
-      <h2>Hoodies</h2>
-      <p className="hint">
-        One page, maximum {MAX_TSHIRTS} designs ({db.hoodies.length}/{MAX_TSHIRTS} added).
-        Real designs only, with a legitimate Amazon SiteStripe Special Link containing your tag=.
-        No prices or ratings are shown. Stored in site settings — no extra setup needed.
-      </p>
-      <div className="a-row" style={{ marginBottom: 16 }}>
-        <SearchBar value={q} onChange={setQ} placeholder="Search Hoodies…" />
-        <button className="a-btn" disabled={atCap}
-          onClick={() => atCap
-            ? notify(`Maximum ${MAX_TSHIRTS} Hoodies reached. Delete or replace an existing design first.`)
-            : setEditing(blank())}>
-          + Add New Hoodie
-        </button>
-        {atCap && <span className="a-badge amber">Page full — {MAX_TSHIRTS}/{MAX_TSHIRTS}</span>}
-      </div>
-      {editing && (
-        <div className="a-panel" style={{ background: '#171B24' }}>
-          <h3 style={{ marginBottom: 8 }}>{db.hoodies.some((x) => x.id === editing.id) ? 'Edit Hoodie' : 'Add New Hoodie'}</h3>
-          <EntityForm initial={{ ...editing }} externalValues={{ imageUrl: editing.imageUrl }} onCancel={() => setEditing(null)} saveLabel="Save Hoodie"
-            onSave={(v) => save(v)} fields={[
-              { key: 'title', label: 'Hoodie Title', required: true },
-              { key: 'description', label: 'Short Description', type: 'textarea', rows: 3, required: true },
-              { key: 'imageUrl', label: 'Design Image URL (original/authorized artwork only)', placeholder: 'https://… or upload below' },
-              { key: 'affiliateLink', label: 'Amazon Affiliate Special Link (must contain tag=)', type: 'url', placeholder: 'https://www.amazon.com/…&tag=yourtag-20' },
-              { key: 'audience', label: 'Audience Page', type: 'select', options: [{ value: 'women', label: 'Women' }, { value: 'men', label: 'Men' }, { value: 'both', label: 'Both (Women & Men)' }] },
-              { key: 'searchKeywords', label: 'Search Keywords (extra words customers may type, comma separated)', placeholder: 'e.g. wildflower, cottagecore, gift for mom' },
-              { key: 'status', label: 'Publication Status', type: 'select', options: ['draft', 'published'] },
-              { key: 'sortOrder', label: 'Sort Order (1 = first)', type: 'number' },
-            ]} />
-          <div className="a-form" style={{ marginTop: 6 }}>
-            <div>
-              <label>Or Upload Design Image (max 1.5 MB)</label>
-              <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={onImageFile} />
-            </div>
-            {editing.imageUrl && (
-              <div>
-                <label>Current Image</label>
-                <div className="a-thumb" style={{ maxWidth: 180 }}><img src={editing.imageUrl} alt={editing.title || 'Hoodie design'} /></div>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-      <div className="a-table-wrap"><table className="a-table">
-        <thead><tr><th>Design</th><th>Title</th><th>Audience</th><th>Order</th><th>Status</th><th>Amazon Link</th><th>Actions</th></tr></thead>
-        <tbody>{list.map((hoodie) => (
-          <tr key={hoodie.id}>
-            <td><div className="a-cover">{hoodie.imageUrl ? <img src={hoodie.imageUrl} alt="" /> : '🧥'}</div></td>
-            <td><strong>{hoodie.title}</strong><br /><small style={{ color: '#A0A6B2' }}>{hoodie.description}</small></td>
-            <td>{audienceLabel(hoodie.audience)}</td>
-            <td>{hoodie.sortOrder}</td><td>{badge(hoodie.status)}</td>
-            <td>{hoodie.affiliateLink ? badge('active') : <span className="a-badge amber">No link yet</span>}</td>
-            <td><div className="a-row">
-              <button className="a-btn dark small" onClick={() => setEditing({ ...hoodie, audience: normalizeAudience(hoodie.audience) })}>Edit</button>
-              <button className="a-btn dark small" onClick={() => {
-                if (hoodie.status !== 'published' && !hoodie.affiliateLink) { notify('Add the Amazon affiliate Special Link before publishing.'); return; }
-                update((d) => ({ ...d, hoodies: d.hoodies.map((x) => x.id === hoodie.id ? { ...x, status: x.status === 'published' ? 'draft' as const : 'published' as const } : x) }));
-                notify(hoodie.status === 'published' ? 'Hoodie unpublished.' : 'Hoodie published.');
-              }}>{hoodie.status === 'published' ? 'Unpublish' : 'Publish'}</button>
-              <button className="a-btn danger small" onClick={() => confirm({
-                title: 'Delete this Hoodie?',
-                message: `“${hoodie.title}” will be permanently deleted. This cannot be undone.`,
-                onConfirm: () => { update((d) => ({ ...d, hoodies: d.hoodies.filter((x) => x.id !== hoodie.id) })); notify('Hoodie deleted.'); },
-              })}>Delete</button>
-            </div></td>
-          </tr>))}
-        </tbody></table></div>
-      {!list.length && <p style={{ color: '#A0A6B2', marginTop: 14 }}>
-        No Hoodies yet. Add your first real design with its Amazon SiteStripe link — the public page shows an honest empty state until one is published.
-      </p>}
-    </div>
-  );
-}
-
-/* ---------------- Coloring Supplies (site_settings JSON, key 'supplies') ---------------- */
-export function SuppliesSection({ db, update, notify }: SectionProps) {
-  const confirm = useConfirm();
-  const [q, setQ] = useState(''); const [editing, setEditing] = useState<Supply | null>(null);
-  const list = [...db.supplies]
-    .sort((a, b) => a.sortOrder - b.sortOrder || a.title.localeCompare(b.title))
-    .filter((x) => x.title.toLowerCase().includes(q.toLowerCase()));
-  const counts = SUPPLY_CATEGORIES.map((c) => ({ ...c, n: db.supplies.filter((x) => x.category === c.slug).length }));
-  const atCap = counts.every((c) => c.n >= MAX_SUPPLIES_PER_CATEGORY);
-  const blank = (): Supply => ({
-    id: uid(), title: '', description: '', imageUrl: '', affiliateLink: '',
-    status: 'draft', sortOrder: db.supplies.length + 1, category: 'tote-bags',
-  });
-  const save = (v: Record<string, unknown>) => {
-    const cats = SUPPLY_CATEGORIES.map((c) => c.slug) as string[];
-    const item = { ...(editing as Supply), ...v, sortOrder: Number(v.sortOrder) || 0,
-      category: (cats.includes(String(v.category)) ? v.category : 'tote-bags') as SupplyCategory } as Supply;
-    const catCount = db.supplies.filter((x) => x.id !== item.id && x.category === item.category).length;
-    if (catCount >= MAX_SUPPLIES_PER_CATEGORY) return `Maximum ${MAX_SUPPLIES_PER_CATEGORY} items on the ${supplyCategoryLabel(item.category)} page. Delete or replace an existing item first.`;
-    if (item.affiliateLink) {
-      let ok = false;
-      try {
-        const u = new URL(item.affiliateLink);
-        ok = /(^|\.)amazon\.com$/i.test(u.hostname) && u.searchParams.has('tag');
-      } catch { ok = false; }
-      if (!ok) return 'Affiliate link must be a full amazon.com SiteStripe Special Link containing tag= (your Associates ID).';
-    }
-    if (item.status === 'published' && !item.affiliateLink) {
-      return 'Add the Amazon affiliate Special Link before publishing, or save as draft.';
-    }
-    update((d) => logActivity({
-      ...d,
-      supplies: d.supplies.some((x) => x.id === item.id)
-        ? d.supplies.map((x) => x.id === item.id ? item : x)
-        : [...d.supplies, item],
-    }, `Coloring Supply saved: ${item.title}`));
-    setEditing(null); notify(`Supply saved as ${item.status}: ${item.title}`);
+      capybaraProducts: d.capybaraProducts.some((x) => x.id === item.id)
+        ? d.capybaraProducts.map((x) => x.id === item.id ? item : x)
+        : [...d.capybaraProducts, item],
+    }, `Capybara product saved: ${item.name}`));
+    setEditing(null); notify(`Capybara product saved as ${item.status}: ${item.name}`);
   };
   const onImageFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]; if (!file || !editing) return;
@@ -708,7 +448,7 @@ export function SuppliesSection({ db, update, notify }: SectionProps) {
     compressImageFile(file).then(({ dataUrl, size, type }) => {
       const media: MediaFile = {
         id: uid(), name: file.name, folder: 'Website Assets',
-        alt: editing.title || file.name.replace(/\.[^.]+$/, '').replace(/[-_]/g, ' '),
+        alt: editing.name || file.name.replace(/\.[^.]+$/, '').replace(/[-_]/g, ' '),
         size, type, dataUrl,
         uploadedAt: new Date().toISOString().slice(0, 10),
       };
@@ -717,36 +457,41 @@ export function SuppliesSection({ db, update, notify }: SectionProps) {
       notify('Artwork uploaded and added to the Media Library. Use only artwork you are authorized to use — never copied Amazon images.');
     }).catch((e) => notify(e instanceof Error ? e.message : 'Could not read that image file.'));
   };
+  const setStatus = (item: CapybaraProduct, status: CapybaraProduct['status']) => {
+    update((d) => ({ ...d, capybaraProducts: d.capybaraProducts.map((x) => x.id === item.id ? { ...x, status } : x) }));
+    notify(status === 'published' ? 'Capybara product published.' : status === 'hidden' ? 'Capybara product hidden from the website.' : 'Capybara product unpublished.');
+  };
   return (
     <div className="a-panel">
-      <h2>Coloring Supplies</h2>
+      <h2>Capybara Collection</h2>
       <p className="hint">
-        {counts.map((c) => `${c.label}: ${c.n}/${MAX_SUPPLIES_PER_CATEGORY}`).join(' · ')}.
-        Main page lists all supplies together, tote bags first. Real items only, with a legitimate
-        Amazon SiteStripe Special Link containing your tag=. No prices or ratings are shown.
+        {counts.map((k) => `${k.label}: ${k.n}/${MAX_CAPYBARA_PER_KIND}`).join(' · ')}.
+        Every capybara product on the website lives here and shows on the Capybara Collection page
+        under its kind shelf. Real items only, with a legitimate Amazon SiteStripe Special Link
+        containing your tag=. No prices or ratings are shown.
       </p>
       <div className="a-row" style={{ marginBottom: 16 }}>
-        <SearchBar value={q} onChange={setQ} placeholder="Search supplies…" />
+        <SearchBar value={q} onChange={setQ} placeholder="Search capybara products…" />
         <button className="a-btn" disabled={atCap}
           onClick={() => atCap
-            ? notify(`All supply categories are full (${MAX_SUPPLIES_PER_CATEGORY} each). Delete or replace an existing item first.`)
+            ? notify(`All capybara shelves are full (${MAX_CAPYBARA_PER_KIND} each). Delete or replace an existing item first.`)
             : setEditing(blank())}>
-          + Add New Supply
+          + Add New Capybara Product
         </button>
-        {atCap && <span className="a-badge amber">All categories full</span>}
+        {atCap && <span className="a-badge amber">All shelves full</span>}
       </div>
       {editing && (
         <div className="a-panel" style={{ background: '#171B24' }}>
-          <h3 style={{ marginBottom: 8 }}>{db.supplies.some((x) => x.id === editing.id) ? 'Edit Supply' : 'Add New Supply'}</h3>
-          <EntityForm initial={{ ...editing }} externalValues={{ imageUrl: editing.imageUrl }} onCancel={() => setEditing(null)} saveLabel="Save Supply"
+          <h3 style={{ marginBottom: 8 }}>{db.capybaraProducts.some((x) => x.id === editing.id) ? 'Edit Capybara Product' : 'Add New Capybara Product'}</h3>
+          <EntityForm initial={{ ...editing }} externalValues={{ imageUrl: editing.imageUrl }} onCancel={() => setEditing(null)} saveLabel="Save Capybara Product"
             onSave={(v) => save(v)} fields={[
-              { key: 'title', label: 'Supply Title', required: true },
+              { key: 'name', label: 'Product Name', required: true },
               { key: 'description', label: 'Short Description', type: 'textarea', rows: 3, required: true },
               { key: 'imageUrl', label: 'Artwork Image URL (original/authorized artwork only)', placeholder: 'https://… or upload below' },
-              { key: 'affiliateLink', label: 'Amazon Affiliate Special Link (must contain tag=)', type: 'url', placeholder: 'https://www.amazon.com/…&tag=yourtag-20' },
-              { key: 'category', label: 'Category (tote-bags / mugs / plush-gifts / colored-pencils / markers / gel-pens)', type: 'select', options: SUPPLY_CATEGORIES.map((c) => c.slug) },
-              { key: 'searchKeywords', label: 'Search Keywords (extra words customers may type, comma separated)', placeholder: 'e.g. wildflower, cottagecore, gift for mom' },
-              { key: 'status', label: 'Publication Status', type: 'select', options: ['draft', 'published'] },
+              { key: 'amazonUrl', label: 'Amazon Affiliate Special Link (must contain tag=)', type: 'url', placeholder: 'https://www.amazon.com/…&tag=yourtag-20' },
+              { key: 'kind', label: 'Kind (hoodie / mug / plush / gift / gel-pens / tote-bag / tshirt / other)', type: 'select', options: CAPYBARA_KINDS.map((k) => k.slug) },
+              { key: 'searchKeywords', label: 'Search Keywords (extra words customers may type, comma separated)', placeholder: 'e.g. capybara gift, cozy, kawaii' },
+              { key: 'status', label: 'Publication Status (hidden = kept in admin, not shown on website)', type: 'select', options: ['draft', 'published', 'hidden'] },
               { key: 'sortOrder', label: 'Sort Order (1 = first)', type: 'number' },
             ]} />
           <div className="a-form" style={{ marginTop: 6 }}>
@@ -757,38 +502,41 @@ export function SuppliesSection({ db, update, notify }: SectionProps) {
             {editing.imageUrl && (
               <div>
                 <label>Current Image</label>
-                <div className="a-thumb" style={{ maxWidth: 180 }}><img src={editing.imageUrl} alt={editing.title || 'Supply artwork'} /></div>
+                <div className="a-thumb" style={{ maxWidth: 180 }}><img src={editing.imageUrl} alt={editing.name || 'Capybara product artwork'} /></div>
               </div>
             )}
           </div>
         </div>
       )}
       <div className="a-table-wrap"><table className="a-table">
-        <thead><tr><th>Artwork</th><th>Title</th><th>Category</th><th>Order</th><th>Status</th><th>Amazon Link</th><th>Actions</th></tr></thead>
+        <thead><tr><th>Artwork</th><th>Name</th><th>Kind</th><th>Order</th><th>Status</th><th>Amazon Link</th><th>Actions</th></tr></thead>
         <tbody>{list.map((item) => (
           <tr key={item.id}>
-            <td><div className="a-cover">{item.imageUrl ? <img src={item.imageUrl} alt="" /> : '🎨'}</div></td>
-            <td><strong>{item.title}</strong><br /><small style={{ color: '#A0A6B2' }}>{item.description}</small></td>
-            <td>{supplyCategoryLabel(item.category)}</td>
+            <td><div className="a-cover">{item.imageUrl ? <img src={item.imageUrl} alt="" /> : '🦫'}</div></td>
+            <td><strong>{item.name}</strong><br /><small style={{ color: '#A0A6B2' }}>{item.description}</small></td>
+            <td>{capybaraKindLabel(item.kind)}</td>
             <td>{item.sortOrder}</td><td>{badge(item.status)}</td>
-            <td>{item.affiliateLink ? badge('active') : <span className="a-badge amber">No link yet</span>}</td>
+            <td>{item.amazonUrl ? badge('active') : <span className="a-badge amber">No link yet</span>}</td>
             <td><div className="a-row">
               <button className="a-btn dark small" onClick={() => setEditing({ ...item })}>Edit</button>
-              <button className="a-btn dark small" onClick={() => {
-                if (item.status !== 'published' && !item.affiliateLink) { notify('Add the Amazon affiliate Special Link before publishing.'); return; }
-                update((d) => ({ ...d, supplies: d.supplies.map((x) => x.id === item.id ? { ...x, status: x.status === 'published' ? 'draft' as const : 'published' as const } : x) }));
-                notify(item.status === 'published' ? 'Supply unpublished.' : 'Supply published.');
-              }}>{item.status === 'published' ? 'Unpublish' : 'Publish'}</button>
+              {item.status === 'published' ? (
+                <>
+                  <button className="a-btn dark small" onClick={() => setStatus(item, 'draft')}>Unpublish</button>
+                  <button className="a-btn dark small" onClick={() => setStatus(item, 'hidden')}>Hide</button>
+                </>
+              ) : (
+                <button className="a-btn dark small" onClick={() => setStatus(item, 'published')}>{item.status === 'hidden' ? 'Show' : 'Publish'}</button>
+              )}
               <button className="a-btn danger small" onClick={() => confirm({
-                title: 'Delete this Supply?',
-                message: `“${item.title}” will be permanently deleted. This cannot be undone.`,
-                onConfirm: () => { update((d) => ({ ...d, supplies: d.supplies.filter((x) => x.id !== item.id) })); notify('Supply deleted.'); },
+                title: 'Delete this Capybara Product?',
+                message: `“${item.name}” will be permanently deleted. This cannot be undone.`,
+                onConfirm: () => { update((d) => ({ ...d, capybaraProducts: d.capybaraProducts.filter((x) => x.id !== item.id) })); notify('Capybara product deleted.'); },
               })}>Delete</button>
             </div></td>
           </tr>))}
         </tbody></table></div>
       {!list.length && <p style={{ color: '#A0A6B2', marginTop: 14 }}>
-        No supplies yet. Add your first real item with its Amazon SiteStripe link — the public page shows an honest empty state until one is published.
+        No capybara products yet. Add your first real item with its Amazon SiteStripe link — the Capybara Collection page shows an honest empty state until one is published.
       </p>}
     </div>
   );

@@ -1,3 +1,5 @@
+import type { CapybaraProduct } from './capybara-products';
+export type { CapybaraProduct } from './capybara-products';
 export type Status = 'draft' | 'published';
 export interface Category { id: string; name: string; slug: string; description: string; imageUrl: string; seoTitle: string; seoDescription: string; }
 export interface Book {
@@ -23,41 +25,11 @@ export interface Subscriber { id: string; email: string; date: string; consent: 
 export interface Feedback { id: string; name: string; email: string; subject: string; message: string; date: string; status: 'new' | 'read' | 'replied'; kind: string; }
 export interface AdminUser { id: string; name: string; email: string; role: 'Super Admin' | 'Editor' | 'Author'; status: 'active' | 'invited' | 'disabled'; }
 export interface AnalyticsEvent { id: string; type: 'pageview' | 'amazon_click'; path: string; label: string; source: string; date: string; }
-export interface TShirt {
-  id: string; title: string; description: string;
-  /** Original/authorized artwork only — never a copied Amazon image. */
-  imageUrl: string;
-  /** Legitimate Amazon Special Link from SiteStripe (must contain tag=). */
-  affiliateLink: string;
-  status: Status; sortOrder: number; audience?: Audience;
-  /** Admin-managed extra words customers may search for this design. */
-  searchKeywords?: string;
-}
-export type Audience = 'women' | 'men' | 'both';
-/** Missing/legacy audience values default to Women (existing data). */
-export const normalizeAudience = (a?: string): Audience =>
-  a === 'men' || a === 'both' ? a : 'women';
-/** True when an item belongs on the given Women/Men page ('both' = both). */
-export const audienceMatches = (a: string | undefined, page: 'women' | 'men'): boolean => {
-  const v = normalizeAudience(a);
-  return v === 'both' || v === page;
-};
-export const audienceLabel = (a?: string): string =>
-  normalizeAudience(a) === 'both' ? 'Women & Men' : normalizeAudience(a) === 'men' ? 'Men' : 'Women';
-export type SupplyCategory = 'colored-pencils' | 'markers' | 'gel-pens' | 'tote-bags' | 'mugs' | 'plush-gifts';
-export interface Supply {
-  id: string; title: string; description: string;
-  /** Original/authorized artwork only — never a copied Amazon image. */
-  imageUrl: string;
-  /** Legitimate Amazon Special Link from SiteStripe (must contain tag=). */
-  affiliateLink: string;
-  status: Status; sortOrder: number; category: SupplyCategory;
-  /** Admin-managed extra words customers may search for this item. */
-  searchKeywords?: string;
-}
 export interface DB {
   books: Book[]; categories: Category[]; articles: Article[]; affiliateLinks: AffiliateLink[];
-  tshirts: TShirt[]; hoodies: TShirt[]; supplies: Supply[];
+  /** Capybara Collection products (lib/capybara-products.ts). The old
+   *  T-Shirts/Hoodies/Supplies sections were removed 2026-12-12. */
+  capybaraProducts: CapybaraProduct[];
   pins: Pin[]; boards: string[]; media: MediaFile[]; subscribers: Subscriber[]; feedback: Feedback[];
   users: AdminUser[]; events: AnalyticsEvent[]; activity: { id: string; text: string; date: string }[];
   settings: Record<string, string>; appearance: Record<string, string>; seo: Record<string, string>;

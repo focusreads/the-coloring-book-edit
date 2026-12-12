@@ -65,7 +65,7 @@ export function Header() {
             })}
           </nav>
           <form className={'search-form' + (open ? ' open' : '')} action="/search" role="search">
-            <input name="q" type="search" placeholder="Search books, hoodies, supplies…" aria-label="Search coloring books, T-shirts, hoodies and supplies" />
+            <input name="q" type="search" placeholder="Search books, capybara gifts…" aria-label="Search coloring books, capybara gifts, reviews and guides" />
             <button type="submit" aria-label="Search">Search</button>
           </form>
         </div>
@@ -87,7 +87,7 @@ export function Footer() {
             <h3>The Coloring Book Edit</h3>
             <p>{db.appearance.footerText}</p>
             <p style={{ marginTop: 12 }}><strong>{DISCLOSURE}</strong></p>
-            <p style={{ marginTop: 6 }}>We do Amazon affiliate marketing. Links to books, T-shirts, hoodies and coloring supplies go to Amazon; we may earn a commission at no extra cost to you. <Link href="/affiliate-disclosure">Affiliate Disclosure</Link></p>
+            <p style={{ marginTop: 6 }}>We do Amazon affiliate marketing. Links to books and capybara gifts go to Amazon; we may earn a commission at no extra cost to you. <Link href="/affiliate-disclosure">Affiliate Disclosure</Link></p>
           </div>
           <div>
             <h3>Explore</h3>

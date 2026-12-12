@@ -4,12 +4,11 @@ import Link from 'next/link';
 import { fetchPublicContent } from '@/lib/data';
 import { DISCLOSURE } from '@/lib/seed';
 import { ArticleCard, Breadcrumbs, Newsletter, TrackPage } from '@/components/site';
-import { CAPYBARA_SUPPLIES_CATEGORIES, supplyCategoryLabel, supplyCtaLabel } from '@/lib/supplies';
-import { audienceLabel } from '@/lib/types';
+import { CAPYBARA_KINDS, capybaraKindCta, capybaraKindLabel } from '@/lib/capybara-products';
 
 export const revalidate = 300; // ISR: CDN-cached HTML, refreshed in background (perf fix 2026-12-12)
 export const metadata: Metadata = {
-  title: 'Capybara Collection — Cozy Capybara Plush, T-Shirts, Hoodies, Gel Pens, Mugs & Gifts',
+  title: 'Capybara Collection — Cozy Capybara Plush, Hoodies, Mugs, Gel Pens & Gifts',
   description: 'Our cozy capybara collection: capybara plush and body pillows, cute capybara T-shirts and hoodies for women and men, tote bags, gel pens, mugs and calm gift ideas for capybara lovers.',
   keywords: ['capybara', 'capybara plush', 'cute capybara', 'capybara shirt', 'capybara hoodie', 'capybara gel pens', 'capybara supplies', 'capybara mug', 'capybara gifts', 'capybara collection'],
   alternates: { canonical: '/capybara' },
@@ -111,65 +110,32 @@ export default async function CapybaraPage() {
   const db = await fetchPublicContent({ products: true });
   const { settings } = db;
 
-  // Real, published capybara items only — added in admin, they appear here
-  // automatically when the title/description/keywords mention capybara.
-  // Capybara Collection holds capybara products only — no books here
-  // (owner decision 2026-12-12); books live in their own categories.
-  const apparel = (items: typeof db.tshirts, noun: string): Pick[] => items
-    .filter((x) => x.status === 'published' && x.affiliateLink
-      && hasCapybara(x.title, x.description, x.searchKeywords))
-    .sort((a, b) => a.sortOrder - b.sortOrder || a.title.localeCompare(b.title))
+  // Real, published Capybara Collection products only — managed in
+  // Admin -> Capybara Collection (lib/capybara-products.ts). Capybara
+  // designs that lived in the removed Hoodies/Supplies sections were
+  // migrated into this list (owner decision 2026-12-12). No books
+  // here; books live in their own categories.
+  const products = db.capybaraProducts
+    .filter((x) => x.status === 'published' && x.amazonUrl)
+    .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0) || a.name.localeCompare(b.name));
+  const shelfPicks = (kind: string): Pick[] => products
+    .filter((x) => x.kind === kind)
     .map((x) => ({
-      id: x.id, title: x.title, description: x.description, imageUrl: x.imageUrl,
-      affiliateLink: x.affiliateLink,
-      tag: `${noun} · ${audienceLabel(x.audience)}`,
-      cta: `Check This ${noun} on Amazon`,
+      id: x.id, title: x.name, description: x.description, imageUrl: x.imageUrl,
+      affiliateLink: x.amazonUrl,
+      tag: capybaraKindLabel(x.kind),
+      cta: capybaraKindCta(x.kind),
     }));
-  const tshirts = apparel(db.tshirts, 'T-Shirt');
-  const hoodies = apparel(db.hoodies, 'Hoodie');
-  const supplyPicks = (categories: string[], tag: string | ((category: string) => string), cta: string | ((category: string) => string)): Pick[] => db.supplies
-    .filter((x) => x.status === 'published' && x.affiliateLink && categories.includes(x.category)
-      && hasCapybara(x.title, x.description, x.searchKeywords))
-    .sort((a, b) => a.sortOrder - b.sortOrder || a.title.localeCompare(b.title))
-    .map((x) => ({
-      id: x.id, title: x.title, description: x.description, imageUrl: x.imageUrl,
-      affiliateLink: x.affiliateLink,
-      tag: typeof tag === 'function' ? tag(x.category) : tag,
-      cta: typeof cta === 'function' ? cta(x.category) : cta,
-    }));
-  const bags = supplyPicks(['tote-bags'], 'Tote Bags', 'Check This Bag on Amazon');
-  const mugs = supplyPicks(['mugs'], 'Mugs', 'Check This Mug on Amazon');
-  const plush = supplyPicks(['plush-gifts'], 'Plush & Cozy Gifts', 'Check This Plush on Amazon');
-  // Gel pens, colored pencils, markers — and any future supply category
-  // (see CAPYBARA_SUPPLIES_CATEGORIES) — surface here automatically
-  // when an admin supplies item mentions capybara.
-  const supplies = supplyPicks(
-    CAPYBARA_SUPPLIES_CATEGORIES.map((c) => c.slug),
-    (category) => supplyCategoryLabel(category),
-    (category) => supplyCtaLabel(category),
-  );
   const articles = db.articles.filter((a) => a.status === 'published'
     && hasCapybara(a.title, a.excerpt, a.focusKeyword, a.slug));
-  const totalPicks = tshirts.length + hoodies.length + bags.length + mugs.length + plush.length + supplies.length;
-  const suppliesVisible = (settings.capybaraSuppliesVisible || 'on').trim().toLowerCase() !== 'off';
-  const suppliesHeading = settings.capybaraSuppliesHeading || 'Capybara Gel Pens & Coloring Supplies';
+  const totalPicks = products.length;
+  const gelPensVisible = (settings.capybaraSuppliesVisible || 'on').trim().toLowerCase() !== 'off';
+  const gelPensHeading = settings.capybaraSuppliesHeading || 'Capybara Gel Pens & Writing';
 
   const heading = (!settings.capybaraHeading || settings.capybaraHeading === 'Capybara Corner') ? 'Capybara Collection' : settings.capybaraHeading;
   const intro = settings.capybaraIntro
     || 'Slow down with the world’s calmest animal. Cozy capybara plush, cute T-shirts and hoodies, tote bags, gel pens and mugs for capybara lovers — every capybara pick in one cozy place, curated one careful pick at a time.';
   const instagramUrl = settings.capybaraInstagramUrl || settings.instagramUrl || '';
-
-  const shelves = [
-    { href: '/coloring-supplies/plush-gifts', icon: '🧸', title: 'Plush & Cozy Gifts', text: 'Soft capybara plush and body pillows to cuddle.' },
-    { href: '/t-shirts/women', icon: '👕', title: 'Women T-Shirts', text: 'Cute capybara and cozy animal designs for her.' },
-    { href: '/t-shirts/men', icon: '👕', title: 'Men T-Shirts', text: 'Relaxed capybara and nature designs for him.' },
-    { href: '/hoodies/women', icon: '🧥', title: 'Women Hoodies', text: 'Soft, cozy hoodies for slow evenings.' },
-    { href: '/hoodies/men', icon: '🧥', title: 'Men Hoodies', text: 'Warm nature and animal hoodies for him.' },
-    { href: '/coloring-supplies/tote-bags', icon: '👜', title: 'Tote Bags', text: 'Carry your coloring books in capybara style.' },
-    { href: '/coloring-supplies/mugs', icon: '☕', title: 'Capybara Mugs', text: 'A warm drink beside your coloring book.' },
-    { href: '/coloring-supplies/gel-pens', icon: '🖊️', title: 'Gel Pens & Supplies', text: 'Capybara gel pens and cozy coloring tools.' },
-    { href: '/blog', icon: '🌿', title: 'From the Blog', text: 'Cozy coloring guides and gift ideas to read.' },
-  ];
 
   const pickSection = (eyebrow: string, title: string, picks: Pick[], emptyHref: string, emptyLabel: string) => (
     <section className="section capy-section">
@@ -207,11 +173,14 @@ export default async function CapybaraPage() {
         <Breadcrumbs items={[{ label: 'Capybara Collection' }]} />
 
 
-        {hoodies.length > 0 && pickSection('Cozy layers', 'Capybara Hoodies', hoodies, '/capybara', 'the full collection')}
-        {bags.length > 0 && pickSection('Carry the calm', 'Capybara Tote Bags', bags, '/capybara', 'the full collection')}
-        {mugs.length > 0 && pickSection('Sip the calm', 'Capybara Mugs', mugs, '/capybara', 'the full collection')}
-        {plush.length > 0 && pickSection('Cuddle the calm', 'Capybara Plush & Cozy Gifts', plush, '/capybara', 'the full collection')}
-        {suppliesVisible && supplies.length > 0 && pickSection('Write & color calmly', suppliesHeading, supplies, '/capybara', 'the full collection')}
+        {CAPYBARA_KINDS.map((kind) => {
+          const picks = shelfPicks(kind.slug);
+          if (!picks.length) return null;
+          if (kind.slug === 'gel-pens' && !gelPensVisible) return null;
+          const title = kind.slug === 'gel-pens' ? gelPensHeading : `Capybara ${kind.label}`;
+          return <div key={kind.slug}>{pickSection(kind.eyebrow, title, picks, '/capybara', 'the full collection')}</div>;
+        })}
+        {totalPicks === 0 && pickSection('Cozy finds', 'Capybara Picks', [], '/blog', 'our cozy coloring guides')}
 
         <section className="section capy-section">
           <div className="section-head">

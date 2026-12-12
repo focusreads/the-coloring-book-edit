@@ -1,13 +1,15 @@
-import { audienceLabel, hiddenCategorySlugs, normalizeAudience, type DB } from './types';
+import { hiddenCategorySlugs, type DB } from './types';
+import { capybaraKindLabel } from './capybara-products';
 
 /**
  * Site-wide search index.
  *
- * Indexes every real, published item on the website — books, T-shirts,
- * hoodies, coloring supplies, blog articles/reviews — plus every
- * category/section page, so a section keyword (e.g. "supplies",
- * "tote bag", "kids") returns that section page even before any item
- * is published in it. Results always link to pages on this site only;
+ * Indexes every real, published item on the website — books, Capybara
+ * Collection products, blog articles/reviews — plus every
+ * category/section page, so a section keyword (e.g. "capybara mug",
+ * "kids") returns that section page even before any item is
+ * published in it. (T-Shirts/Hoodies/Supplies sections were removed
+ * 2026-12-12; T-Shirts search lands on the owner's external shop.) Results always link to pages on this site only;
  * no affiliate links are shown in search results. No demo/fake entries:
  * section entries describe real pages, item entries come from the DB.
  */
@@ -15,9 +17,7 @@ import { audienceLabel, hiddenCategorySlugs, normalizeAudience, type DB } from '
 export type SearchGroup =
   | 'Sections & Categories'
   | 'Books'
-  | 'T-Shirts'
-  | 'Hoodies'
-  | 'Coloring Supplies'
+  | 'Capybara Collection'
   | 'Reviews & Guides';
 
 export interface SearchResult {
@@ -105,7 +105,7 @@ export function parseAdminSynonyms(raw?: string): Record<string, string[]> {
 /** Admin-managed popular searches (db.seo.popularSearches, comma separated). */
 export function popularSearches(db: DB): string[] {
   const raw = (db.seo.popularSearches || '').split(',').map((x) => x.trim()).filter(Boolean);
-  return raw.length ? raw.slice(0, 10) : ['floral', 'mandala', 'hoodie', 'tote bag', 'markers', 'cozy', 'kids'];
+  return raw.length ? raw.slice(0, 10) : ['floral', 'mandala', 'capybara', 'capybara mug', 'cozy', 'kids'];
 }
 
 /** Score >0 when every query token (or a synonym) appears; title hits weigh more. */
@@ -127,29 +127,13 @@ export function matchScore(q: string, title: string, body: string, extra?: Recor
 interface SectionDef { title: string; href: string; description: string; keywords: string; tag: string }
 
 const STATIC_SECTIONS: SectionDef[] = [
-  { title: 'Capybara Corner', href: '/capybara', tag: 'Collection', description: 'Cozy capybara coloring books, cute capybara T-shirts and hoodies for women and men, tote bags, gel pens and coloring supplies, mugs and capybara gift ideas.', keywords: 'capybara capybaras cute cozy animal coloring book shirt hoodie tote bag gel pens supplies mug mugs coffee gifts instagram' },
-  { title: 'T-Shirts', href: '/t-shirts', tag: 'Section', description: 'Floral, wildflower, cozy book lover and cat lover T-shirts for women and men.', keywords: 't shirt tshirt tee shirts women men wildflower floral cozy book lover cat lover' },
-  { title: 'Women T-Shirts', href: '/t-shirts/women', tag: 'Section', description: 'Women T-shirts with wildflower, floral, cozy book lover and cat designs.', keywords: 'women woman ladies t shirt tshirt tee floral wildflower cozy cat book lover' },
-  { title: 'Men T-Shirts', href: '/t-shirts/men', tag: 'Section', description: 'Men T-shirts with floral, nature, book lover and cozy designs.', keywords: 'men man male t shirt tshirt tee floral nature book lover cozy' },
-  { title: 'Hoodies', href: '/hoodies', tag: 'Section', description: 'Cozy floral and wildflower hoodies for women and men.', keywords: 'hoodie hoodies sweatshirt women men floral wildflower cozy' },
-  { title: 'Women Hoodies', href: '/hoodies/women', tag: 'Section', description: 'Women floral hoodies — vintage wildflower and boho garden pullovers.', keywords: 'women woman ladies hoodie hoodies floral wildflower boho cozy sweatshirt' },
-  { title: 'Men Hoodies', href: '/hoodies/men', tag: 'Section', description: 'Men hoodies with floral, nature and cozy designs.', keywords: 'men man male hoodie hoodies floral nature cozy sweatshirt' },
-  { title: 'Coloring Supplies', href: '/coloring-supplies', tag: 'Section', description: 'Coloring supplies and cozy tools: tote bags, mugs, colored pencils, markers and gel pens for adult coloring books.', keywords: 'coloring supplies supply tools tote bag bags mug mugs coffee colored pencils markers gel pens' },
-  { title: 'Tote Bags', href: '/coloring-supplies/tote-bags', tag: 'Coloring Supplies', description: 'Floral and book lover tote bags to carry coloring books and supplies.', keywords: 'tote bag bags floral book lover supplies carry' },
-  { title: 'Mugs', href: '/coloring-supplies/mugs', tag: 'Coloring Supplies', description: 'Cozy floral and capybara mugs for coloring breaks and book lovers.', keywords: 'mug mugs coffee tea cup floral cozy book lover gifts' },
-  { title: 'Colored Pencils', href: '/coloring-supplies/colored-pencils', tag: 'Coloring Supplies', description: 'Colored pencils for adult coloring books, floral pages and soft shading.', keywords: 'colored pencils pencil supplies adult coloring floral' },
-  { title: 'Markers', href: '/coloring-supplies/markers', tag: 'Coloring Supplies', description: 'Markers for bold, easy and cozy coloring pages.', keywords: 'markers marker alcohol markers supplies bold easy cozy coloring' },
-  { title: 'Gel Pens', href: '/coloring-supplies/gel-pens', tag: 'Coloring Supplies', description: 'Gel pens for coloring detail, writing and journaling.', keywords: 'gel pens pen writing journaling detail coloring' },
-  { title: 'Blog — Reviews & Guides', href: '/blog', tag: 'Section', description: 'Coloring book guides, reviews, T-shirt and hoodie articles with honest editorial notes.', keywords: 'blog articles guides reviews' },
+  { title: 'Capybara Collection', href: '/capybara', tag: 'Collection', description: 'Cozy capybara plush, hoodies and wearable blankets, mugs, tote bags, gel pens and gift ideas for capybara lovers.', keywords: 'capybara capybaras cute cozy animal plush hoodie wearable blanket tote bag gel pens mug mugs coffee gifts gift set instagram' },
+  { title: 'T-Shirts', href: 'https://wildwayprints.com/', tag: 'Our T-Shirt Shop', description: 'Floral, wildflower, cozy book lover and cat lover T-shirts for women and men — on our T-shirt shop, WildWay Prints.', keywords: 't shirt tshirt tee shirts women men wildflower floral cozy book lover cat lover wildway prints shop' },
+  { title: 'Blog — Reviews & Guides', href: '/blog', tag: 'Section', description: 'Coloring book guides, reviews and cozy gift articles with honest editorial notes.', keywords: 'blog articles guides reviews' },
   { title: 'Book Reviews', href: '/reviews', tag: 'Section', description: 'Honest editorial reviews of adult, floral, cozy, mandala and kids coloring books.', keywords: 'reviews review coloring books adult floral' },
   { title: 'Best Book Collections', href: '/collections', tag: 'Section', description: 'Curated coloring book collections by theme: floral, garden, mandala, cozy and more.', keywords: 'collections best coloring books floral garden gifts' },
   { title: 'Book Comparisons', href: '/comparisons', tag: 'Section', description: 'Side-by-side coloring book comparisons to help you choose.', keywords: 'comparisons compare vs coloring books' },
 ];
-
-const SUPPLY_LABEL: Record<string, string> = {
-  'tote-bags': 'Tote Bags', 'plush-gifts': 'Plush & Cozy Gifts', 'colored-pencils': 'Colored Pencils',
-  markers: 'Markers', 'gel-pens': 'Gel Pens', mugs: 'Mugs',
-};
 
 export function searchSite(db: DB, q: string): SearchResult[] {
   const query = q.trim();
@@ -186,25 +170,12 @@ export function searchSite(db: DB, q: string): SearchResult[] {
       `${b.author} ${b.categorySlug} ${catName(b.categorySlug)} ${b.description} ${b.format} ${b.seoTitle} ${b.metaDescription} coloring book`,
     );
   }
-  // T-shirts & Hoodies (link to their audience page on this site)
-  const apparel = (items: DB['tshirts'], group: SearchGroup, base: string, noun: string) => {
-    for (const x of items) {
-      if (x.status !== 'published') continue;
-      const audience = normalizeAudience(x.audience);
-      add(
-        { group, title: x.title, description: x.description, href: audience === 'both' ? base : `${base}/${audience}`, imageUrl: x.imageUrl || '', tag: `${noun} · ${audienceLabel(x.audience)}` },
-        `${x.description} ${x.searchKeywords || ''} ${audience === 'both' ? 'women men' : audience} ${noun.toLowerCase()}`,
-      );
-    }
-  };
-  apparel(db.tshirts, 'T-Shirts', '/t-shirts', 'T-Shirt');
-  apparel(db.hoodies, 'Hoodies', '/hoodies', 'Hoodie');
-  // Coloring supplies (link to subcategory page)
-  for (const x of db.supplies) {
+  // Capybara Collection products (link to the collection page)
+  for (const x of db.capybaraProducts) {
     if (x.status !== 'published') continue;
     add(
-      { group: 'Coloring Supplies', title: x.title, description: x.description, href: `/coloring-supplies/${x.category}`, imageUrl: x.imageUrl || '', tag: SUPPLY_LABEL[x.category] || 'Coloring Supplies' },
-      `${x.description} ${x.searchKeywords || ''} ${x.category} ${SUPPLY_LABEL[x.category] || ''}`,
+      { group: 'Capybara Collection', title: x.name, description: x.description, href: '/capybara', imageUrl: x.imageUrl || '', tag: capybaraKindLabel(x.kind) },
+      `${x.description} ${x.searchKeywords || ''} capybara ${x.kind} ${capybaraKindLabel(x.kind)}`,
     );
   }
   // Articles & reviews
@@ -216,11 +187,11 @@ export function searchSite(db: DB, q: string): SearchResult[] {
     );
   }
 
-  const groupOrder: SearchGroup[] = ['Sections & Categories', 'Books', 'T-Shirts', 'Hoodies', 'Coloring Supplies', 'Reviews & Guides'];
+  const groupOrder: SearchGroup[] = ['Sections & Categories', 'Books', 'Capybara Collection', 'Reviews & Guides'];
   return results.sort((a, b) =>
     groupOrder.indexOf(a.group) - groupOrder.indexOf(b.group) || b.score - a.score || a.title.localeCompare(b.title));
 }
 
 export const SEARCH_GROUPS: SearchGroup[] = [
-  'Sections & Categories', 'Books', 'T-Shirts', 'Hoodies', 'Coloring Supplies', 'Reviews & Guides',
+  'Sections & Categories', 'Books', 'Capybara Collection', 'Reviews & Guides',
 ];

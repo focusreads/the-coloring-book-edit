@@ -28,11 +28,7 @@ const RELATED_CATEGORIES: Record<string, [string, string][]> = {
     ['Best Book Collections', '/collections'],
   ],
   'colored-pencils-vs-markers': [
-    ['Coloring Supplies', '/coloring-supplies'],
-    ['Colored Pencils', '/coloring-supplies/colored-pencils'],
-    ['Markers', '/coloring-supplies/markers'],
-    ['Gel Pens', '/coloring-supplies/gel-pens'],
-    ['Floral Tote Bags', '/coloring-supplies/tote-bags'],
+    ['Capybara Collection', '/capybara'],
     ['Adult Coloring Books', '/category/adult-coloring-books'],
     ['Mandala Coloring Books', '/category/mandala-coloring-books'],
     ['Kids Coloring Books', '/category/kids-coloring-books'],
@@ -43,30 +39,23 @@ const RELATED_CATEGORIES: Record<string, [string, string][]> = {
     ['Kids Coloring Books', '/category/kids-coloring-books'],
   ],
   'wildflower-t-shirts-for-garden-lovers': [
-    ['Women T-Shirts', '/t-shirts/women'],
-    ['Men T-Shirts', '/t-shirts/men'],
-    ['Our Curated T-Shirts', '/t-shirts'],
+    ['Our T-Shirt Shop', 'https://wildwayprints.com/'],
     ['Floral Coloring Books', '/category/floral-coloring-books'],
     ['Botanical Coloring Books', '/category/botanical-coloring-books'],
     ['Best Book Collections', '/collections'],
   ],
   'cozy-book-lover-t-shirts': [
-    ['Women T-Shirts', '/t-shirts/women'],
-    ['Men T-Shirts', '/t-shirts/men'],
-    ['Our Curated T-Shirts', '/t-shirts'],
+    ['Our T-Shirt Shop', 'https://wildwayprints.com/'],
     ['Cozy Coloring Books', '/category/cozy-coloring-books'],
     ['Best Book Collections', '/collections'],
   ],
   'cozy-floral-hoodies-for-coloring-lovers': [
-    ['Women Hoodies', '/hoodies/women'],
-    ['All Hoodies', '/hoodies'],
+    ['Capybara Collection', '/capybara'],
     ['Floral Coloring Books', '/category/floral-coloring-books'],
     ['Best Book Collections', '/collections'],
   ],
   'cozy-cat-lover-t-shirts': [
-    ['Women T-Shirts', '/t-shirts/women'],
-    ['Men T-Shirts', '/t-shirts/men'],
-    ['Our Curated T-Shirts', '/t-shirts'],
+    ['Our T-Shirt Shop', 'https://wildwayprints.com/'],
     ['Animal Coloring Books', '/category/animal-coloring-books'],
     ['Cozy Coloring Books', '/category/cozy-coloring-books'],
     ['Best Book Collections', '/collections'],
@@ -166,7 +155,7 @@ export default async function ArticlePage({ params }: { params: { slug: string }
             </div>
           )}
           <div className="prose">{renderContent(a.content)}</div>
-          <div className="disclosure"><strong>{DISCLOSURE}</strong> Links to books, T-shirts, hoodies and coloring supplies on this site go to Amazon; we may earn a commission at no extra cost to you.</div>
+          <div className="disclosure"><strong>{DISCLOSURE}</strong> Links to books and capybara gifts on this site go to Amazon; we may earn a commission at no extra cost to you.</div>
           {/* AdSense preparation: renders nothing until a valid ca-pub- ID
               is saved in Admin → Settings. Article pages only. */}
           <AdSenseArticleAds publisherId={settings.adsensePublisherId} slotId={settings.adsenseSlotId} />

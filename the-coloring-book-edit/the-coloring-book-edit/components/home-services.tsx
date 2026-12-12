@@ -11,8 +11,7 @@ import { hiddenCategorySlugs } from '@/lib/types';
  * 'settings' JSON — no SQL): homeServicesVisible ('off' hides the whole
  * section; empty/'on' shows it), homeServicesEyebrow / Heading / Intro /
  * Note (empty = defaults below), and homeServicesHiddenCards (comma
- * separated card keys to hide: books, reviews, tshirts, hoodies,
- * supplies, mugs, capybara, blog).
+ * separated card keys to hide: books, reviews, capybara, blog).
  */
 interface ServiceCard {
   key: string;
@@ -48,43 +47,9 @@ const CARDS: ServiceCard[] = [
     ],
   },
   {
-    key: 'tshirts', motif: '👕', title: 'T-Shirts',
-    text: 'Soft, nature-inspired tees for garden, book and cat lovers — separate shelves for women and men.',
-    href: '/t-shirts', cta: 'Browse T-shirts',
-    chips: [
-      { label: 'Women', href: '/t-shirts/women' },
-      { label: 'Men', href: '/t-shirts/men' },
-    ],
-  },
-  {
-    key: 'hoodies', motif: '🧥', title: 'Cozy Hoodies',
-    text: 'Warm floral and cozy hoodies for slow evenings, reading corners and coloring sessions.',
-    href: '/hoodies', cta: 'Browse hoodies',
-    chips: [
-      { label: 'Women', href: '/hoodies/women' },
-      { label: 'Men', href: '/hoodies/men' },
-    ],
-  },
-  {
-    key: 'supplies', motif: '🎨', title: 'Coloring Supplies & Tote Bags',
-    text: 'The tools that make coloring a pleasure — pencils, markers and gel pens — plus tote bags to carry it all.',
-    href: '/coloring-supplies', cta: 'Browse supplies',
-    chips: [
-      { label: 'Tote Bags', href: '/coloring-supplies/tote-bags' },
-      { label: 'Colored Pencils', href: '/coloring-supplies/colored-pencils' },
-      { label: 'Markers', href: '/coloring-supplies/markers' },
-      { label: 'Gel Pens', href: '/coloring-supplies/gel-pens' },
-    ],
-  },
-  {
-    key: 'mugs', motif: '☕', title: 'Cozy Mugs',
-    text: 'A warm drink beside your coloring book — mugs picked for quiet mornings and cozy desks.',
-    href: '/coloring-supplies/mugs', cta: 'Browse cozy mugs',
-  },
-  {
-    key: 'capybara', motif: '🦫', title: 'Capybara Corner',
-    text: 'Our calm little corner for capybara lovers — cozy capybara finds gathered in one happy place.',
-    href: '/capybara', cta: 'Visit Capybara Corner',
+    key: 'capybara', motif: '🦫', title: 'Capybara Collection',
+    text: 'Our calm little collection for capybara lovers — plush, hoodies, mugs and cozy capybara finds gathered in one happy place.',
+    href: '/capybara', cta: 'Visit the Capybara Collection',
   },
   {
     key: 'blog', motif: '✒️', title: 'Blog Guides',
