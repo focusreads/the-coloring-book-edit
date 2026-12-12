@@ -2,10 +2,10 @@ import Link from 'next/link';
 import { DISCLOSURE } from '@/lib/seed';
 import { fetchPublicContent } from '@/lib/data';
 import { hiddenCategorySlugs } from '@/lib/types';
+import { coloringGuidesOnly, reviewShelf } from '@/lib/blog';
 
 export const revalidate = 300; // ISR: CDN-cached HTML, refreshed in background (perf fix 2026-12-12)
 import { BookCard, ArticleCard, CategoryCard, EmptyState, Newsletter, TrackPage } from '@/components/site';
-import { HomeServices } from '@/components/home-services';
 
 export default async function Home() {
   const db = await fetchPublicContent();
@@ -13,8 +13,8 @@ export default async function Home() {
   const published = books.filter((b) => b.status === 'published');
   const featured = published.filter((b) => b.featured);
   const picks = featured.length ? featured : published.slice(0, 4);
-  const reviews = articles.filter((a) => a.kind === 'review' && a.status === 'published');
-  const guides = articles.filter((a) => a.kind === 'article' && a.status === 'published');
+  const reviews = reviewShelf(articles).slice(0, 6);
+  const guides = coloringGuidesOnly(articles);
   const catName = (slug: string) => categories.find((c) => c.slug === slug)?.name;
   const collections = [
     ['Best Floral Coloring Books', 'floral-coloring-books'],
@@ -44,8 +44,6 @@ export default async function Home() {
         </div>
       </section>
 
-      <HomeServices settings={db.settings} />
-
       <section className="section"><div className="wrap">
         <div className="section-head"><p className="eyebrow">Browse by mood</p><h2>Featured Categories</h2><p>Start with the kind of page you love to color most.</p></div>
         <div className="grid cats">
@@ -64,15 +62,15 @@ export default async function Home() {
       <section className="section"><div className="wrap">
         <div className="section-head"><p className="eyebrow">Collections</p><h2>Popular Book Collections</h2></div>
         <div className="grid cats">
-          {collections.map(([title, slug]) => (
-            <article className="card cat-card" key={slug}>
-              <h3>{title}</h3>
-              {published.filter((b) => b.categorySlug === slug).length
-                ? <p className="desc">{published.filter((b) => b.categorySlug === slug).length} curated pick(s) in this collection so far.</p>
-                : <p className="desc">New picks for this shelf are being curated.</p>}
-              <Link className="btn ghost small card-stretch" href={`/category/${slug}`}>View Collection</Link>
-            </article>
-          ))}
+          {collections
+            .filter(([, slug]) => published.some((b) => b.categorySlug === slug))
+            .map(([title, slug]) => (
+              <article className="card cat-card" key={slug}>
+                <h3>{title}</h3>
+                <p className="desc">{published.filter((b) => b.categorySlug === slug).length} curated pick(s) in this collection so far.</p>
+                <Link className="btn ghost small card-stretch" href={`/category/${slug}`}>View Collection</Link>
+              </article>
+            ))}
         </div>
         <p style={{ textAlign: 'center', marginTop: 28 }}><Link className="btn" href="/collections">See All Collections</Link></p>
       </div></section>
@@ -80,7 +78,10 @@ export default async function Home() {
       <section className="section alt"><div className="wrap">
         <div className="section-head"><p className="eyebrow">Original editorial</p><h2>Latest Book Reviews</h2></div>
         {reviews.length
-          ? <div className="grid">{reviews.map((a) => <ArticleCard key={a.id} article={a} />)}</div>
+          ? <>
+              <div className="grid">{reviews.map((a) => <ArticleCard key={a.id} article={a} />)}</div>
+              <p style={{ textAlign: 'center', marginTop: 28 }}><Link className="btn" href="/reviews">See All Book Reviews</Link></p>
+            </>
           : <EmptyState title="Reviews are on their way">Our first original book reviews are being written now. In the meantime, browse our editor&apos;s picks and coloring guides.</EmptyState>}
       </div></section>
 

@@ -7,6 +7,41 @@ export const ARTICLES_PER_PAGE = 9;
 export const publishedGuides = (articles: Article[]): Article[] =>
   articles.filter((a) => a.kind === 'article' && a.status === 'published');
 
+/**
+ * Article sorting for book-only shelves (fix 2026-12-12): the homepage
+ * "Latest Book Reviews" and "Coloring Guides" sections must never show
+ * T-shirt, hoodie, mug, plush or supplies articles. Product articles are
+ * recognised by their category/slug/title, so new product posts are kept
+ * out of the book shelves automatically.
+ */
+const PRODUCT_PATTERN = /t-?shirt|hoodie|wearable blanket|plush|slipper|mug|gel pen|tote bag|gift[- ]set|crochet|body pillow|squish|keychain/i;
+const GUIDE_SLUG_PATTERN = /^(how-to|what-makes|colored-pencils-vs|how-to-start|beginner)/i;
+
+export const isProductArticle = (a: Article): boolean =>
+  PRODUCT_PATTERN.test(`${a.category} ${a.slug} ${a.title}`);
+
+export const isGuideArticle = (a: Article): boolean =>
+  !isProductArticle(a)
+  && ((a.category || '').trim().toLowerCase() === 'guides' || GUIDE_SLUG_PATTERN.test(a.slug));
+
+/** Editorial articles about actual coloring books (not products, not how-to guides). */
+export const isBookArticle = (a: Article): boolean =>
+  a.kind === 'article' && a.status === 'published' && !isProductArticle(a) && !isGuideArticle(a);
+
+/**
+ * Book Reviews shelf: real review entries when they exist; until then the
+ * editorial book articles serve as the reviews, so the shelf shows books
+ * only — never T-shirts or other products.
+ */
+export const reviewShelf = (articles: Article[]): Article[] => {
+  const reviews = articles.filter((a) => a.kind === 'review' && a.status === 'published');
+  return reviews.length ? reviews : articles.filter(isBookArticle);
+};
+
+/** Coloring Guides shelf: genuine coloring guides only, no product articles. */
+export const coloringGuidesOnly = (articles: Article[]): Article[] =>
+  articles.filter((a) => a.kind === 'article' && a.status === 'published' && isGuideArticle(a));
+
 /** Parse ?page= — returns null for anything that is not a positive integer. */
 export function parseBlogPage(raw: string | string[] | undefined): number | null {
   if (raw === undefined) return 1;
