@@ -97,8 +97,14 @@ export async function generateMetadata({ params }: { params: { slug: string } })
 }
 
 export default async function ArticlePage({ params }: { params: { slug: string } }) {
-  const { articles, books, settings } = await fetchPublicContent();
-  const a = articles.filter((x) => x.kind === 'article' && x.status === 'published').find((x) => x.slug === params.slug);
+  let { articles, books, settings } = await fetchPublicContent();
+  let a = articles.filter((x) => x.kind === 'article' && x.status === 'published').find((x) => x.slug === params.slug);
+  if (!a) {
+    // A just-published article can be missing from this instance's
+    // cached snapshot; refetch fresh once before declaring 404.
+    ({ articles, books, settings } = await fetchPublicContent({ fresh: true }));
+    a = articles.filter((x) => x.kind === 'article' && x.status === 'published').find((x) => x.slug === params.slug);
+  }
   if (!a) notFound();
   const seo = articleSeo(a);
   const base = siteBase();

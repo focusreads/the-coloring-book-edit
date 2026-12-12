@@ -206,10 +206,13 @@ const publicCaches: Record<PublicVariant, { at: number; db: DB } | null> = { bas
 const publicInflight: Record<PublicVariant, Promise<DB> | null> = { base: null, products: null };
 const PUBLIC_TTL_MS = 300_000;
 
-export async function fetchPublicContent(opts?: { products?: boolean }): Promise<DB> {
+export async function fetchPublicContent(opts?: { products?: boolean; fresh?: boolean }): Promise<DB> {
   const variant: PublicVariant = opts?.products ? 'products' : 'base';
   const cached = publicCaches[variant];
-  if (cached && Date.now() - cached.at < PUBLIC_TTL_MS) return cached.db;
+  // fresh=true bypasses the TTL cache: used when a slug is missing from
+  // cached content so a just-published book/article never 404s because
+  // this instance still holds a pre-publish snapshot (2026-12-12).
+  if (!opts?.fresh && cached && Date.now() - cached.at < PUBLIC_TTL_MS) return cached.db;
   if (publicInflight[variant]) return publicInflight[variant]!;
   publicInflight[variant] = fetchPublicContentUncached(variant)
     .then((db) => { publicCaches[variant] = { at: Date.now(), db }; return db; })

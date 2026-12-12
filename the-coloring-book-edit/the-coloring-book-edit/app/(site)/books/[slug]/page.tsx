@@ -19,8 +19,14 @@ export async function generateMetadata({ params }: { params: { slug: string } })
     openGraph: { title: b.title, description: b.description, type: 'article' } };
 }
 export default async function BookPage({ params }: { params: { slug: string } }) {
-  const { books, categories, articles } = await fetchPublicContent();
-  const b = books.find((x) => x.slug === params.slug && x.status === 'published');
+  let { books, categories, articles } = await fetchPublicContent();
+  let b = books.find((x) => x.slug === params.slug && x.status === 'published');
+  if (!b) {
+    // A just-published book can be missing from this instance's cached
+    // snapshot; refetch fresh once before declaring 404.
+    ({ books, categories, articles } = await fetchPublicContent({ fresh: true }));
+    b = books.find((x) => x.slug === params.slug && x.status === 'published');
+  }
   if (!b) notFound();
   const cat = categories.find((c) => c.slug === b.categorySlug);
   const review = articles.find((a) => a.kind === 'review' && a.bookSlug === b.slug);
