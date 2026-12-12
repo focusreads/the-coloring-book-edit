@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { DB, uid } from './types';
 import { seedDB } from './seed';
 import { getSupabase, supabaseConfigured } from './supabase';
-import { fetchAdminDB, fetchPublicContent, ensureSeedContent, syncDiff, insertAnalyticsEvent, PENDING_SEED_ARTICLE_SLUGS } from './data';
+import { fetchAdminDB, fetchPublicChrome, ensureSeedContent, syncDiff, insertAnalyticsEvent, PENDING_SEED_ARTICLE_SLUGS } from './data';
 import { articles as seedArticles } from './seed';
 
 const KEY = 'tcbe-db-v1';
@@ -49,16 +49,26 @@ export interface DBMeta {
  *    are surfaced in meta.syncError instead of failing silently.
  */
 let remoteCache: Promise<DB> | null = null;
+// True when the loaded DB is the lightweight anonymous "chrome" copy
+// (settings/categories only). Admin writes must never diff-sync from it,
+// or collections absent from chrome would look deleted. Public forms
+// insert directly and never call update() in Supabase mode; this guard
+// is belt-and-braces.
+let remoteIsChrome = false;
 async function loadRemote(): Promise<DB> {
   const sb = getSupabase();
   if (!sb) return loadDB();
   const { data } = await sb.auth.getSession();
   if (data.session) {
+    remoteIsChrome = false;
     let db = await fetchAdminDB();
     if (await ensureSeedContent(db)) db = await fetchAdminDB();
     return db;
   }
-  return fetchPublicContent();
+  // Anonymous visitor: header/footer need only settings + categories
+  // (~6 KB), not the full ~9 MB content download (perf fix 2026-12-12).
+  remoteIsChrome = true;
+  return fetchPublicChrome();
 }
 export function reloadRemote() {
   remoteCache = null;
@@ -111,6 +121,7 @@ export function useDB(): [DB, (updater: (db: DB) => DB) => void, DBMeta] {
     const myVersion = version.current;
     apply(next);
     if (!supabaseConfigured) { saveDB(next); return; }
+    if (remoteIsChrome) return; // never sync writes from the chrome copy
     // Supabase mode: sync only when signed in as admin. Public forms
     // (newsletter/contact) insert directly via lib/data helpers.
     queue.current = queue.current.then(async () => {

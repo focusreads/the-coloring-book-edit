@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { serializeJsonLd } from '@/lib/safe';
 import { DISCLOSURE } from '@/lib/seed';
 import { siteBase } from '@/lib/seo';
 import Link from 'next/link';
@@ -6,7 +7,7 @@ import { notFound } from 'next/navigation';
 import { fetchPublicContent } from '@/lib/data';
 import { blogPageHref, paginateBlog, parseBlogPage, publishedGuides } from '@/lib/blog';
 
-export const dynamic = 'force-dynamic';
+export const revalidate = 60; // ISR: CDN-cached HTML, refreshed in background (perf fix 2026-12-12)
 import { ArticleCard, Breadcrumbs, EmptyState, Newsletter, TrackPage } from '@/components/site';
 
 export function generateMetadata({ searchParams }: { searchParams: { page?: string } }): Metadata {
@@ -57,7 +58,7 @@ export default async function Blog({ searchParams }: { searchParams: { page?: st
   return (
     <>
       <TrackPage label="Blog" />
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }} />
       <div className="wrap">
         <Breadcrumbs items={[{ label: 'Blog' }]} />
         <section className="section" style={{ paddingTop: 28 }}>

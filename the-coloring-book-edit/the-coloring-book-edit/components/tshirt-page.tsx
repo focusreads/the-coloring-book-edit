@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { safeExternalUrl } from '@/lib/safe';
 import { DISCLOSURE } from '@/lib/seed';
 import { MAX_TSHIRTS } from '@/lib/tshirts';
 import { fetchPublicContent } from '@/lib/data';
@@ -18,7 +19,7 @@ export async function TShirtListing({ audience, trackLabel, h1, intro, picksHead
   picksHeading: string;
   emptyText: string;
 }) {
-  const { tshirts } = await fetchPublicContent();
+  const { tshirts } = await fetchPublicContent({ products: true });
   const picks = tshirts
     .filter((tee) => tee.status === 'published' && tee.affiliateLink
       && (!audience || (tee.audience || 'women') === audience))
@@ -70,7 +71,7 @@ export async function TShirtListing({ audience, trackLabel, h1, intro, picksHead
                     <h3>{tee.title}</h3>
                     <p className="desc">{tee.description}</p>
                     <div className="card-actions">
-                      <a className="btn gold" href={tee.affiliateLink} target="_blank"
+                      <a className="btn gold" href={safeExternalUrl(tee.affiliateLink)} target="_blank"
                         rel="nofollow sponsored noopener noreferrer">Check This T-Shirt on Amazon</a>
                     </div>
                     <p className="meta">{DISCLOSURE}</p>

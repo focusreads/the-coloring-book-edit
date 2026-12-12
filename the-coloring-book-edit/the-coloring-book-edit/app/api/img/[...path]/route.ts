@@ -1,0 +1,72 @@
+import { getSupabase } from '@/lib/supabase';
+
+/**
+ * Artwork proxy (perf fix 2026-12-12).
+ * Admin-uploaded artwork is stored as base64 data URLs in Supabase.
+ * Embedding those in every page made HTML multi-MB and bulk queries hit
+ * statement timeouts (10-36 s loads). Pages now reference these URLs;
+ * the route decodes one image server-side and serves it as binary with
+ * long CDN caching, so visitors download each image once, in parallel,
+ * only when it is actually on the page.
+ *   /api/img/article/<slug>          published article featured image
+ *   /api/img/review/<slug>           published review featured image
+ *   /api/img/book/<slug>             published book cover
+ *   /api/img/setting/<key>/<itemId>  tshirts|hoodies|supplies artwork
+ * Only published rows / whitelisted setting keys are served. Stored
+ * https URLs redirect; data URLs are decoded. Nothing else is exposed.
+ */
+export const runtime = 'nodejs';
+
+const SLUG = /^[a-z0-9][a-z0-9-]{0,200}$/;
+const ITEM_ID = /^[A-Za-z0-9_-]{1,80}$/;
+const SETTING_KEYS = ['tshirts', 'hoodies', 'supplies'];
+const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/svg+xml', 'image/avif'];
+
+function serve(value: string, origin: string): Response {
+  const v = (value || '').trim();
+  if (!v) return new Response('Not found', { status: 404 });
+  if (v.startsWith('https://') || v.startsWith('/')) {
+    return Response.redirect(v.startsWith('/') ? new URL(v, origin) : v, 302);
+  }
+  const m = v.match(/^data:([^;,]+);base64,([A-Za-z0-9+/=\s]+)$/);
+  if (!m || !IMAGE_TYPES.includes(m[1].toLowerCase())) return new Response('Not found', { status: 404 });
+  const bytes = Buffer.from(m[2], 'base64');
+  return new Response(bytes, {
+    headers: {
+      'Content-Type': m[1].toLowerCase(),
+      'Content-Length': String(bytes.length),
+      // Artwork for a slug/id changes rarely; CDN + browser cache it,
+      // revalidating in the background after a day.
+      'Cache-Control': 'public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800',
+      'X-Content-Type-Options': 'nosniff',
+    },
+  });
+}
+
+export async function GET(req: Request, { params }: { params: { path: string[] } }) {
+  const sb = getSupabase();
+  if (!sb) return new Response('Not found', { status: 404 });
+  const [kind, a, b] = params.path || [];
+  try {
+    if ((kind === 'article' || kind === 'review' || kind === 'book') && a && SLUG.test(a) && !b) {
+      const table = kind === 'article' ? 'articles' : kind === 'review' ? 'book_reviews' : 'books';
+      const column = kind === 'book' ? 'cover_url' : 'featured_image_url';
+      const { data, error } = await sb.from(table).select(column)
+        .eq('slug', a).eq('status', 'published').maybeSingle();
+      if (error || !data) return new Response('Not found', { status: 404 });
+      return serve(String((data as Record<string, unknown>)[column] || ''), new URL(req.url).origin);
+    }
+    if (kind === 'setting' && a && SETTING_KEYS.includes(a) && b && ITEM_ID.test(b)) {
+      const { data, error } = await sb.from('site_settings').select('value')
+        .eq('key', a).eq('is_secret', false).maybeSingle();
+      if (error || !Array.isArray(data?.value)) return new Response('Not found', { status: 404 });
+      const item = (data.value as Record<string, unknown>[])
+        .find((x) => x && String(x.id) === b && x.status === 'published');
+      if (!item) return new Response('Not found', { status: 404 });
+      return serve(String(item.imageUrl || ''), new URL(req.url).origin);
+    }
+  } catch {
+    return new Response('Not found', { status: 404 });
+  }
+  return new Response('Not found', { status: 404 });
+}

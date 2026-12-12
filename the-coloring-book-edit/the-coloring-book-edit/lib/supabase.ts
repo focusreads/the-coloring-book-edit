@@ -17,12 +17,15 @@ export function getSupabase(): SupabaseClient | null {
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !anonKey) return null;
   if (typeof window === 'undefined') {
-    // cache:'no-store' is essential: Next.js patches global fetch and would
-    // otherwise cache Supabase GET responses from build time, so books added
-    // later in the admin panel would never appear on the public site.
+    // Perf fix 2026-12-12: previously cache:'no-store' + force-dynamic made
+    // every visitor wait for ~9 MB of Supabase rows (base64 images) on every
+    // page (10-36 s TTFB measured live). Server GETs now use Next's Data
+    // Cache with 60 s revalidation: admin changes appear within about a
+    // minute, and pages serve from CDN/ISR instead of hitting Supabase per
+    // visitor. Writes (POST/PATCH/DELETE) are never cached by Next.
     return createClient(url, anonKey, {
       auth: { persistSession: false, autoRefreshToken: false },
-      global: { fetch: (input: any, init?: any) => fetch(input, { ...init, cache: 'no-store' }) },
+      global: { fetch: (input: any, init?: any) => fetch(input, { ...init, next: { revalidate: 60 } }) },
     });
   }
   if (!browserClient) browserClient = createClient(url, anonKey);

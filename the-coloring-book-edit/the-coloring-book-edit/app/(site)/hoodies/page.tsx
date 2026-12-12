@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { safeExternalUrl } from '@/lib/safe';
 import Link from 'next/link';
 import { DISCLOSURE } from '@/lib/seed';
 import { MAX_TSHIRTS } from '@/lib/tshirts';
@@ -16,10 +17,10 @@ export const metadata: Metadata = {
   },
 };
 
-export const dynamic = 'force-dynamic';
+export const revalidate = 60; // ISR: CDN-cached HTML, refreshed in background (perf fix 2026-12-12)
 
 export default async function Hoodies() {
-  const { hoodies } = await fetchPublicContent();
+  const { hoodies } = await fetchPublicContent({ products: true });
   // Single page only: published designs, sorted, never more than MAX_TSHIRTS (30).
   const picks = hoodies
     .filter((hoodie) => hoodie.status === 'published' && hoodie.affiliateLink)
@@ -67,7 +68,7 @@ export default async function Hoodies() {
                     <h3>{hoodie.title}</h3>
                     <p className="desc">{hoodie.description}</p>
                     <div className="card-actions">
-                      <a className="btn gold" href={hoodie.affiliateLink} target="_blank"
+                      <a className="btn gold" href={safeExternalUrl(hoodie.affiliateLink)} target="_blank"
                         rel="nofollow sponsored noopener noreferrer">Check This T-Shirt on Amazon</a>
                     </div>
                     <p className="meta">{DISCLOSURE}</p>

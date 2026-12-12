@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { DB, AdminUser, MediaFile, uid } from '@/lib/types';
 import { seedDB } from '@/lib/seed';
 import { logActivity } from '@/lib/store';
+import { compressImageFile } from '@/lib/image';
 import { supabaseConfigured } from '@/lib/supabase';
 import { isValidAdsensePublisherId, isValidAdsenseSlotId } from '@/lib/adsense';
 import { EntityForm, SearchBar, badge, download, useConfirm } from './admin-ui';
@@ -81,14 +82,13 @@ export function MediaSection({ db, update, notify }: SectionProps) {
   const onFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]; if (!file) return;
     if (!file.type.startsWith('image/')) { notify('Only image files are allowed.'); return; }
-    if (file.size > 1500000) { notify('Image is larger than 1.5 MB. Please compress it first (media is stored with its record; keep images small for fast pages).'); return; }
-    const reader = new FileReader();
-    reader.onload = () => {
-      const item: MediaFile = { id: uid(), name: file.name, folder: upFolder, alt: alt || file.name.replace(/\.[^.]+$/, '').replace(/[-_]/g, ' '), size: file.size, type: file.type, dataUrl: String(reader.result), uploadedAt: new Date().toISOString().slice(0, 10) };
+    if (file.size > 8000000) { notify('Image is larger than 8 MB. Please use a smaller file.'); return; }
+    // Auto-compress before saving: base64 rows must stay small or pages load slowly.
+    compressImageFile(file).then(({ dataUrl, size, type }) => {
+      const item: MediaFile = { id: uid(), name: file.name, folder: upFolder, alt: alt || file.name.replace(/\.[^.]+$/, '').replace(/[-_]/g, ' '), size, type, dataUrl, uploadedAt: new Date().toISOString().slice(0, 10) };
       update((d) => logActivity({ ...d, media: [item, ...d.media] }, `Media uploaded: ${file.name}`));
       notify(`Uploaded ${file.name} to ${upFolder}. Use only images you are authorized to use.`);
-    };
-    reader.readAsDataURL(file);
+    }).catch((e) => notify(e instanceof Error ? e.message : 'Could not read that image file.'));
   };
   return (
     <div className="a-panel">
@@ -108,7 +108,7 @@ export function MediaSection({ db, update, notify }: SectionProps) {
             <select value={upFolder} onChange={(e) => setUpFolder(e.target.value)}>{FOLDERS.map((f) => <option key={f}>{f}</option>)}</select></div>
           <div><label>Image ALT Text</label>
             <input value={alt} onChange={(e) => setAlt(e.target.value)} placeholder="Describe the image for accessibility & SEO" /></div>
-          <div className="full"><label>Image File</label><input type="file" accept="image/*" onChange={onFile} /></div>
+          <div className="full"><label>Image File</label><input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={onFile} /></div>
         </div>
       </div>
       {editingMedia && (

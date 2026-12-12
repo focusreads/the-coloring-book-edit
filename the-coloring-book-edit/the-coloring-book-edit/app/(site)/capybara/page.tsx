@@ -1,11 +1,12 @@
 import type { Metadata } from 'next';
+import { safeExternalUrl } from '@/lib/safe';
 import Link from 'next/link';
 import { fetchPublicContent } from '@/lib/data';
 import { DISCLOSURE } from '@/lib/seed';
 import { ArticleCard, BookCard, Breadcrumbs, Newsletter, TrackPage } from '@/components/site';
 import { CAPYBARA_SUPPLIES_CATEGORIES, supplyCategoryLabel } from '@/lib/supplies';
 
-export const dynamic = 'force-dynamic';
+export const revalidate = 60; // ISR: CDN-cached HTML, refreshed in background (perf fix 2026-12-12)
 export const metadata: Metadata = {
   title: 'Capybara Corner — Cozy Capybara Coloring Books, T-Shirts, Hoodies, Gel Pens, Mugs & Gifts',
   description: 'Our cozy capybara collection: capybara coloring books, cute capybara T-shirts and hoodies for women and men, tote bags, gel pens and coloring supplies, mugs and calm gift ideas for capybara lovers.',
@@ -94,7 +95,7 @@ function PickCard({ pick }: { pick: Pick }) {
         <h3>{pick.title}</h3>
         <p className="desc">{pick.description}</p>
         <div className="card-actions">
-          <a className="btn gold" href={pick.affiliateLink} target="_blank" rel="nofollow sponsored noopener noreferrer">{pick.cta}</a>
+          <a className="btn gold" href={safeExternalUrl(pick.affiliateLink)} target="_blank" rel="nofollow sponsored noopener noreferrer">{pick.cta}</a>
         </div>
         <p className="meta">{DISCLOSURE}</p>
       </div>
@@ -106,7 +107,7 @@ const hasCapybara = (...fields: (string | undefined)[]) =>
   fields.some((f) => (f || '').toLowerCase().includes('capybara'));
 
 export default async function CapybaraPage() {
-  const db = await fetchPublicContent();
+  const db = await fetchPublicContent({ products: true });
   const { settings } = db;
 
   // Real, published capybara items only — added in admin, they appear here

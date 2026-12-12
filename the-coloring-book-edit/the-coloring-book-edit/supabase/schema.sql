@@ -421,7 +421,9 @@ begin
     coalesce(new.raw_user_meta_data->>'display_name', new.email),
     (select id from public.roles
       where name = case when exists (select 1 from public.users) then 'Author' else 'Super Admin' end),
-    'active'
+    -- Security fix 2026-12-12: only the first user is active; later
+    -- sign-ups stay disabled until the Super Admin activates them.
+    case when exists (select 1 from public.users) then 'disabled' else 'active' end
   )
   on conflict (id) do nothing;
   return new;
@@ -458,7 +460,8 @@ alter table public.feedback enable row level security;
 
 create or replace function public.is_active_admin() returns boolean
 language sql security definer stable set search_path = public as $$
-  select exists (select 1 from public.users u where u.id = auth.uid() and u.status = 'active');
+  select exists (select 1 from public.users u join public.roles r on r.id = u.role_id
+    where u.id = auth.uid() and u.status = 'active' and r.name in ('Super Admin','Editor'));
 $$;
 
 grant usage on schema public to anon, authenticated;
@@ -502,11 +505,8 @@ create policy "public analytics insert" on public.analytics_events for insert wi
 -- (covers the moment right after sign-up, before/without the trigger).
 drop policy if exists "self profile select" on public.users;
 create policy "self profile select" on public.users for select to authenticated using (id = auth.uid());
-drop policy if exists "self profile insert" on public.users;
-create policy "self profile insert" on public.users for insert to authenticated with check (id = auth.uid());
-drop policy if exists "self profile update" on public.users;
-create policy "self profile update" on public.users for update to authenticated
-  using (id = auth.uid()) with check (id = auth.uid());
+-- No self insert/update policies (security fix 2026-12-12): trigger creates
+-- the profile disabled; only an active admin may change role/status.
 
 -- Admin full access (authenticated + active profile)
 do $$

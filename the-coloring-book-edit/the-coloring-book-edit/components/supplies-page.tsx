@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { safeExternalUrl } from '@/lib/safe';
 import { DISCLOSURE } from '@/lib/seed';
 import { MAX_SUPPLIES_PER_CATEGORY, SUPPLY_CATEGORIES, supplyCategoryLabel } from '@/lib/supplies';
 import type { SupplyCategory } from '@/lib/types';
@@ -19,7 +20,7 @@ export async function SuppliesListing({ category, trackLabel, h1, intro, picksHe
   picksHeading: string;
   emptyText: string;
 }) {
-  const { supplies } = await fetchPublicContent();
+  const { supplies } = await fetchPublicContent({ products: true });
   const published = supplies.filter((x) => x.status === 'published' && x.affiliateLink);
   const picks = (category
     ? published.filter((x) => x.category === category)
@@ -73,7 +74,7 @@ export async function SuppliesListing({ category, trackLabel, h1, intro, picksHe
                     <h3>{item.title}</h3>
                     <p className="desc">{item.description}</p>
                     <div className="card-actions">
-                      <a className="btn gold" href={item.affiliateLink} target="_blank"
+                      <a className="btn gold" href={safeExternalUrl(item.affiliateLink)} target="_blank"
                         rel="nofollow sponsored noopener noreferrer">Check This on Amazon</a>
                     </div>
                     <p className="meta">{DISCLOSURE}</p>

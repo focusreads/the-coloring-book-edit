@@ -4,7 +4,7 @@ import { fetchPublicContent } from '@/lib/data';
 import { DISCLOSURE } from '@/lib/seed';
 import { hiddenCategorySlugs } from '@/lib/types';
 
-export const dynamic = 'force-dynamic';
+export const revalidate = 60; // ISR: CDN-cached HTML, refreshed in background (perf fix 2026-12-12)
 import { BookCard, Breadcrumbs, EmptyState, TrackPage } from '@/components/site';
 export const metadata: Metadata = { title: 'Best Book Collections', description: 'Curated coloring book collections: floral, botanical, cozy, mandala, kids and more.', alternates: { canonical: '/collections' } };
 export default async function Collections() {

@@ -190,21 +190,18 @@ function AuthGate({ onLogin }: { onLogin: (email: string) => void }) {
   const [show, setShow] = useState(false); const [error, setError] = useState('');
   const [info, setInfo] = useState(''); const [busy, setBusy] = useState(false);
   const [existing, setExisting] = useState(false);
-  const [mode, setMode] = useState<'login' | 'create' | 'forgot'>('login');
+  const [mode, setMode] = useState<'login' | 'forgot'>('login');
   useEffect(() => { if (!supabaseConfigured) setExisting(Boolean(localStorage.getItem('tcbe-admin'))); }, []);
 
   const verifyProfile = async (userId: string, userEmail: string) => {
     const sb = getSupabase(); if (!sb) return true;
     const { data: profile } = await sb.from('users').select('status').eq('id', userId).maybeSingle();
-    if (profile && profile.status === 'disabled') {
+    if (!profile || profile.status !== 'active') {
+      // Security (audit 2026-12-12): never auto-create/activate a profile
+      // here — that let any self-registered account become Super Admin.
       await sb.auth.signOut();
-      setError('This admin account is disabled. Ask the Super Admin to re-enable it.');
+      setError('This account is not an approved admin. Ask the Super Admin to activate it.');
       return false;
-    }
-    if (!profile) {
-      // Fallback if the auth trigger has not created the profile yet.
-      const { data: role } = await sb.from('roles').select('id').eq('name', 'Super Admin').maybeSingle();
-      await sb.from('users').insert({ id: userId, email: userEmail, display_name: userEmail, role_id: role?.id || null, status: 'active' });
     }
     return true;
   };
@@ -225,20 +222,6 @@ function AuthGate({ onLogin }: { onLogin: (email: string) => void }) {
           return;
         }
         if (password.length < 8) { setError('Password must be at least 8 characters.'); return; }
-        if (mode === 'create') {
-          const { data, error: err } = await sb.auth.signUp({
-            email: email.toLowerCase(), password,
-            options: { emailRedirectTo: `${window.location.origin}/admin` },
-          });
-          if (err) { setError(err.message); return; }
-          if (data.session && data.user) {
-            if (await verifyProfile(data.user.id, email.toLowerCase())) { reloadRemote(); onLogin(email.toLowerCase()); }
-          } else {
-            setInfo('Account created. Confirm your email from the message Supabase sent you, then sign in here. The first account becomes Super Admin automatically.');
-            setMode('login');
-          }
-          return;
-        }
         const { data, error: err } = await sb.auth.signInWithPassword({ email: email.toLowerCase(), password });
         if (err) { setError(err.message); return; }
         if (data.user && await verifyProfile(data.user.id, email.toLowerCase())) {
@@ -263,14 +246,14 @@ function AuthGate({ onLogin }: { onLogin: (email: string) => void }) {
   };
 
   const heading = supabaseConfigured
-    ? (mode === 'create' ? 'Create Admin Account' : mode === 'forgot' ? 'Forgot Password' : 'Admin Login')
+    ? (mode === 'forgot' ? 'Forgot Password' : 'Admin Login')
     : (existing ? 'Admin Login' : 'Create Your Admin Account');
   return (
     <div className="login-wrap"><form className="login-card" onSubmit={submit}>
       <p style={{ color: '#B9A27A', letterSpacing: '.16em', fontSize: 12, fontWeight: 800 }}>THE COLORING BOOK EDIT</p>
       <h1>{heading}</h1>
       <p>{supabaseConfigured
-        ? 'Supabase mode: sign in with your Supabase Auth email and password. The first account created becomes Super Admin.'
+        ? 'Supabase mode: sign in with your approved admin email and password. New admin accounts are created by the Super Admin only.'
         : existing
           ? 'Local mode: sign in to manage books, articles, affiliate links and Pinterest content.'
           : 'Local mode, first visit: create the owner (Super Admin) account. No credentials are hardcoded or pre-filled.'}</p>
@@ -288,12 +271,11 @@ function AuthGate({ onLogin }: { onLogin: (email: string) => void }) {
       {info && <p className="a-msg ok" role="status">{info}</p>}
       <button className="a-btn" style={{ width: '100%', justifyContent: 'center', marginTop: 22 }} type="submit" disabled={busy}>
         {busy ? 'Please wait…' : supabaseConfigured
-          ? (mode === 'create' ? 'Create Account' : mode === 'forgot' ? 'Send Reset Email' : 'Log In')
+          ? (mode === 'forgot' ? 'Send Reset Email' : 'Log In')
           : (existing ? 'Log In' : 'Create Admin & Log In')}</button>
       {supabaseConfigured && (
         <p style={{ fontSize: 13, marginTop: 16, display: 'flex', gap: 16, flexWrap: 'wrap' }}>
           {mode !== 'login' && <a href="#" onClick={(e) => { e.preventDefault(); setMode('login'); }} style={{ color: '#B9A27A' }}>Sign in</a>}
-          {mode !== 'create' && <a href="#" onClick={(e) => { e.preventDefault(); setMode('create'); }} style={{ color: '#B9A27A' }}>Create account</a>}
           {mode !== 'forgot' && <a href="#" onClick={(e) => { e.preventDefault(); setMode('forgot'); }} style={{ color: '#B9A27A' }}>Forgot password?</a>}
         </p>
       )}

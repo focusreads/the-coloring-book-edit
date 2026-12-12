@@ -32,13 +32,13 @@ export default function ContactForm() {
   return (
     <form className="form-card" onSubmit={submit}>
       <label htmlFor="cname">Your name</label>
-      <input id="cname" value={form.name} onChange={set('name')} required />
+      <input id="cname" maxLength={100} value={form.name} onChange={set('name')} required />
       <label htmlFor="cemail">Email</label>
-      <input id="cemail" type="email" value={form.email} onChange={set('email')} required />
+      <input id="cemail" type="email" maxLength={254} value={form.email} onChange={set('email')} required />
       <label htmlFor="csubject">Subject</label>
-      <input id="csubject" value={form.subject} onChange={set('subject')} placeholder="Book suggestion, correction, partnership…" />
+      <input id="csubject" maxLength={200} value={form.subject} onChange={set('subject')} placeholder="Book suggestion, correction, partnership…" />
       <label htmlFor="cmessage">Message</label>
-      <textarea id="cmessage" rows={6} value={form.message} onChange={set('message')} required />
+      <textarea id="cmessage" rows={6} maxLength={5000} value={form.message} onChange={set('message')} required />
       <p style={{ marginTop: 20 }}><button className="btn" type="submit">Send Message</button></p>
       {msg && <p className="notice" role="status">{msg}</p>}
     </form>

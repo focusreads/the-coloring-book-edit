@@ -1,11 +1,15 @@
 import type { Metadata } from 'next';
+import { serializeJsonLd } from '@/lib/safe';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { DISCLOSURE } from '@/lib/seed';
 import { fetchPublicContent } from '@/lib/data';
 import { articleSeo, siteBase } from '@/lib/seo';
 
-export const dynamic = 'force-dynamic';
+export const revalidate = 60; // ISR: CDN-cached HTML, refreshed in background (perf fix 2026-12-12)
+// Empty params + dynamicParams (default) = generate each slug on first
+// visit, then serve it from ISR cache instead of Supabase per visitor.
+export async function generateStaticParams() { return []; }
 import { ArticleCard, BookCard, Breadcrumbs, Newsletter, ShareRow, TrackPage } from '@/components/site';
 import { articleNeighbors, publishedGuides, relatedArticles } from '@/lib/blog';
 import { renderContent, parseFaq } from '@/lib/content';
@@ -138,7 +142,7 @@ export default async function ArticlePage({ params }: { params: { slug: string }
     <>
       <div className="narrow">
         <TrackPage label={a.title} />
-        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }} />
         <Breadcrumbs items={[{ label: 'Blog', href: '/blog' }, { label: a.title }]} />
         <article style={{ padding: '30px 0 50px' }}>
           <span className="tag">{a.category}</span>

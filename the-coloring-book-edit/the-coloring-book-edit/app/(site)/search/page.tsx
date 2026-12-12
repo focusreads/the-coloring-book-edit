@@ -28,7 +28,7 @@ function ResultCard({ result }: { result: SearchResult }) {
 }
 
 export default async function Search({ searchParams }: { searchParams: { q?: string } }) {
-  const db = await fetchPublicContent();
+  const db = await fetchPublicContent({ products: true });
   const q = (searchParams.q || '').trim();
   const results = searchSite(db, q);
   return (

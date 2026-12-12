@@ -178,29 +178,86 @@ function applySettings(db: DB, rows: Row[]) {
   }
 }
 
-/* ---------------- public fetch (server + client) ---------------- */
-export async function fetchPublicContent(): Promise<DB> {
+/* ---------------- public fetch (server + client) ----------------
+ * Perf fix 2026-12-12 (sir: long loading on mobile; live TTFB 10-36 s).
+ * Measured causes: article featured images are ~6.0 MB of base64 in
+ * articles.featured_image_url, hoodies ~2.5 MB and supplies ~0.5 MB of
+ * base64 inside site_settings JSON — and EVERY page fetched all of it with
+ * select('*'), no cache, force-dynamic. The articles/settings queries hit
+ * Supabase statement timeouts (57014), so the blog silently showed only
+ * seed articles. Light column queries answer in <1 s.
+ * Fixes: bulk fetch excludes every base64 image column; pages reference
+ * /api/img/... proxy URLs (CDN-cached binary) instead of data URLs;
+ * heavy product settings (tshirts/hoodies/supplies) load only on product
+ * pages via { products: true }; 30 s in-memory cache + in-flight dedupe
+ * (collapses generateMetadata + page double-fetch); stale-on-error so a
+ * slow Supabase never blanks the site. Pages use ISR (revalidate=60);
+ * anonymous browsers load only fetchPublicChrome() (~6 KB). */
+const PUBLIC_COLUMNS = {
+  categories: 'id,name,slug,description,image_url,seo_title,seo_description',
+  books: 'id,title,slug,author,isbn,description,category_slug,format,page_count,trim_size,amazon_product_url,affiliate_link,editorial_rating,seo_title,meta_description,featured,status,is_demo,created_at',
+  articles: 'id,title,slug,category,excerpt,content,related_books,related_articles,seo_title,meta_description,focus_keyword,pin_title,pin_description,author_name,status,published_at,created_at',
+  reviews: 'id,book_id,book_slug,title,slug,category,excerpt,content,introduction,overview,key_features,pros,cons,who_should_buy,verdict,seo_title,meta_description,focus_keyword,pin_title,pin_description,author_name,status,published_at,created_at',
+  settings: 'key,value',
+} as const;
+const PRODUCT_SETTING_KEYS = ['tshirts', 'hoodies', 'supplies'];
+type PublicVariant = 'base' | 'products';
+const publicCaches: Record<PublicVariant, { at: number; db: DB } | null> = { base: null, products: null };
+const publicInflight: Record<PublicVariant, Promise<DB> | null> = { base: null, products: null };
+const PUBLIC_TTL_MS = 30_000;
+
+export async function fetchPublicContent(opts?: { products?: boolean }): Promise<DB> {
+  const variant: PublicVariant = opts?.products ? 'products' : 'base';
+  const cached = publicCaches[variant];
+  if (cached && Date.now() - cached.at < PUBLIC_TTL_MS) return cached.db;
+  if (publicInflight[variant]) return publicInflight[variant]!;
+  publicInflight[variant] = fetchPublicContentUncached(variant)
+    .then((db) => { publicCaches[variant] = { at: Date.now(), db }; return db; })
+    .catch(() => publicCaches[variant]?.db ?? seedDB())
+    .finally(() => { publicInflight[variant] = null; });
+  return publicInflight[variant]!;
+}
+
+async function fetchPublicContentUncached(variant: PublicVariant): Promise<DB> {
   const seed = seedDB();
   const sb = getSupabase();
   if (!sb) return seed;
+  const stale = publicCaches[variant]?.db;
   try {
-    const [cats, books, arts, revs, settings] = await Promise.all([
-      sb.from('categories').select('*').order('created_at'),
-      sb.from('books').select('*').eq('status', 'published').order('created_at', { ascending: false }),
-      sb.from('articles').select('*').eq('status', 'published').order('created_at', { ascending: false }),
-      sb.from('book_reviews').select('*').eq('status', 'published').order('created_at', { ascending: false }),
-      sb.from('site_settings').select('*').eq('is_secret', false),
+    const settingsQuery = sb.from('site_settings').select(PUBLIC_COLUMNS.settings).eq('is_secret', false);
+    const [cats, books, arts, revs, settings, bookImgs, artImgs, revImgs] = await Promise.all([
+      sb.from('categories').select(PUBLIC_COLUMNS.categories).order('created_at'),
+      sb.from('books').select(PUBLIC_COLUMNS.books).eq('status', 'published').order('created_at', { ascending: false }),
+      sb.from('articles').select(PUBLIC_COLUMNS.articles).eq('status', 'published').order('created_at', { ascending: false }),
+      sb.from('book_reviews').select(PUBLIC_COLUMNS.reviews).eq('status', 'published').order('created_at', { ascending: false }),
+      variant === 'products'
+        ? settingsQuery
+        : settingsQuery.not('key', 'in', `(${PRODUCT_SETTING_KEYS.join(',')})`),
+      // Which rows have artwork (slug only — fast, no base64 transfer).
+      sb.from('books').select('slug').eq('status', 'published').not('cover_url', 'is', null).neq('cover_url', ''),
+      sb.from('articles').select('slug').eq('status', 'published').not('featured_image_url', 'is', null).neq('featured_image_url', ''),
+      sb.from('book_reviews').select('slug').eq('status', 'published').not('featured_image_url', 'is', null).neq('featured_image_url', ''),
     ]);
-    if (cats.error && books.error) return seed; // schema not run yet: categories + real guides only, no books
+    if (cats.error && books.error) {
+      if (stale) return stale; // stale beats empty on timeout
+      return seed; // schema not run yet: categories + real guides only, no books
+    }
+    if ((arts.error || settings.error || books.error) && stale) return stale;
     const db = seed;
     if (cats.data?.length) db.categories = cats.data.map(mapCategory);
     // Trust the database for books/articles/reviews, even when empty.
     // Safety net: legacy demo-flagged rows never reach public pages.
-    db.books = (books.data || []).map(mapBook).filter((b) => !b.demo);
+    const bookImgSlugs = new Set((bookImgs.data || []).map((r: Row) => s(r.slug)));
+    db.books = (books.data || []).map(mapBook).filter((b) => !b.demo)
+      .map((b) => ({ ...b, coverUrl: bookImgSlugs.has(b.slug) ? `/api/img/book/${b.slug}` : '' }));
     const slugById = new Map(db.books.map((b) => [b.id, b.slug]));
-    const guides = (arts.data || []).map(mapArticle);
+    const artImgSlugs = new Set((artImgs.data || []).map((r: Row) => s(r.slug)));
+    const revImgSlugs = new Set((revImgs.data || []).map((r: Row) => s(r.slug)));
+    const guides = (arts.data || []).map(mapArticle)
+      .map((a) => ({ ...a, featuredImage: artImgSlugs.has(a.slug) ? `/api/img/article/${a.slug}` : '', pinImage: '' }));
     const reviews = (revs.data || []).map((r: Row) => mapReview(r, slugById))
-      .filter((a) => !a.slug.startsWith('review-demo-'));
+      .filter((a) => !a.slug.startsWith('review-demo-'))
+      .map((a) => ({ ...a, featuredImage: revImgSlugs.has(a.slug) ? `/api/img/review/${a.slug}` : '', pinImage: '' }));
     // Merge newly added seed articles that are not in Supabase yet, so they
     // are public immediately after deployment with no SQL. Once imported
     // (marker in site_settings), the database row alone governs the article,
@@ -219,6 +276,45 @@ export async function fetchPublicContent(): Promise<DB> {
       return seedCopy ? { ...g, content: seedCopy.content } : g;
     });
     db.articles = [...refreshedGuides, ...pendingSeed.map((a) => ({ ...a })), ...reviews];
+    if (settings.data?.length) applySettings(db, settings.data);
+    if (variant === 'products') {
+      // Replace base64 artwork with CDN-cached proxy URLs in HTML.
+      const proxify = <T extends { id: string; imageUrl: string }>(items: T[], key: string): T[] =>
+        items.map((x) => x.imageUrl?.startsWith('data:')
+          ? { ...x, imageUrl: `/api/img/setting/${key}/${encodeURIComponent(x.id)}` } : x);
+      db.tshirts = proxify(db.tshirts, 'tshirts');
+      db.hoodies = proxify(db.hoodies, 'hoodies');
+      db.supplies = proxify(db.supplies, 'supplies');
+    }
+    return db;
+  } catch {
+    return stale ?? seed;
+  }
+}
+
+/**
+ * Lightweight "chrome" content for anonymous browsers (header/footer/
+ * animations only need settings, appearance, maintenance, categories).
+ * Previously useDB() re-downloaded the full ~9 MB public content on the
+ * visitor's phone after the server had already rendered the page.
+ * This is ~6 KB: settings rows excluding the heavy tshirts/hoodies/
+ * supplies JSON (base64 artwork), plus category names/slugs.
+ * NOTE: books/articles/products are intentionally empty here — never use
+ * this DB for admin writes (store.ts guards update() accordingly).
+ */
+export async function fetchPublicChrome(): Promise<DB> {
+  const seed = seedDB();
+  const sb = getSupabase();
+  if (!sb) return seed;
+  try {
+    const [cats, settings] = await Promise.all([
+      sb.from('categories').select(PUBLIC_COLUMNS.categories).order('created_at'),
+      sb.from('site_settings').select(PUBLIC_COLUMNS.settings)
+        .eq('is_secret', false).not('key', 'in', '(tshirts,hoodies,supplies)'),
+    ]);
+    const db = seed;
+    db.books = []; db.articles = []; db.tshirts = []; db.hoodies = []; db.supplies = [];
+    if (cats.data?.length) db.categories = cats.data.map(mapCategory);
     if (settings.data?.length) applySettings(db, settings.data);
     return db;
   } catch {

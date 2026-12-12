@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import { safeExternalUrl } from '@/lib/safe';
 import { useEffect, useState } from 'react';
 import { Book, Article, Category, uid, hiddenCategorySlugs, animationsEnabled } from '@/lib/types';
 import { DISCLOSURE } from '@/lib/seed';
@@ -83,14 +84,14 @@ export function Footer() {
             {visibleMenu(db.settings, 'footerTrustMenu').map((item) => (
               <Link key={item.id} href={item.href}>{item.label}</Link>
             ))}
-            {db.settings.pinterestUrl && <a href={db.settings.pinterestUrl} target="_blank" rel="noopener noreferrer">Pinterest</a>}
-            {db.settings.instagramUrl && <a href={db.settings.instagramUrl} target="_blank" rel="noopener noreferrer">Instagram</a>}
-            {db.settings.facebookUrl && <a href={db.settings.facebookUrl} target="_blank" rel="noopener noreferrer">Facebook</a>}
+            {db.settings.pinterestUrl && <a href={safeExternalUrl(db.settings.pinterestUrl)} target="_blank" rel="noopener noreferrer">Pinterest</a>}
+            {db.settings.instagramUrl && <a href={safeExternalUrl(db.settings.instagramUrl)} target="_blank" rel="noopener noreferrer">Instagram</a>}
+            {db.settings.facebookUrl && <a href={safeExternalUrl(db.settings.facebookUrl)} target="_blank" rel="noopener noreferrer">Facebook</a>}
           </div>
           {moreName && moreUrl && (
             <div>
               <h3>Our More Websites</h3>
-              <a href={moreUrl} target="_blank" rel="noopener noreferrer">{moreName}</a>
+              <a href={safeExternalUrl(moreUrl)} target="_blank" rel="noopener noreferrer">{moreName}</a>
               {moreDesc && <p>{moreDesc}</p>}
             </div>
           )}
@@ -116,7 +117,7 @@ export function AmazonButton({ book, label = 'View on Amazon' }: { book: Book; l
     return <span className="btn disabled" aria-disabled="true" title="The owner has not added a legitimate Amazon Special Link for this book yet">{label} — link coming soon</span>;
   }
   return (
-    <a className="btn gold" href={book.affiliateLink} target="_blank" rel="nofollow sponsored noopener noreferrer"
+    <a className="btn gold" href={safeExternalUrl(book.affiliateLink)} target="_blank" rel="nofollow sponsored noopener noreferrer"
       onClick={() => track('amazon_click', book.title)}>{label}</a>
   );
 }

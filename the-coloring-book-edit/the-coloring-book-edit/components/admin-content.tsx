@@ -5,6 +5,7 @@ import { DB, Book, Article, Category, AffiliateLink, MediaFile, Pin, TShirt, Sup
 import { MAX_TSHIRTS } from '@/lib/tshirts';
 import { MAX_SUPPLIES_PER_CATEGORY, SUPPLY_CATEGORIES, supplyCategoryLabel } from '@/lib/supplies';
 import { logActivity } from '@/lib/store';
+import { compressImageFile } from '@/lib/image';
 import { EntityForm, SearchBar, badge, useConfirm } from './admin-ui';
 
 export type Update = (updater: (db: DB) => DB) => void;
@@ -159,21 +160,19 @@ export function ArticlesSection({ db, update, notify, kind }: SectionProps & { k
   const onFeaturedImageFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]; if (!file || !editing) return;
     if (!file.type.startsWith('image/')) { notify('Only image files are allowed.'); return; }
-    if (file.size > 1500000) { notify('Image is larger than 1.5 MB. Please compress it first — small images keep the page fast.'); return; }
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = String(reader.result);
+    if (file.size > 8000000) { notify('Image is larger than 8 MB. Please use a smaller file.'); return; }
+    // Auto-compress before saving: base64 rows must stay small or pages load slowly.
+    compressImageFile(file).then(({ dataUrl, size, type }) => {
       const item: MediaFile = {
         id: uid(), name: file.name, folder: 'Blog Featured Images',
         alt: editing.title || file.name.replace(/\.[^.]+$/, '').replace(/[-_]/g, ' '),
-        size: file.size, type: file.type, dataUrl,
+        size, type, dataUrl,
         uploadedAt: new Date().toISOString().slice(0, 10),
       };
       update((d) => logActivity({ ...d, media: [item, ...d.media] }, `Media uploaded: ${file.name}`));
       setEditing({ ...editing, featuredImage: dataUrl });
       notify('Featured image uploaded and added to the Media Library. Use only artwork you are authorized to use — never copied Amazon images.');
-    };
-    reader.readAsDataURL(file);
+    }).catch((e) => notify(e instanceof Error ? e.message : 'Could not read that image file.'));
   };
   const fields = [
     { key: 'title', label: kind === 'review' ? 'Review Title' : 'Article Title', required: true },
@@ -235,7 +234,7 @@ export function ArticlesSection({ db, update, notify, kind }: SectionProps & { k
         <div className="a-form" style={{ marginTop: 6 }}>
           <div>
             <label>Or Upload Featured Image (max 1.5 MB, original/authorized artwork only)</label>
-            <input type="file" accept="image/*" onChange={onFeaturedImageFile} />
+            <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={onFeaturedImageFile} />
           </div>
           {editing.featuredImage && (
             <div>
@@ -440,21 +439,19 @@ export function TShirtsSection({ db, update, notify }: SectionProps) {
   const onImageFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]; if (!file || !editing) return;
     if (!file.type.startsWith('image/')) { notify('Only image files are allowed.'); return; }
-    if (file.size > 1500000) { notify('Image is larger than 1.5 MB. Please compress it first — small images keep the page fast.'); return; }
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = String(reader.result);
+    if (file.size > 8000000) { notify('Image is larger than 8 MB. Please use a smaller file.'); return; }
+    // Auto-compress before saving: base64 rows must stay small or pages load slowly.
+    compressImageFile(file).then(({ dataUrl, size, type }) => {
       const item: MediaFile = {
         id: uid(), name: file.name, folder: 'Website Assets',
         alt: editing.title || file.name.replace(/\.[^.]+$/, '').replace(/[-_]/g, ' '),
-        size: file.size, type: file.type, dataUrl,
+        size, type, dataUrl,
         uploadedAt: new Date().toISOString().slice(0, 10),
       };
       update((d) => logActivity({ ...d, media: [item, ...d.media] }, `Media uploaded: ${file.name}`));
       setEditing({ ...editing, imageUrl: dataUrl });
       notify('Design image uploaded and added to the Media Library. Use only artwork you are authorized to use — never copied Amazon images.');
-    };
-    reader.readAsDataURL(file);
+    }).catch((e) => notify(e instanceof Error ? e.message : 'Could not read that image file.'));
   };
   return (
     <div className="a-panel">
@@ -491,7 +488,7 @@ export function TShirtsSection({ db, update, notify }: SectionProps) {
           <div className="a-form" style={{ marginTop: 6 }}>
             <div>
               <label>Or Upload Design Image (max 1.5 MB)</label>
-              <input type="file" accept="image/*" onChange={onImageFile} />
+              <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={onImageFile} />
             </div>
             {editing.imageUrl && (
               <div>
@@ -571,21 +568,19 @@ export function HoodiesSection({ db, update, notify }: SectionProps) {
   const onImageFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]; if (!file || !editing) return;
     if (!file.type.startsWith('image/')) { notify('Only image files are allowed.'); return; }
-    if (file.size > 1500000) { notify('Image is larger than 1.5 MB. Please compress it first — small images keep the page fast.'); return; }
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = String(reader.result);
+    if (file.size > 8000000) { notify('Image is larger than 8 MB. Please use a smaller file.'); return; }
+    // Auto-compress before saving: base64 rows must stay small or pages load slowly.
+    compressImageFile(file).then(({ dataUrl, size, type }) => {
       const item: MediaFile = {
         id: uid(), name: file.name, folder: 'Website Assets',
         alt: editing.title || file.name.replace(/\.[^.]+$/, '').replace(/[-_]/g, ' '),
-        size: file.size, type: file.type, dataUrl,
+        size, type, dataUrl,
         uploadedAt: new Date().toISOString().slice(0, 10),
       };
       update((d) => logActivity({ ...d, media: [item, ...d.media] }, `Media uploaded: ${file.name}`));
       setEditing({ ...editing, imageUrl: dataUrl });
       notify('Design image uploaded and added to the Media Library. Use only artwork you are authorized to use — never copied Amazon images.');
-    };
-    reader.readAsDataURL(file);
+    }).catch((e) => notify(e instanceof Error ? e.message : 'Could not read that image file.'));
   };
   return (
     <div className="a-panel">
@@ -622,7 +617,7 @@ export function HoodiesSection({ db, update, notify }: SectionProps) {
           <div className="a-form" style={{ marginTop: 6 }}>
             <div>
               <label>Or Upload Design Image (max 1.5 MB)</label>
-              <input type="file" accept="image/*" onChange={onImageFile} />
+              <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={onImageFile} />
             </div>
             {editing.imageUrl && (
               <div>
@@ -704,21 +699,19 @@ export function SuppliesSection({ db, update, notify }: SectionProps) {
   const onImageFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]; if (!file || !editing) return;
     if (!file.type.startsWith('image/')) { notify('Only image files are allowed.'); return; }
-    if (file.size > 1500000) { notify('Image is larger than 1.5 MB. Please compress it first — small images keep the page fast.'); return; }
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = String(reader.result);
+    if (file.size > 8000000) { notify('Image is larger than 8 MB. Please use a smaller file.'); return; }
+    // Auto-compress before saving: base64 rows must stay small or pages load slowly.
+    compressImageFile(file).then(({ dataUrl, size, type }) => {
       const media: MediaFile = {
         id: uid(), name: file.name, folder: 'Website Assets',
         alt: editing.title || file.name.replace(/\.[^.]+$/, '').replace(/[-_]/g, ' '),
-        size: file.size, type: file.type, dataUrl,
+        size, type, dataUrl,
         uploadedAt: new Date().toISOString().slice(0, 10),
       };
       update((d) => logActivity({ ...d, media: [media, ...d.media] }, `Media uploaded: ${file.name}`));
       setEditing({ ...editing, imageUrl: dataUrl });
       notify('Artwork uploaded and added to the Media Library. Use only artwork you are authorized to use — never copied Amazon images.');
-    };
-    reader.readAsDataURL(file);
+    }).catch((e) => notify(e instanceof Error ? e.message : 'Could not read that image file.'));
   };
   return (
     <div className="a-panel">
@@ -755,7 +748,7 @@ export function SuppliesSection({ db, update, notify }: SectionProps) {
           <div className="a-form" style={{ marginTop: 6 }}>
             <div>
               <label>Or Upload Artwork Image (max 1.5 MB)</label>
-              <input type="file" accept="image/*" onChange={onImageFile} />
+              <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={onImageFile} />
             </div>
             {editing.imageUrl && (
               <div>
