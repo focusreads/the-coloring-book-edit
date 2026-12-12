@@ -95,7 +95,25 @@ export async function GET(req: Request, { params }: { params: { path: string[] }
         .find((x) => x && String(x.id) === b
           && (x.status == null || String(x.status).toLowerCase() === 'published'));
       if (!item) return new Response('Not found', { status: 404 });
-      return serve(String(item.imageUrl || ''), new URL(req.url).origin);
+      const stored = String(item.imageUrl || '');
+      // Self-referential proxy paths (stored by an earlier admin save)
+      // carry no artwork. Fall back to the matching blog article's
+      // featured image, which holds the same original artwork.
+      if (stored && !stored.startsWith('/api/img/')) return serve(stored, new URL(req.url).origin);
+      const stop = new Set(['capybara', 'cozy', 'gift', 'gifts', 'with', 'for', 'the', 'and', 'inch', 'women', 'men']);
+      const tokens = (t: string) => new Set(t.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !stop.has(w)));
+      const want = tokens(String(item.title || ''));
+      const { data: arts } = await sb.from('articles').select('slug,title,featured_image_url')
+        .eq('status', 'published').not('featured_image_url', 'is', null).neq('featured_image_url', '');
+      let best: { score: number; img: string } | null = null;
+      for (const art of (arts || []) as Record<string, unknown>[]) {
+        const have = tokens(`${String(art.slug || '')} ${String(art.title || '')}`);
+        let score = 0;
+        want.forEach((w) => { if (have.has(w)) score += 1; });
+        if (score >= 2 && (!best || score > best.score)) best = { score, img: String(art.featured_image_url || '') };
+      }
+      if (best?.img) return serve(best.img, new URL(req.url).origin);
+      return new Response('Not found', { status: 404 });
     }
   } catch {
     return new Response('Not found', { status: 404 });

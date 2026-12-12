@@ -198,45 +198,21 @@ export default async function CapybaraPage() {
             <p className="eyebrow">The Coloring Book Edit · Cozy Animals</p>
             <h1>{heading}</h1>
             <p>{intro}</p>
-            <div className="hero-actions">
-              <Link className="btn" href="/coloring-supplies/plush-gifts">Browse Plush & Cozy Gifts</Link>
-              <Link className="btn ghost" href="/blog">Read Cozy Guides</Link>
-            </div>
             <p className="meta" style={{ marginTop: 20 }}>{DISCLOSURE}</p>
           </div>
-          <CapybaraArt />
         </div>
       </section>
 
       <div className="wrap">
         <Breadcrumbs items={[{ label: 'Capybara Collection' }]} />
 
-        <section className="section capy-section">
-          <div className="section-head">
-            <p className="eyebrow">Shop the calm</p>
-            <h2>Everything Capybara, One Cozy Place</h2>
-            <p>{totalPicks
-              ? 'Real picks only — every item below is a genuine product with a legitimate Amazon link. No invented prices or ratings; check Amazon for current details.'
-              : 'Our capybara shelves are being curated now. Start with the cozy sections below — new capybara picks will appear here automatically as we add them.'}</p>
-          </div>
-          <div className="grid cats capy-shelves">
-            {shelves.map((s) => (
-              <article className="card cat-card" key={s.href + s.title}>
-                <span className="motif" aria-hidden="true">{s.icon}</span>
-                <h3>{s.title}</h3>
-                <p className="desc">{s.text}</p>
-                <Link className="btn ghost small card-stretch" href={s.href}>Explore</Link>
-              </article>
-            ))}
-          </div>
-        </section>
 
-        {pickSection('Wear the calm', 'Capybara T-Shirts', tshirts, '/t-shirts', 'all T-shirts')}
-        {pickSection('Cozy layers', 'Capybara Hoodies', hoodies, '/hoodies', 'all hoodies')}
-        {pickSection('Carry the calm', 'Capybara Tote Bags', bags, '/coloring-supplies/tote-bags', 'all tote bags')}
-        {pickSection('Sip the calm', 'Capybara Mugs', mugs, '/coloring-supplies/mugs', 'all cozy mugs')}
-        {pickSection('Cuddle the calm', 'Capybara Plush & Cozy Gifts', plush, '/coloring-supplies/plush-gifts', 'all plush & cozy gifts')}
-        {suppliesVisible && pickSection('Write & color calmly', suppliesHeading, supplies, '/coloring-supplies', 'all coloring supplies')}
+        {tshirts.length > 0 && pickSection('Wear the calm', 'Capybara T-Shirts', tshirts, '/t-shirts', 'all T-shirts')}
+        {hoodies.length > 0 && pickSection('Cozy layers', 'Capybara Hoodies', hoodies, '/hoodies', 'all hoodies')}
+        {bags.length > 0 && pickSection('Carry the calm', 'Capybara Tote Bags', bags, '/coloring-supplies/tote-bags', 'all tote bags')}
+        {mugs.length > 0 && pickSection('Sip the calm', 'Capybara Mugs', mugs, '/coloring-supplies/mugs', 'all cozy mugs')}
+        {plush.length > 0 && pickSection('Cuddle the calm', 'Capybara Plush & Cozy Gifts', plush, '/coloring-supplies/plush-gifts', 'all plush & cozy gifts')}
+        {suppliesVisible && supplies.length > 0 && pickSection('Write & color calmly', suppliesHeading, supplies, '/coloring-supplies', 'all coloring supplies')}
 
         <section className="section capy-section">
           <div className="section-head">
