@@ -25,9 +25,13 @@ export default async function BookPage({ params }: { params: { slug: string } })
   const cat = categories.find((c) => c.slug === b.categorySlug);
   const review = articles.find((a) => a.kind === 'review' && a.bookSlug === b.slug);
   const related = books.filter((x) => x.status === 'published' && x.categorySlug === b.categorySlug && x.slug !== b.slug).slice(0, 3);
-  const spec = (label: string, value: string) => (
-    <tr><th>{label}</th><td>{value || 'Not verified yet.'}</td></tr>
-  );
+  // Only verified details are shown: empty fields are hidden entirely
+  // instead of placeholder rows that look unfinished.
+  const specs: [string, string][] = [
+    ['Format', b.format], ['Page count', b.pageCount], ['Trim size', b.trimSize],
+    ['ISBN', b.isbn], ['Category', cat?.name || ''],
+    ['Our editorial rating', b.editorialRating ? `${b.editorialRating} (our own assessment, not a customer rating)` : ''],
+  ].filter(([, value]) => value.trim()) as [string, string][];
   return (
     <div className="wrap">
       <TrackPage label={b.title} />
@@ -41,12 +45,12 @@ export default async function BookPage({ params }: { params: { slug: string } })
           <div className="prose" style={{ marginTop: 18 }}>
             <h2>Book Overview</h2>
             <p>{b.description}</p>
-            <h2>Key Features (verified information only)</h2>
-            <table className="spec-table"><tbody>
-              {spec('Format', b.format)}{spec('Page count', b.pageCount)}{spec('Trim size', b.trimSize)}
-              {spec('ISBN', b.isbn)}{spec('Category', cat?.name || '')}
-              {spec('Our editorial rating', b.editorialRating ? `${b.editorialRating} (our own assessment, not a customer rating)` : '')}
-            </tbody></table>
+            {specs.length > 0 && <>
+              <h2>Key Features (verified information only)</h2>
+              <table className="spec-table"><tbody>
+                {specs.map(([label, value]) => <tr key={label}><th>{label}</th><td>{value}</td></tr>)}
+              </tbody></table>
+            </>}
             <h2>Inside the Book</h2>
             <p>{b.interiorImages ? 'Interior preview images are available in the admin media library for this book.' : 'Interior previews will be shown here only when they are legitimately available for use. We do not copy preview images without permission.'}</p>
             {review && <>

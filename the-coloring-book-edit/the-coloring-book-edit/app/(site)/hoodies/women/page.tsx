@@ -5,14 +5,15 @@ import { DISCLOSURE } from '@/lib/seed';
 import { MAX_TSHIRTS } from '@/lib/tshirts';
 import { fetchPublicContent } from '@/lib/data';
 import { Breadcrumbs, EmptyState, Newsletter, TrackPage } from '@/components/site';
+import { audienceLabel, audienceMatches } from '@/lib/types';
 
 export const metadata: Metadata = {
-  title: 'Women Cozy Floral Hoodies',
-  description: 'Floral, garden and art-inspired Hoodies for coloring lovers, curated by The Coloring Book Edit. As an Amazon Associate I earn from qualifying purchases.',
+  title: 'Women Cozy Hoodies & Wearable Blankets',
+  description: 'Cozy women hoodies and wearable blanket hoodies — floral, garden, capybara and art-inspired designs for coloring lovers, curated by The Coloring Book Edit. As an Amazon Associate I earn from qualifying purchases.',
   alternates: { canonical: '/hoodies/women' },
   openGraph: {
-    title: 'Women Cozy Floral Hoodies | The Coloring Book Edit',
-    description: 'Floral, garden and art-inspired Hoodies for coloring lovers.',
+    title: 'Women Cozy Hoodies & Wearable Blankets | The Coloring Book Edit',
+    description: 'Cozy women hoodies and wearable blanket hoodies for coloring lovers.',
     type: 'website',
   },
 };
@@ -23,7 +24,7 @@ export default async function Hoodies() {
   const { hoodies } = await fetchPublicContent({ products: true });
   // Single page only: published designs, sorted, never more than MAX_TSHIRTS (30).
   const picks = hoodies
-    .filter((hoodie) => hoodie.status === 'published' && hoodie.affiliateLink && (hoodie.audience || 'women') === 'women')
+    .filter((hoodie) => hoodie.status === 'published' && hoodie.affiliateLink && audienceMatches(hoodie.audience, 'women'))
     .sort((a, b) => a.sortOrder - b.sortOrder || a.title.localeCompare(b.title))
     .slice(0, MAX_TSHIRTS);
   return (
@@ -32,9 +33,9 @@ export default async function Hoodies() {
       <section className="hoodie-hero">
         <div className="hoodie-art" aria-hidden="true">🌸🧥🌿</div>
         <p className="eyebrow">Stay cozy, keep coloring</p>
-        <h1>Women Cozy Floral Hoodies</h1>
+        <h1>Women Cozy Hoodies &amp; Wearable Blankets</h1>
         <p>
-          Warm hoodies for people who love gardens, flowers and a quiet hour with
+          Warm hoodies and cozy wearable blankets for people who love gardens, flowers and a quiet hour with
           colored pencils on chilly days — designs that sit happily beside your favorite
           coloring book, from botanical line art to cozy reading-day motifs.
         </p>
@@ -57,15 +58,15 @@ export default async function Hoodies() {
               {picks.map((hoodie) => (
                 <article className="card" key={hoodie.id}>
                   {hoodie.imageUrl
-                    ? <div className="article-img"><img src={hoodie.imageUrl} alt={hoodie.title} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /></div>
+                    ? <div className="article-img"><img src={hoodie.imageUrl} alt={hoodie.title} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'contain' }} /></div>
                     : <div className="article-img" role="img" aria-label={`Artwork for ${hoodie.title}`}>🧥</div>}
                   <div className="card-body">
-                    <span className="tag">Hoodies</span>
+                    <span className="tag">Hoodies · {audienceLabel(hoodie.audience)}</span>
                     <h3>{hoodie.title}</h3>
                     <p className="desc">{hoodie.description}</p>
                     <div className="card-actions">
                       <a className="btn gold" href={safeExternalUrl(hoodie.affiliateLink)} target="_blank"
-                        rel="nofollow sponsored noopener noreferrer">Check This T-Shirt on Amazon</a>
+                        rel="nofollow sponsored noopener noreferrer">Check This Hoodie on Amazon</a>
                     </div>
                     <p className="meta">{DISCLOSURE}</p>
                   </div>

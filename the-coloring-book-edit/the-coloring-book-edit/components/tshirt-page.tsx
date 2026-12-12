@@ -4,11 +4,13 @@ import { DISCLOSURE } from '@/lib/seed';
 import { MAX_TSHIRTS } from '@/lib/tshirts';
 import { fetchPublicContent } from '@/lib/data';
 import { Breadcrumbs, EmptyState, Newsletter, TrackPage } from '@/components/site';
+import { audienceLabel, audienceMatches } from '@/lib/types';
 
 /**
  * Shared T-Shirts listing. audience=null is the main /t-shirts page (all
  * picks + Women/Men choice cards); 'women'/'men' filter to that audience
- * page. Existing designs without an audience default to Women, matching
+ * page ('both' designs appear on both pages). Existing designs without
+ * an audience default to Women, matching
  * lib/data.ts. Each audience page shows at most MAX_TSHIRTS (30).
  */
 export async function TShirtListing({ audience, trackLabel, h1, intro, picksHeading, emptyText }: {
@@ -22,7 +24,7 @@ export async function TShirtListing({ audience, trackLabel, h1, intro, picksHead
   const { tshirts } = await fetchPublicContent({ products: true });
   const picks = tshirts
     .filter((tee) => tee.status === 'published' && tee.affiliateLink
-      && (!audience || (tee.audience || 'women') === audience))
+      && (!audience || audienceMatches(tee.audience, audience)))
     .sort((a, b) => a.sortOrder - b.sortOrder || a.title.localeCompare(b.title))
     .slice(0, MAX_TSHIRTS);
   return (
@@ -64,10 +66,10 @@ export async function TShirtListing({ audience, trackLabel, h1, intro, picksHead
               {picks.map((tee) => (
                 <article className="card" key={tee.id}>
                   {tee.imageUrl
-                    ? <div className="article-img"><img src={tee.imageUrl} alt={tee.title} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /></div>
+                    ? <div className="article-img"><img src={tee.imageUrl} alt={tee.title} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'contain' }} /></div>
                     : <div className="article-img" role="img" aria-label={`Artwork for ${tee.title}`}>👕</div>}
                   <div className="card-body">
-                    <span className="tag">T-Shirts</span>
+                    <span className="tag">T-Shirts · {audienceLabel(tee.audience)}</span>
                     <h3>{tee.title}</h3>
                     <p className="desc">{tee.description}</p>
                     <div className="card-actions">

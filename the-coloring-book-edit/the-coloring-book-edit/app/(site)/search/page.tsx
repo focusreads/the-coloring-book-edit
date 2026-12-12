@@ -15,7 +15,7 @@ function ResultCard({ result }: { result: SearchResult }) {
   return (
     <article className="card">
       {result.imageUrl
-        ? <div className="article-img"><img src={result.imageUrl} alt={result.title} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /></div>
+        ? <div className="article-img"><img src={result.imageUrl} alt={result.title} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'contain' }} /></div>
         : <div className="article-img" role="img" aria-label={`Illustration for ${result.title}`}>🎨</div>}
       <div className="card-body">
         <span className="tag">{result.tag}</span>

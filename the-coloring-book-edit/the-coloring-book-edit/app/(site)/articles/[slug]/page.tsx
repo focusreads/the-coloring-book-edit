@@ -149,10 +149,10 @@ export default async function ArticlePage({ params }: { params: { slug: string }
           <h1 style={{ fontSize: 42, margin: '14px 0 10px' }}>{a.title}</h1>
           <p className="meta">{a.date} · {a.author}</p>
           {a.featuredImage ? (
-            <div className="article-img" style={{ borderRadius: 18, margin: '24px 0', overflow: 'hidden' }}>
+            <div className="article-img article-hero-img" style={{ borderRadius: 18, margin: '24px 0', overflow: 'hidden' }}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={a.featuredImage} alt={`${a.title} — original artwork by The Coloring Book Edit`}
-                style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }} />
             </div>
           ) : (
             <div className="article-img" style={{ borderRadius: 18, margin: '24px 0' }} role="img" aria-label={`${a.title} — ${seo.focusKeyword || 'coloring book guide'} artwork`}>
@@ -160,7 +160,7 @@ export default async function ArticlePage({ params }: { params: { slug: string }
             </div>
           )}
           <div className="prose">{renderContent(a.content)}</div>
-          <div className="disclosure"><strong>{DISCLOSURE}</strong> Links to books and T-shirts on this site go to Amazon; we may earn a commission at no extra cost to you.</div>
+          <div className="disclosure"><strong>{DISCLOSURE}</strong> Links to books, T-shirts, hoodies and coloring supplies on this site go to Amazon; we may earn a commission at no extra cost to you.</div>
           {/* AdSense preparation: renders nothing until a valid ca-pub- ID
               is saved in Admin → Settings. Article pages only. */}
           <AdSenseArticleAds publisherId={settings.adsensePublisherId} slotId={settings.adsenseSlotId} />

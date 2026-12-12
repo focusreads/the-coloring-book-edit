@@ -127,7 +127,7 @@ export function BookCard({ book, categoryName }: { book: Book; categoryName?: st
     <article className="card">
       <BookCover book={book} />
       <div className="card-body">
-        <span className="tag">{categoryName || book.categorySlug.replace(/-/g, ' ')}</span>
+        <span className="tag">{categoryName || (book.categorySlug ? book.categorySlug.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) : 'Coloring Books')}</span>
         <h3><Link className="card-title-link" href={`/books/${book.slug}`}>{book.title}</Link></h3>
         <p className="author">by {book.author}</p>
         <p className="desc">{book.description}</p>
@@ -146,7 +146,7 @@ export function ArticleCard({ article }: { article: Article }) {
   return (
     <article className="card">
       {article.featuredImage
-        ? <div className="article-img"><img src={article.featuredImage} alt={article.title} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /></div>
+        ? <div className="article-img"><img src={article.featuredImage} alt={article.title} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'contain' }} /></div>
         : <div className="article-img" role="img" aria-label={`Illustration for ${article.title}`}>🎨</div>}
       <div className="card-body">
         <span className="tag">{article.category}</span>

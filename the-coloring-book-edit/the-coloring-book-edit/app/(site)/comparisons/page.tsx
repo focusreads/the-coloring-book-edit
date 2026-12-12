@@ -30,7 +30,7 @@ export default async function Comparisons() {
               <td>{b.author}</td>
               <td>{categories.find((c) => c.slug === b.categorySlug)?.name}</td>
               <td>{reviewSlugs.has(b.slug) ? 'See our review' : 'Not assessed yet'}</td>
-              <td>{b.format || 'Not verified yet'}</td>
+              <td>{b.format || '—'}</td>
               <td>Not shown — check Amazon</td>
               <td>{b.description}</td>
               <td><AmazonButton book={b} /></td>

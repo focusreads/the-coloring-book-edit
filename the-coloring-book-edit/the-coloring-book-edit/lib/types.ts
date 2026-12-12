@@ -29,10 +29,21 @@ export interface TShirt {
   imageUrl: string;
   /** Legitimate Amazon Special Link from SiteStripe (must contain tag=). */
   affiliateLink: string;
-  status: Status; sortOrder: number; audience?: 'women' | 'men';
+  status: Status; sortOrder: number; audience?: Audience;
   /** Admin-managed extra words customers may search for this design. */
   searchKeywords?: string;
 }
+export type Audience = 'women' | 'men' | 'both';
+/** Missing/legacy audience values default to Women (existing data). */
+export const normalizeAudience = (a?: string): Audience =>
+  a === 'men' || a === 'both' ? a : 'women';
+/** True when an item belongs on the given Women/Men page ('both' = both). */
+export const audienceMatches = (a: string | undefined, page: 'women' | 'men'): boolean => {
+  const v = normalizeAudience(a);
+  return v === 'both' || v === page;
+};
+export const audienceLabel = (a?: string): string =>
+  normalizeAudience(a) === 'both' ? 'Women & Men' : normalizeAudience(a) === 'men' ? 'Men' : 'Women';
 export type SupplyCategory = 'colored-pencils' | 'markers' | 'gel-pens' | 'tote-bags' | 'mugs';
 export interface Supply {
   id: string; title: string; description: string;

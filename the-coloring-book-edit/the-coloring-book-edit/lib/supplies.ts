@@ -23,6 +23,15 @@ export const SUPPLY_CATEGORIES: { slug: SupplyCategory; label: string; emoji: st
 export const supplyCategoryLabel = (slug: string) =>
   SUPPLY_CATEGORIES.find((c) => c.slug === slug)?.label || 'Coloring Supplies';
 
+/** Amazon button label matching the actual product type. */
+export const supplyCtaLabel = (slug: string): string => ({
+  'tote-bags': 'Check This Bag on Amazon',
+  mugs: 'Check This Mug on Amazon',
+  'colored-pencils': 'Check These Pencils on Amazon',
+  markers: 'Check These Markers on Amazon',
+  'gel-pens': 'Check These Gel Pens on Amazon',
+} as Record<string, string>)[slug] || 'Check This on Amazon';
+
 export const SUPPLY_CATEGORY_SLUGS: string[] = SUPPLY_CATEGORIES.map((c) => c.slug);
 
 /**

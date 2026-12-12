@@ -4,7 +4,8 @@ import Link from 'next/link';
 import { fetchPublicContent } from '@/lib/data';
 import { DISCLOSURE } from '@/lib/seed';
 import { ArticleCard, BookCard, Breadcrumbs, Newsletter, TrackPage } from '@/components/site';
-import { CAPYBARA_SUPPLIES_CATEGORIES, supplyCategoryLabel } from '@/lib/supplies';
+import { CAPYBARA_SUPPLIES_CATEGORIES, supplyCategoryLabel, supplyCtaLabel } from '@/lib/supplies';
+import { audienceLabel } from '@/lib/types';
 
 export const revalidate = 60; // ISR: CDN-cached HTML, refreshed in background (perf fix 2026-12-12)
 export const metadata: Metadata = {
@@ -88,7 +89,7 @@ function PickCard({ pick }: { pick: Pick }) {
   return (
     <article className="card">
       {pick.imageUrl
-        ? <div className="article-img"><img src={pick.imageUrl} alt={pick.title} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /></div>
+        ? <div className="article-img"><img src={pick.imageUrl} alt={pick.title} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'contain' }} /></div>
         : <div className="article-img capy-pick-art" role="img" aria-label={`Artwork for ${pick.title}`}>🦫</div>}
       <div className="card-body">
         <span className="tag">{pick.tag}</span>
@@ -121,19 +122,20 @@ export default async function CapybaraPage() {
     .map((x) => ({
       id: x.id, title: x.title, description: x.description, imageUrl: x.imageUrl,
       affiliateLink: x.affiliateLink,
-      tag: `${noun} · ${(x.audience || 'women') === 'men' ? 'Men' : 'Women'}`,
+      tag: `${noun} · ${audienceLabel(x.audience)}`,
       cta: `Check This ${noun} on Amazon`,
     }));
   const tshirts = apparel(db.tshirts, 'T-Shirt');
   const hoodies = apparel(db.hoodies, 'Hoodie');
-  const supplyPicks = (categories: string[], tag: string | ((category: string) => string), cta: string): Pick[] => db.supplies
+  const supplyPicks = (categories: string[], tag: string | ((category: string) => string), cta: string | ((category: string) => string)): Pick[] => db.supplies
     .filter((x) => x.status === 'published' && x.affiliateLink && categories.includes(x.category)
       && hasCapybara(x.title, x.description, x.searchKeywords))
     .sort((a, b) => a.sortOrder - b.sortOrder || a.title.localeCompare(b.title))
     .map((x) => ({
       id: x.id, title: x.title, description: x.description, imageUrl: x.imageUrl,
       affiliateLink: x.affiliateLink,
-      tag: typeof tag === 'function' ? tag(x.category) : tag, cta,
+      tag: typeof tag === 'function' ? tag(x.category) : tag,
+      cta: typeof cta === 'function' ? cta(x.category) : cta,
     }));
   const bags = supplyPicks(['tote-bags'], 'Tote Bags', 'Check This Bag on Amazon');
   const mugs = supplyPicks(['mugs'], 'Mugs', 'Check This Mug on Amazon');
@@ -143,7 +145,7 @@ export default async function CapybaraPage() {
   const supplies = supplyPicks(
     CAPYBARA_SUPPLIES_CATEGORIES.map((c) => c.slug),
     (category) => supplyCategoryLabel(category),
-    'Check This on Amazon',
+    (category) => supplyCtaLabel(category),
   );
   const articles = db.articles.filter((a) => a.status === 'published'
     && hasCapybara(a.title, a.excerpt, a.focusKeyword, a.slug));

@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { safeExternalUrl } from '@/lib/safe';
 import { DISCLOSURE } from '@/lib/seed';
-import { MAX_SUPPLIES_PER_CATEGORY, SUPPLY_CATEGORIES, supplyCategoryLabel } from '@/lib/supplies';
+import { MAX_SUPPLIES_PER_CATEGORY, SUPPLY_CATEGORIES, supplyCategoryLabel, supplyCtaLabel } from '@/lib/supplies';
 import type { SupplyCategory } from '@/lib/types';
 import { fetchPublicContent } from '@/lib/data';
 import { Breadcrumbs, EmptyState, Newsletter, TrackPage } from '@/components/site';
@@ -67,7 +67,7 @@ export async function SuppliesListing({ category, trackLabel, h1, intro, picksHe
               {picks.map((item) => (
                 <article className="card" key={item.id}>
                   {item.imageUrl
-                    ? <div className="article-img"><img src={item.imageUrl} alt={item.title} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /></div>
+                    ? <div className="article-img"><img src={item.imageUrl} alt={item.title} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'contain' }} /></div>
                     : <div className="article-img" role="img" aria-label={`Artwork for ${item.title}`}>🎨</div>}
                   <div className="card-body">
                     <span className="tag">{supplyCategoryLabel(item.category)}</span>
@@ -75,7 +75,7 @@ export async function SuppliesListing({ category, trackLabel, h1, intro, picksHe
                     <p className="desc">{item.description}</p>
                     <div className="card-actions">
                       <a className="btn gold" href={safeExternalUrl(item.affiliateLink)} target="_blank"
-                        rel="nofollow sponsored noopener noreferrer">Check This on Amazon</a>
+                        rel="nofollow sponsored noopener noreferrer">{supplyCtaLabel(item.category)}</a>
                     </div>
                     <p className="meta">{DISCLOSURE}</p>
                   </div>

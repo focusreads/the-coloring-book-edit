@@ -171,7 +171,7 @@ function applySettings(db: DB, rows: Row[]) {
           id: s(x.id), title: s(x.title), description: s(x.description),
           imageUrl: s(x.imageUrl), affiliateLink: s(x.affiliateLink),
           status: x.status === 'published' ? 'published' as const : 'draft' as const,
-          sortOrder: Number(x.sortOrder) || 0, audience: x.audience === 'men' ? 'men' as const : 'women' as const,
+          sortOrder: Number(x.sortOrder) || 0, audience: x.audience === 'men' || x.audience === 'both' ? x.audience as 'men' | 'both' : 'women' as const,
           searchKeywords: s(x.searchKeywords),
         }));
     }

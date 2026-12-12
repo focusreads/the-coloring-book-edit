@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useState } from 'react';
-import { DB, Book, Article, Category, AffiliateLink, MediaFile, Pin, TShirt, Supply, SupplyCategory, uid, slugify, hiddenCategorySlugs } from '@/lib/types';
+import { DB, Book, Article, Category, AffiliateLink, MediaFile, Pin, TShirt, Supply, SupplyCategory, uid, slugify, hiddenCategorySlugs, audienceMatches, audienceLabel, normalizeAudience } from '@/lib/types';
 import { MAX_TSHIRTS } from '@/lib/tshirts';
 import { MAX_SUPPLIES_PER_CATEGORY, SUPPLY_CATEGORIES, supplyCategoryLabel } from '@/lib/supplies';
 import { logActivity } from '@/lib/store';
@@ -405,8 +405,8 @@ export function TShirtsSection({ db, update, notify }: SectionProps) {
   const list = [...db.tshirts]
     .sort((a, b) => a.sortOrder - b.sortOrder || a.title.localeCompare(b.title))
     .filter((x) => x.title.toLowerCase().includes(q.toLowerCase()));
-  const womenCount = db.tshirts.filter((x) => (x.audience || 'women') === 'women').length;
-  const menCount = db.tshirts.filter((x) => (x.audience || 'women') === 'men').length;
+  const womenCount = db.tshirts.filter((x) => audienceMatches(x.audience, 'women')).length;
+  const menCount = db.tshirts.filter((x) => audienceMatches(x.audience, 'men')).length;
   const atCap = womenCount >= MAX_TSHIRTS && menCount >= MAX_TSHIRTS;
   const blank = (): TShirt => ({
     id: uid(), title: '', description: '', imageUrl: '', affiliateLink: '',
@@ -414,9 +414,12 @@ export function TShirtsSection({ db, update, notify }: SectionProps) {
   });
   const save = (v: Record<string, unknown>) => {
     const tee = { ...(editing as TShirt), ...v, sortOrder: Number(v.sortOrder) || 0,
-      audience: v.audience === 'men' ? 'men' as const : 'women' as const } as TShirt;
-    const audienceCount = db.tshirts.filter((x) => x.id !== tee.id && (x.audience || 'women') === tee.audience).length;
-    if (audienceCount >= MAX_TSHIRTS) return `Maximum ${MAX_TSHIRTS} T-shirts on the ${tee.audience === 'men' ? 'Men' : 'Women'} page. Delete or replace an existing design first.`;
+      audience: normalizeAudience(String(v.audience || '')) } as TShirt;
+    for (const page of ['women', 'men'] as const) {
+      if (!audienceMatches(tee.audience, page)) continue;
+      const audienceCount = db.tshirts.filter((x) => x.id !== tee.id && audienceMatches(x.audience, page)).length;
+      if (audienceCount >= MAX_TSHIRTS) return `Maximum ${MAX_TSHIRTS} T-shirts on the ${page === 'men' ? 'Men' : 'Women'} page. Delete or replace an existing design first.`;
+    }
     if (tee.affiliateLink) {
       let ok = false;
       try {
@@ -480,7 +483,7 @@ export function TShirtsSection({ db, update, notify }: SectionProps) {
               { key: 'description', label: 'Short Description', type: 'textarea', rows: 3, required: true },
               { key: 'imageUrl', label: 'Design Image URL (original/authorized artwork only)', placeholder: 'https://… or upload below' },
               { key: 'affiliateLink', label: 'Amazon Affiliate Special Link (must contain tag=)', type: 'url', placeholder: 'https://www.amazon.com/…&tag=yourtag-20' },
-              { key: 'audience', label: 'Audience Page', type: 'select', options: ['women', 'men'] },
+              { key: 'audience', label: 'Audience Page', type: 'select', options: [{ value: 'women', label: 'Women' }, { value: 'men', label: 'Men' }, { value: 'both', label: 'Both (Women & Men)' }] },
               { key: 'searchKeywords', label: 'Search Keywords (extra words customers may type, comma separated)', placeholder: 'e.g. wildflower, cottagecore, gift for mom' },
               { key: 'status', label: 'Publication Status', type: 'select', options: ['draft', 'published'] },
               { key: 'sortOrder', label: 'Sort Order (1 = first)', type: 'number' },
@@ -505,11 +508,11 @@ export function TShirtsSection({ db, update, notify }: SectionProps) {
           <tr key={tee.id}>
             <td><div className="a-cover">{tee.imageUrl ? <img src={tee.imageUrl} alt="" /> : '👕'}</div></td>
             <td><strong>{tee.title}</strong><br /><small style={{ color: '#A0A6B2' }}>{tee.description}</small></td>
-            <td>{(tee.audience || 'women') === 'men' ? 'Men' : 'Women'}</td>
+            <td>{audienceLabel(tee.audience)}</td>
             <td>{tee.sortOrder}</td><td>{badge(tee.status)}</td>
             <td>{tee.affiliateLink ? badge('active') : <span className="a-badge amber">No link yet</span>}</td>
             <td><div className="a-row">
-              <button className="a-btn dark small" onClick={() => setEditing({ ...tee, audience: tee.audience || 'women' })}>Edit</button>
+              <button className="a-btn dark small" onClick={() => setEditing({ ...tee, audience: normalizeAudience(tee.audience) })}>Edit</button>
               <button className="a-btn dark small" onClick={() => {
                 if (tee.status !== 'published' && !tee.affiliateLink) { notify('Add the Amazon affiliate Special Link before publishing.'); return; }
                 update((d) => ({ ...d, tshirts: d.tshirts.map((x) => x.id === tee.id ? { ...x, status: x.status === 'published' ? 'draft' as const : 'published' as const } : x) }));
@@ -540,10 +543,10 @@ export function HoodiesSection({ db, update, notify }: SectionProps) {
   const atCap = db.hoodies.length >= MAX_TSHIRTS;
   const blank = (): TShirt => ({
     id: uid(), title: '', description: '', imageUrl: '', affiliateLink: '',
-    status: 'draft', sortOrder: db.hoodies.length + 1,
+    status: 'draft', sortOrder: db.hoodies.length + 1, audience: 'women',
   });
   const save = (v: Record<string, unknown>) => {
-    const hoodie = { ...(editing as TShirt), ...v, sortOrder: Number(v.sortOrder) || 0 } as TShirt;
+    const hoodie = { ...(editing as TShirt), ...v, sortOrder: Number(v.sortOrder) || 0, audience: normalizeAudience(String(v.audience || '')) } as TShirt;
     const isNew = !db.hoodies.some((x) => x.id === hoodie.id);
     if (isNew && atCap) return `Maximum ${MAX_TSHIRTS} Hoodies on one page. Delete or replace an existing design first.`;
     if (hoodie.affiliateLink) {
@@ -609,7 +612,7 @@ export function HoodiesSection({ db, update, notify }: SectionProps) {
               { key: 'description', label: 'Short Description', type: 'textarea', rows: 3, required: true },
               { key: 'imageUrl', label: 'Design Image URL (original/authorized artwork only)', placeholder: 'https://… or upload below' },
               { key: 'affiliateLink', label: 'Amazon Affiliate Special Link (must contain tag=)', type: 'url', placeholder: 'https://www.amazon.com/…&tag=yourtag-20' },
-              { key: 'audience', label: 'Audience Page', type: 'select', options: ['women', 'men'] },
+              { key: 'audience', label: 'Audience Page', type: 'select', options: [{ value: 'women', label: 'Women' }, { value: 'men', label: 'Men' }, { value: 'both', label: 'Both (Women & Men)' }] },
               { key: 'searchKeywords', label: 'Search Keywords (extra words customers may type, comma separated)', placeholder: 'e.g. wildflower, cottagecore, gift for mom' },
               { key: 'status', label: 'Publication Status', type: 'select', options: ['draft', 'published'] },
               { key: 'sortOrder', label: 'Sort Order (1 = first)', type: 'number' },
@@ -629,15 +632,16 @@ export function HoodiesSection({ db, update, notify }: SectionProps) {
         </div>
       )}
       <div className="a-table-wrap"><table className="a-table">
-        <thead><tr><th>Design</th><th>Title</th><th>Order</th><th>Status</th><th>Amazon Link</th><th>Actions</th></tr></thead>
+        <thead><tr><th>Design</th><th>Title</th><th>Audience</th><th>Order</th><th>Status</th><th>Amazon Link</th><th>Actions</th></tr></thead>
         <tbody>{list.map((hoodie) => (
           <tr key={hoodie.id}>
             <td><div className="a-cover">{hoodie.imageUrl ? <img src={hoodie.imageUrl} alt="" /> : '🧥'}</div></td>
             <td><strong>{hoodie.title}</strong><br /><small style={{ color: '#A0A6B2' }}>{hoodie.description}</small></td>
+            <td>{audienceLabel(hoodie.audience)}</td>
             <td>{hoodie.sortOrder}</td><td>{badge(hoodie.status)}</td>
             <td>{hoodie.affiliateLink ? badge('active') : <span className="a-badge amber">No link yet</span>}</td>
             <td><div className="a-row">
-              <button className="a-btn dark small" onClick={() => setEditing({ ...hoodie })}>Edit</button>
+              <button className="a-btn dark small" onClick={() => setEditing({ ...hoodie, audience: normalizeAudience(hoodie.audience) })}>Edit</button>
               <button className="a-btn dark small" onClick={() => {
                 if (hoodie.status !== 'published' && !hoodie.affiliateLink) { notify('Add the Amazon affiliate Special Link before publishing.'); return; }
                 update((d) => ({ ...d, hoodies: d.hoodies.map((x) => x.id === hoodie.id ? { ...x, status: x.status === 'published' ? 'draft' as const : 'published' as const } : x) }));

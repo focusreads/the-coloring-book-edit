@@ -1,4 +1,4 @@
-import { hiddenCategorySlugs, type DB } from './types';
+import { audienceLabel, hiddenCategorySlugs, normalizeAudience, type DB } from './types';
 
 /**
  * Site-wide search index.
@@ -55,8 +55,8 @@ const SYNONYMS: Record<string, string[]> = {
   kids: ['kids', 'kid', 'children', 'child'],
   kid: ['kids', 'kid', 'children', 'child'],
   children: ['children', 'kids', 'kid'],
-  capybara: ['capybara', 'capybaras', 'animal', 'cozy'],
-  animal: ['animal', 'animals', 'cat', 'cats', 'capybara'],
+  capybara: ['capybara', 'capybaras'],
+  animal: ['animal', 'animals', 'cat', 'cats'],
   animals: ['animal', 'animals', 'cat', 'cats'],
   cat: ['cat', 'cats', 'animal'],
   supplies: ['supplies', 'supply', 'tools', 'coloring supplies'],
@@ -117,7 +117,7 @@ export function matchScore(q: string, title: string, body: string, extra?: Recor
   let score = 0;
   for (const token of tokens) {
     const variants = expand(token, extra);
-    if (variants.some((v) => t.includes(` ${v} `) || t.includes(` ${v}`))) score += 3;
+    if (variants.some((v) => t.includes(` ${v} `) || t.includes(` ${v}s `))) score += 3;
     else if (variants.some((v) => b.includes(` ${v} `) || b.includes(` ${v}s `))) score += 1;
     else return 0;
   }
@@ -136,14 +136,14 @@ const STATIC_SECTIONS: SectionDef[] = [
   { title: 'Men Hoodies', href: '/hoodies/men', tag: 'Section', description: 'Men hoodies with floral, nature and cozy designs.', keywords: 'men man male hoodie hoodies floral nature cozy sweatshirt' },
   { title: 'Coloring Supplies', href: '/coloring-supplies', tag: 'Section', description: 'Coloring supplies and cozy tools: tote bags, mugs, colored pencils, markers and gel pens for adult coloring books.', keywords: 'coloring supplies supply tools tote bag bags mug mugs coffee colored pencils markers gel pens' },
   { title: 'Tote Bags', href: '/coloring-supplies/tote-bags', tag: 'Coloring Supplies', description: 'Floral and book lover tote bags to carry coloring books and supplies.', keywords: 'tote bag bags floral book lover supplies carry' },
-  { title: 'Mugs', href: '/coloring-supplies/mugs', tag: 'Coloring Supplies', description: 'Cozy floral and capybara mugs for coloring breaks and book lovers.', keywords: 'mug mugs coffee tea cup capybara floral cozy book lover supplies gifts' },
+  { title: 'Mugs', href: '/coloring-supplies/mugs', tag: 'Coloring Supplies', description: 'Cozy floral and capybara mugs for coloring breaks and book lovers.', keywords: 'mug mugs coffee tea cup floral cozy book lover gifts' },
   { title: 'Colored Pencils', href: '/coloring-supplies/colored-pencils', tag: 'Coloring Supplies', description: 'Colored pencils for adult coloring books, floral pages and soft shading.', keywords: 'colored pencils pencil supplies adult coloring floral' },
   { title: 'Markers', href: '/coloring-supplies/markers', tag: 'Coloring Supplies', description: 'Markers for bold, easy and cozy coloring pages.', keywords: 'markers marker alcohol markers supplies bold easy cozy coloring' },
-  { title: 'Gel Pens', href: '/coloring-supplies/gel-pens', tag: 'Coloring Supplies', description: 'Gel pens for mandala details, highlights and intricate coloring pages.', keywords: 'gel pens pen supplies mandala details coloring' },
-  { title: 'Blog — Reviews & Guides', href: '/blog', tag: 'Section', description: 'Coloring book guides, reviews, T-shirt and hoodie articles with honest editorial notes.', keywords: 'blog articles guides reviews coloring books t shirts hoodies supplies' },
-  { title: 'Book Reviews', href: '/reviews', tag: 'Section', description: 'Honest editorial reviews of adult, floral, cozy, mandala and kids coloring books.', keywords: 'reviews review coloring books adult floral mandala cozy kids' },
-  { title: 'Best Book Collections', href: '/collections', tag: 'Section', description: 'Curated coloring book collections by theme: floral, garden, mandala, cozy and more.', keywords: 'collections best coloring books floral garden mandala cozy gifts' },
-  { title: 'Book Comparisons', href: '/comparisons', tag: 'Section', description: 'Side-by-side coloring book comparisons to help you choose.', keywords: 'comparisons compare vs coloring books pencils markers' },
+  { title: 'Gel Pens', href: '/coloring-supplies/gel-pens', tag: 'Coloring Supplies', description: 'Gel pens for coloring detail, writing and journaling.', keywords: 'gel pens pen writing journaling detail coloring' },
+  { title: 'Blog — Reviews & Guides', href: '/blog', tag: 'Section', description: 'Coloring book guides, reviews, T-shirt and hoodie articles with honest editorial notes.', keywords: 'blog articles guides reviews' },
+  { title: 'Book Reviews', href: '/reviews', tag: 'Section', description: 'Honest editorial reviews of adult, floral, cozy, mandala and kids coloring books.', keywords: 'reviews review coloring books adult floral' },
+  { title: 'Best Book Collections', href: '/collections', tag: 'Section', description: 'Curated coloring book collections by theme: floral, garden, mandala, cozy and more.', keywords: 'collections best coloring books floral garden gifts' },
+  { title: 'Book Comparisons', href: '/comparisons', tag: 'Section', description: 'Side-by-side coloring book comparisons to help you choose.', keywords: 'comparisons compare vs coloring books' },
 ];
 
 const SUPPLY_LABEL: Record<string, string> = {
@@ -167,7 +167,7 @@ export function searchSite(db: DB, q: string): SearchResult[] {
     if (hiddenCats.has(c.slug)) continue;
     add(
       { group: 'Sections & Categories', title: c.name, description: c.description, href: `/category/${c.slug}`, imageUrl: c.imageUrl || '', tag: 'Category' },
-      `${c.slug} ${c.description} ${c.seoTitle} ${c.seoDescription} coloring books`,
+      `${c.slug} ${c.description} ${c.seoTitle} ${c.seoDescription}`,
     );
   }
   // Static section pages — returned even when the section has no items yet.
@@ -190,10 +190,10 @@ export function searchSite(db: DB, q: string): SearchResult[] {
   const apparel = (items: DB['tshirts'], group: SearchGroup, base: string, noun: string) => {
     for (const x of items) {
       if (x.status !== 'published') continue;
-      const audience = x.audience === 'men' ? 'men' : 'women';
+      const audience = normalizeAudience(x.audience);
       add(
-        { group, title: x.title, description: x.description, href: `${base}/${audience}`, imageUrl: x.imageUrl || '', tag: `${noun} · ${audience === 'men' ? 'Men' : 'Women'}` },
-        `${x.description} ${x.searchKeywords || ''} ${audience} ${noun.toLowerCase()} floral wildflower cozy`,
+        { group, title: x.title, description: x.description, href: audience === 'both' ? base : `${base}/${audience}`, imageUrl: x.imageUrl || '', tag: `${noun} · ${audienceLabel(x.audience)}` },
+        `${x.description} ${x.searchKeywords || ''} ${audience === 'both' ? 'women men' : audience} ${noun.toLowerCase()}`,
       );
     }
   };
@@ -204,7 +204,7 @@ export function searchSite(db: DB, q: string): SearchResult[] {
     if (x.status !== 'published') continue;
     add(
       { group: 'Coloring Supplies', title: x.title, description: x.description, href: `/coloring-supplies/${x.category}`, imageUrl: x.imageUrl || '', tag: SUPPLY_LABEL[x.category] || 'Coloring Supplies' },
-      `${x.description} ${x.searchKeywords || ''} ${x.category} ${SUPPLY_LABEL[x.category] || ''} coloring supplies`,
+      `${x.description} ${x.searchKeywords || ''} ${x.category} ${SUPPLY_LABEL[x.category] || ''}`,
     );
   }
   // Articles & reviews

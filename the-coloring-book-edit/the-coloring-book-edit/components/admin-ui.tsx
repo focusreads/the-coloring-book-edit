@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 
 export interface FieldDef {
   key: string; label: string; type?: 'text' | 'textarea' | 'number' | 'date' | 'select' | 'checkbox' | 'url' | 'email';
-  options?: string[]; required?: boolean; rows?: number; full?: boolean; placeholder?: string;
+  options?: (string | { value: string; label: string })[]; required?: boolean; rows?: number; full?: boolean; placeholder?: string;
   /** Optional one-click helpers under a textarea: appends `snippet` to the
    *  field value (used for internal-link markup in article content). */
   insertLinks?: { label: string; snippet: string }[];
@@ -67,7 +67,9 @@ export function EntityForm({ fields, initial, onSave, onCancel, saveLabel = 'Sav
             </>
           ) : f.type === 'select' ? (
             <select id={'f-' + f.key} value={String(values[f.key] ?? '')} onChange={(e) => set(f.key, e.target.value)}>
-              {(f.options || []).map((o) => <option key={o} value={o}>{o}</option>)}
+              {(f.options || []).map((o) => typeof o === 'string'
+                ? <option key={o} value={o}>{o}</option>
+                : <option key={o.value} value={o.value}>{o.label}</option>)}
             </select>
           ) : f.type === 'checkbox' ? (
             <label className="toggle"><input id={'f-' + f.key} type="checkbox" checked={Boolean(values[f.key])}

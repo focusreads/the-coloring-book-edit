@@ -5,13 +5,14 @@ import { DISCLOSURE } from '@/lib/seed';
 import { MAX_TSHIRTS } from '@/lib/tshirts';
 import { fetchPublicContent } from '@/lib/data';
 import { Breadcrumbs, EmptyState, Newsletter, TrackPage } from '@/components/site';
+import { audienceLabel } from '@/lib/types';
 
 export const metadata: Metadata = {
-  title: 'Cozy Coloring-Inspired Hoodies',
+  title: 'Cozy Hoodies & Wearable Blankets',
   description: 'Floral, garden and art-inspired Hoodies for coloring lovers, curated by The Coloring Book Edit. As an Amazon Associate I earn from qualifying purchases.',
   alternates: { canonical: '/hoodies' },
   openGraph: {
-    title: 'Cozy Coloring-Inspired Hoodies | The Coloring Book Edit',
+    title: 'Cozy Hoodies & Wearable Blankets | The Coloring Book Edit',
     description: 'Floral, garden and art-inspired Hoodies for coloring lovers.',
     type: 'website',
   },
@@ -32,7 +33,7 @@ export default async function Hoodies() {
       <section className="hoodie-hero">
         <div className="hoodie-art" aria-hidden="true">🌸🧥🌿</div>
         <p className="eyebrow">Stay cozy, keep coloring</p>
-        <h1>Cozy Coloring-Inspired Hoodies</h1>
+        <h1>Cozy Hoodies &amp; Wearable Blankets</h1>
         <p>
           Warm hoodies for people who love gardens, flowers and a quiet hour with
           colored pencils on chilly days — designs that sit happily beside your favorite
@@ -61,15 +62,15 @@ export default async function Hoodies() {
               {picks.map((hoodie) => (
                 <article className="card" key={hoodie.id}>
                   {hoodie.imageUrl
-                    ? <div className="article-img"><img src={hoodie.imageUrl} alt={hoodie.title} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /></div>
+                    ? <div className="article-img"><img src={hoodie.imageUrl} alt={hoodie.title} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'contain' }} /></div>
                     : <div className="article-img" role="img" aria-label={`Artwork for ${hoodie.title}`}>🧥</div>}
                   <div className="card-body">
-                    <span className="tag">Hoodies</span>
+                    <span className="tag">Hoodies · {audienceLabel(hoodie.audience)}</span>
                     <h3>{hoodie.title}</h3>
                     <p className="desc">{hoodie.description}</p>
                     <div className="card-actions">
                       <a className="btn gold" href={safeExternalUrl(hoodie.affiliateLink)} target="_blank"
-                        rel="nofollow sponsored noopener noreferrer">Check This T-Shirt on Amazon</a>
+                        rel="nofollow sponsored noopener noreferrer">Check This Hoodie on Amazon</a>
                     </div>
                     <p className="meta">{DISCLOSURE}</p>
                   </div>
