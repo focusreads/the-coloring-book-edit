@@ -3,19 +3,19 @@ import { safeExternalUrl } from '@/lib/safe';
 import Link from 'next/link';
 import { fetchPublicContent } from '@/lib/data';
 import { DISCLOSURE } from '@/lib/seed';
-import { ArticleCard, BookCard, Breadcrumbs, Newsletter, TrackPage } from '@/components/site';
+import { ArticleCard, Breadcrumbs, Newsletter, TrackPage } from '@/components/site';
 import { CAPYBARA_SUPPLIES_CATEGORIES, supplyCategoryLabel, supplyCtaLabel } from '@/lib/supplies';
 import { audienceLabel } from '@/lib/types';
 
 export const revalidate = 60; // ISR: CDN-cached HTML, refreshed in background (perf fix 2026-12-12)
 export const metadata: Metadata = {
-  title: 'Capybara Corner — Cozy Capybara Coloring Books, T-Shirts, Hoodies, Gel Pens, Mugs & Gifts',
-  description: 'Our cozy capybara collection: capybara coloring books, cute capybara T-shirts and hoodies for women and men, tote bags, gel pens and coloring supplies, mugs and calm gift ideas for capybara lovers.',
-  keywords: ['capybara', 'capybara coloring book', 'cute capybara', 'capybara shirt', 'capybara hoodie', 'capybara gel pens', 'capybara supplies', 'capybara mug', 'capybara gifts', 'cozy animal coloring books'],
+  title: 'Capybara Collection — Cozy Capybara Plush, T-Shirts, Hoodies, Gel Pens, Mugs & Gifts',
+  description: 'Our cozy capybara collection: capybara plush and body pillows, cute capybara T-shirts and hoodies for women and men, tote bags, gel pens, mugs and calm gift ideas for capybara lovers.',
+  keywords: ['capybara', 'capybara plush', 'cute capybara', 'capybara shirt', 'capybara hoodie', 'capybara gel pens', 'capybara supplies', 'capybara mug', 'capybara gifts', 'capybara collection'],
   alternates: { canonical: '/capybara' },
   openGraph: {
-    title: 'Capybara Corner | The Coloring Book Edit',
-    description: 'Cozy capybara coloring books, T-shirts, hoodies, tote bags, gel pens, coloring supplies and mugs — curated calm for capybara lovers.',
+    title: 'Capybara Collection | The Coloring Book Edit',
+    description: 'Cozy capybara plush, T-shirts, hoodies, tote bags, gel pens and mugs — curated calm for capybara lovers.',
     url: '/capybara', type: 'website',
   },
 };
@@ -113,8 +113,8 @@ export default async function CapybaraPage() {
 
   // Real, published capybara items only — added in admin, they appear here
   // automatically when the title/description/keywords mention capybara.
-  const books = db.books.filter((b) => b.status === 'published' && !b.demo
-    && hasCapybara(b.title, b.description, b.seoTitle, b.metaDescription, b.slug));
+  // Capybara Collection holds capybara products only — no books here
+  // (owner decision 2026-12-12); books live in their own categories.
   const apparel = (items: typeof db.tshirts, noun: string): Pick[] => items
     .filter((x) => x.status === 'published' && x.affiliateLink
       && hasCapybara(x.title, x.description, x.searchKeywords))
@@ -150,17 +150,17 @@ export default async function CapybaraPage() {
   );
   const articles = db.articles.filter((a) => a.status === 'published'
     && hasCapybara(a.title, a.excerpt, a.focusKeyword, a.slug));
-  const totalPicks = books.length + tshirts.length + hoodies.length + bags.length + mugs.length + plush.length + supplies.length;
+  const totalPicks = tshirts.length + hoodies.length + bags.length + mugs.length + plush.length + supplies.length;
   const suppliesVisible = (settings.capybaraSuppliesVisible || 'on').trim().toLowerCase() !== 'off';
   const suppliesHeading = settings.capybaraSuppliesHeading || 'Capybara Gel Pens & Coloring Supplies';
 
-  const heading = settings.capybaraHeading || 'Capybara Corner';
+  const heading = (!settings.capybaraHeading || settings.capybaraHeading === 'Capybara Corner') ? 'Capybara Collection' : settings.capybaraHeading;
   const intro = settings.capybaraIntro
-    || 'Slow down with the world’s calmest animal. Cozy capybara coloring books, cute T-shirts and hoodies, tote bags, gel pens and coloring supplies, and mugs for capybara lovers — curated one careful pick at a time.';
+    || 'Slow down with the world’s calmest animal. Cozy capybara plush, cute T-shirts and hoodies, tote bags, gel pens and mugs for capybara lovers — every capybara pick in one cozy place, curated one careful pick at a time.';
   const instagramUrl = settings.capybaraInstagramUrl || settings.instagramUrl || '';
 
   const shelves = [
-    { href: '/category/animal-coloring-books', icon: '📚', title: 'Capybara Coloring Books', text: 'Cozy, bold-and-easy animal pages to color slowly.' },
+    { href: '/coloring-supplies/plush-gifts', icon: '🧸', title: 'Plush & Cozy Gifts', text: 'Soft capybara plush and body pillows to cuddle.' },
     { href: '/t-shirts/women', icon: '👕', title: 'Women T-Shirts', text: 'Cute capybara and cozy animal designs for her.' },
     { href: '/t-shirts/men', icon: '👕', title: 'Men T-Shirts', text: 'Relaxed capybara and nature designs for him.' },
     { href: '/hoodies/women', icon: '🧥', title: 'Women Hoodies', text: 'Soft, cozy hoodies for slow evenings.' },
@@ -191,7 +191,7 @@ export default async function CapybaraPage() {
 
   return (
     <>
-      <TrackPage label="Capybara Corner" />
+      <TrackPage label="Capybara Collection" />
       <section className="hero capy-hero">
         <div className="hero-in capy-hero-in">
           <div>
@@ -199,7 +199,7 @@ export default async function CapybaraPage() {
             <h1>{heading}</h1>
             <p>{intro}</p>
             <div className="hero-actions">
-              <Link className="btn" href="/category/animal-coloring-books">Browse Animal Coloring Books</Link>
+              <Link className="btn" href="/coloring-supplies/plush-gifts">Browse Plush & Cozy Gifts</Link>
               <Link className="btn ghost" href="/blog">Read Cozy Guides</Link>
             </div>
             <p className="meta" style={{ marginTop: 20 }}>{DISCLOSURE}</p>
@@ -209,7 +209,7 @@ export default async function CapybaraPage() {
       </section>
 
       <div className="wrap">
-        <Breadcrumbs items={[{ label: 'Capybara Corner' }]} />
+        <Breadcrumbs items={[{ label: 'Capybara Collection' }]} />
 
         <section className="section capy-section">
           <div className="section-head">
@@ -229,24 +229,6 @@ export default async function CapybaraPage() {
               </article>
             ))}
           </div>
-        </section>
-
-        <section className="section capy-section">
-          <div className="section-head">
-            <p className="eyebrow">Color slowly</p>
-            <h2>Capybara Coloring Books</h2>
-          </div>
-          {books.length ? (
-            <div className="grid">
-              {books.map((b) => <BookCard key={b.id} book={b} categoryName="Animal Coloring Books" />)}
-            </div>
-          ) : (
-            <div className="empty-state">
-              <span className="motif" aria-hidden="true">🦫</span>
-              <h3>Being curated with care</h3>
-              <p>Our first capybara coloring book is on its way. Meanwhile, browse our <Link href="/category/animal-coloring-books">animal coloring books</Link>.</p>
-            </div>
-          )}
         </section>
 
         {pickSection('Wear the calm', 'Capybara T-Shirts', tshirts, '/t-shirts', 'all T-shirts')}
