@@ -207,12 +207,11 @@ export default async function CapybaraPage() {
         <Breadcrumbs items={[{ label: 'Capybara Collection' }]} />
 
 
-        {tshirts.length > 0 && pickSection('Wear the calm', 'Capybara T-Shirts', tshirts, '/t-shirts', 'all T-shirts')}
-        {hoodies.length > 0 && pickSection('Cozy layers', 'Capybara Hoodies', hoodies, '/hoodies', 'all hoodies')}
-        {bags.length > 0 && pickSection('Carry the calm', 'Capybara Tote Bags', bags, '/coloring-supplies/tote-bags', 'all tote bags')}
-        {mugs.length > 0 && pickSection('Sip the calm', 'Capybara Mugs', mugs, '/coloring-supplies/mugs', 'all cozy mugs')}
-        {plush.length > 0 && pickSection('Cuddle the calm', 'Capybara Plush & Cozy Gifts', plush, '/coloring-supplies/plush-gifts', 'all plush & cozy gifts')}
-        {suppliesVisible && supplies.length > 0 && pickSection('Write & color calmly', suppliesHeading, supplies, '/coloring-supplies', 'all coloring supplies')}
+        {hoodies.length > 0 && pickSection('Cozy layers', 'Capybara Hoodies', hoodies, '/capybara', 'the full collection')}
+        {bags.length > 0 && pickSection('Carry the calm', 'Capybara Tote Bags', bags, '/capybara', 'the full collection')}
+        {mugs.length > 0 && pickSection('Sip the calm', 'Capybara Mugs', mugs, '/capybara', 'the full collection')}
+        {plush.length > 0 && pickSection('Cuddle the calm', 'Capybara Plush & Cozy Gifts', plush, '/capybara', 'the full collection')}
+        {suppliesVisible && supplies.length > 0 && pickSection('Write & color calmly', suppliesHeading, supplies, '/capybara', 'the full collection')}
 
         <section className="section capy-section">
           <div className="section-head">

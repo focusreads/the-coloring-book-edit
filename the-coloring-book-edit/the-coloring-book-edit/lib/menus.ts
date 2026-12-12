@@ -38,15 +38,12 @@ export const DEFAULT_MENUS: Record<MenuKey, MenuItem[]> = {
     { id: 'header-books', label: 'Coloring Books', href: '/collections', builtin: true, children: BOOK_MENU_CHILDREN },
     { id: 'header-5', label: 'Book Reviews', href: '/reviews', builtin: true },
     { id: 'header-6', label: 'Capybara Collection', href: '/capybara', builtin: true },
-    { id: 'header-7', label: 'T-Shirts', href: '/t-shirts', builtin: true },
-    { id: 'header-8', label: 'Hoodies', href: '/hoodies', builtin: true },
-    { id: 'header-9', label: 'Supplies', href: '/coloring-supplies', builtin: true },
+    { id: 'header-7', label: 'T-Shirts', href: 'https://wildwayprints.com/', builtin: true },
     { id: 'header-10', label: 'Blog', href: '/blog', builtin: true },
   ],
   footerExploreMenu: [
     ['Home', '/'], ['Book Reviews', '/reviews'], ['Book Comparisons', '/comparisons'],
-    ['Best Book Collections', '/collections'], ['T-Shirts', '/t-shirts'], ['Hoodies', '/hoodies'],
-    ['Coloring Supplies', '/coloring-supplies'], ['Blog', '/blog'],
+    ['Best Book Collections', '/collections'], ['T-Shirts', 'https://wildwayprints.com/'], ['Blog', '/blog'],
     ['About Us', '/about'], ['Contact Us', '/contact'],
   ].map(([label, href], i) => ({ id: `explore-${i}`, label, href, builtin: true })),
   footerTrustMenu: [
@@ -73,14 +70,25 @@ export function parseMenu(settings: Record<string, string>, key: MenuKey): MenuI
     const items = parsed
       .filter((x) => x && typeof x.label === 'string' && typeof x.href === 'string')
       .map(mapItem);
-    if (!items.length) return DEFAULT_MENUS[key];
+    // T-Shirts now lives on the owner's external shop (2026-12-12):
+    // any stored /t-shirts menu link points there instead.
+    const rewriteTshirts = (list: MenuItem[]): MenuItem[] => list.map((it) => ({
+      ...it,
+      href: it.href === '/t-shirts' || it.href.startsWith('/t-shirts/') ? 'https://wildwayprints.com/' : it.href,
+      children: it.children ? rewriteTshirts(it.children) : undefined,
+    }));
+    // Hoodies and Supplies sections were removed entirely (owner
+    // decision 2026-12-12): stored menu items for them disappear.
+    const migrated = rewriteTshirts(items).filter((it) =>
+      !/^\/(hoodies|coloring-supplies)(\/|$)/.test(it.href));
+    if (!migrated.length) return DEFAULT_MENUS[key];
     // One-menu migration (2026-12-12): a stored header menu from before the
     // grouping still lists book niches as separate top-level items. Group
     // every /category/*-coloring-books item under one "Coloring Books" menu
     // (keeping admin labels/order/hidden flags), filling any missing niche.
-    if (key === 'headerMenu' && !items.some((x) => x.children?.length)) {
+    if (key === 'headerMenu' && !migrated.some((x) => x.children?.length)) {
       const isBookCat = (x: MenuItem) => /^\/category\/[a-z-]+-coloring-books$/.test(x.href);
-      const cats = items.filter(isBookCat);
+      const cats = migrated.filter(isBookCat);
       if (cats.length) {
         const have = new Set(cats.map((c) => c.href));
         const children = [
@@ -91,7 +99,7 @@ export function parseMenu(settings: Record<string, string>, key: MenuKey): MenuI
         const grouped: MenuItem = { id: 'header-books', label: 'Coloring Books', href: '/collections', builtin: true, children };
         const out: MenuItem[] = [];
         let placed = false;
-        for (const item of items) {
+        for (const item of migrated) {
           if (isBookCat(item)) {
             if (!placed) { out.push(grouped); placed = true; }
           } else out.push(item);
@@ -99,7 +107,7 @@ export function parseMenu(settings: Record<string, string>, key: MenuKey): MenuI
         return out;
       }
     }
-    return items;
+    return migrated;
   } catch {
     return DEFAULT_MENUS[key];
   }

@@ -33,6 +33,15 @@ const nextConfig = {
       ...short.map(([from, to]) => ({ source: `/categories/${from}`, destination: `/category/${to}`, permanent: true })),
       ...short.map(([from, to]) => ({ source: `/category/${from}`, destination: `/category/${to}`, permanent: true })),
       { source: '/categories/:slug', destination: '/category/:slug', permanent: true },
+      // Removed sections (owner decision 2026-12-12): T-Shirts moved to
+      // the owner's external shop; Hoodies/Supplies capybara items live
+      // in the Capybara Collection.
+      { source: '/t-shirts', destination: 'https://wildwayprints.com/', permanent: false },
+      { source: '/t-shirts/:path*', destination: 'https://wildwayprints.com/', permanent: false },
+      { source: '/hoodies', destination: '/capybara', permanent: false },
+      { source: '/hoodies/:path*', destination: '/capybara', permanent: false },
+      { source: '/coloring-supplies', destination: '/capybara', permanent: false },
+      { source: '/coloring-supplies/:path*', destination: '/capybara', permanent: false },
     ];
   },
 };

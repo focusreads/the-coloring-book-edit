@@ -42,7 +42,11 @@ export function Header() {
             {visibleMenu(db.settings, 'headerMenu').map((item) => {
               const kids = (item.children || []).filter((c) => !c.hidden && c.label.trim() && c.href.trim());
               if (!kids.length) {
-                return <Link key={item.id} href={item.href} onClick={() => setOpen(false)}>{item.label}</Link>;
+                // External menu items (e.g. T-Shirts -> the owner's shop)
+                // open the external site; internal ones use client routing.
+                return /^https?:\/\//.test(item.href)
+                  ? <a key={item.id} href={item.href} target="_blank" rel="noopener noreferrer" onClick={() => setOpen(false)}>{item.label}</a>
+                  : <Link key={item.id} href={item.href} onClick={() => setOpen(false)}>{item.label}</Link>;
               }
               const expanded = dropOpen === item.id;
               return (
