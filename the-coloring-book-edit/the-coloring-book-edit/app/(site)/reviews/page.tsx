@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { fetchPublicContent } from '@/lib/data';
 import { DISCLOSURE } from '@/lib/seed';
 
-export const revalidate = 60; // ISR: CDN-cached HTML, refreshed in background (perf fix 2026-12-12)
+export const revalidate = 300; // ISR: CDN-cached HTML, refreshed in background (perf fix 2026-12-12)
 import { ArticleCard, Breadcrumbs, EmptyState, TrackPage } from '@/components/site';
 export const metadata: Metadata = { title: 'Book Reviews', description: 'Original coloring book reviews and honest editorial notes from The Coloring Book Edit.', alternates: { canonical: '/reviews' } };
 export default async function Reviews() {

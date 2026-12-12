@@ -12,7 +12,7 @@ export const metadata: Metadata = {
   },
 };
 
-export const revalidate = 60; // ISR: CDN-cached HTML, refreshed in background (perf fix 2026-12-12)
+export const revalidate = 300; // ISR: CDN-cached HTML, refreshed in background (perf fix 2026-12-12)
 
 export default function TShirts() {
   return (

@@ -37,7 +37,7 @@ function serve(value: string, origin: string): Response {
       'Content-Length': String(bytes.length),
       // Artwork for a slug/id changes rarely; CDN + browser cache it,
       // revalidating in the background after a day.
-      'Cache-Control': 'public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800',
+      'Cache-Control': 'public, max-age=604800, s-maxage=604800, stale-while-revalidate=2592000',
       'X-Content-Type-Options': 'nosniff',
     },
   });

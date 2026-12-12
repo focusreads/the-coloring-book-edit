@@ -204,7 +204,7 @@ const PRODUCT_SETTING_KEYS = ['tshirts', 'hoodies', 'supplies'];
 type PublicVariant = 'base' | 'products';
 const publicCaches: Record<PublicVariant, { at: number; db: DB } | null> = { base: null, products: null };
 const publicInflight: Record<PublicVariant, Promise<DB> | null> = { base: null, products: null };
-const PUBLIC_TTL_MS = 120_000;
+const PUBLIC_TTL_MS = 300_000;
 
 export async function fetchPublicContent(opts?: { products?: boolean }): Promise<DB> {
   const variant: PublicVariant = opts?.products ? 'products' : 'base';
@@ -231,7 +231,7 @@ export async function fetchPublicContent(opts?: { products?: boolean }): Promise
  * subquery on a cold cache silently produced empty books/products and
  * 404 book pages for visitors. Each query now retries with backoff, and
  * queries run in two smaller batches to reduce concurrent pressure. */
-async function withRetry<T extends { error: unknown }>(run: () => PromiseLike<T>, attempts = 3): Promise<T> {
+async function withRetry<T extends { error: unknown }>(run: () => PromiseLike<T>, attempts = 2): Promise<T> {
   // Cap each attempt at 6s so a hung query can never stall page
   // generation or ISR revalidation (build timeouts, 2026-12-12).
   const attempt = (): Promise<T> => Promise.race([
@@ -241,7 +241,7 @@ async function withRetry<T extends { error: unknown }>(run: () => PromiseLike<T>
   ]);
   let last = await attempt();
   for (let i = 1; i < attempts && last.error; i++) {
-    await new Promise((r) => setTimeout(r, 400 * i * i));
+    await new Promise((r) => setTimeout(r, 300 * i));
     last = await attempt();
   }
   return last;

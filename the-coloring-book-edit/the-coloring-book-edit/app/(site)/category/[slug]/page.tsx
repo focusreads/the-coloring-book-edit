@@ -5,7 +5,7 @@ import { fetchPublicContent } from '@/lib/data';
 import { hiddenCategorySlugs } from '@/lib/types';
 import { categoryDescription } from '@/lib/seo';
 
-export const revalidate = 60; // ISR: CDN-cached HTML, refreshed in background (perf fix 2026-12-12)
+export const revalidate = 300; // ISR: CDN-cached HTML, refreshed in background (perf fix 2026-12-12)
 // Empty params + dynamicParams (default) = generate each slug on first
 // visit, then serve it from ISR cache instead of Supabase per visitor.
 export async function generateStaticParams() { return []; }

@@ -3,7 +3,7 @@ import { DISCLOSURE } from '@/lib/seed';
 import { fetchPublicContent } from '@/lib/data';
 import { hiddenCategorySlugs } from '@/lib/types';
 
-export const revalidate = 60; // ISR: CDN-cached HTML, refreshed in background (perf fix 2026-12-12)
+export const revalidate = 300; // ISR: CDN-cached HTML, refreshed in background (perf fix 2026-12-12)
 import { BookCard, ArticleCard, CategoryCard, EmptyState, Newsletter, TrackPage } from '@/components/site';
 import { HomeServices } from '@/components/home-services';
 

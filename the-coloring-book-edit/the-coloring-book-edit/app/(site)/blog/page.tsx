@@ -7,7 +7,7 @@ import { notFound } from 'next/navigation';
 import { fetchPublicContent } from '@/lib/data';
 import { blogPageHref, paginateBlog, parseBlogPage, publishedGuides } from '@/lib/blog';
 
-export const revalidate = 60; // ISR: CDN-cached HTML, refreshed in background (perf fix 2026-12-12)
+export const revalidate = 300; // ISR: CDN-cached HTML, refreshed in background (perf fix 2026-12-12)
 import { ArticleCard, Breadcrumbs, EmptyState, Newsletter, TrackPage } from '@/components/site';
 
 export function generateMetadata({ searchParams }: { searchParams: { page?: string } }): Metadata {

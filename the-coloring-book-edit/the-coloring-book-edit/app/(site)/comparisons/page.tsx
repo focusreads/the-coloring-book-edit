@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { DISCLOSURE } from '@/lib/seed';
 import { fetchPublicContent } from '@/lib/data';
 
-export const revalidate = 60; // ISR: CDN-cached HTML, refreshed in background (perf fix 2026-12-12)
+export const revalidate = 300; // ISR: CDN-cached HTML, refreshed in background (perf fix 2026-12-12)
 import { AmazonButton, BookCover, Breadcrumbs, EmptyState, TrackPage } from '@/components/site';
 export const metadata: Metadata = { title: 'Book Comparisons — Best Floral Coloring Books for Adults', description: 'Compare floral coloring books by design style, difficulty and format, with honest editorial notes.', alternates: { canonical: '/comparisons' } };
 export default async function Comparisons() {

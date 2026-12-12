@@ -7,7 +7,7 @@ import { ArticleCard, Breadcrumbs, Newsletter, TrackPage } from '@/components/si
 import { CAPYBARA_SUPPLIES_CATEGORIES, supplyCategoryLabel, supplyCtaLabel } from '@/lib/supplies';
 import { audienceLabel } from '@/lib/types';
 
-export const revalidate = 60; // ISR: CDN-cached HTML, refreshed in background (perf fix 2026-12-12)
+export const revalidate = 300; // ISR: CDN-cached HTML, refreshed in background (perf fix 2026-12-12)
 export const metadata: Metadata = {
   title: 'Capybara Collection — Cozy Capybara Plush, T-Shirts, Hoodies, Gel Pens, Mugs & Gifts',
   description: 'Our cozy capybara collection: capybara plush and body pillows, cute capybara T-shirts and hoodies for women and men, tote bags, gel pens, mugs and calm gift ideas for capybara lovers.',
