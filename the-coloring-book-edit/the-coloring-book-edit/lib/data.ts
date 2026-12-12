@@ -770,13 +770,28 @@ export async function syncDiff(prev: DB, next: DB): Promise<void> {
     if (error) throw new Error(`artwork restore failed for ${key}: ${error.message}`);
     const stored = new Map<string, string>(
       (Array.isArray(data?.value) ? data.value : []).map((x: Row) => [s(x.id), s(x.imageUrl)]));
-    return items.map((x) => {
-      if (!x.imageUrl?.startsWith('/api/img/')) return x;
+    const out: T[] = [];
+    for (const x of items) {
+      if (!x.imageUrl?.startsWith('/api/img/')) { out.push(x); continue; }
+      // A Media Library reference resolves to the real stored artwork:
+      // persist the artwork itself, never the proxy URL (2026-12-12:
+      // six supplies items stored their own proxy URL and 404'd).
+      const mediaRef = x.imageUrl.match(/^\/api\/img\/media\/([0-9a-f-]{36})$/i);
+      if (mediaRef) {
+        const { data: m, error: mErr } = await sb.from('media_files').select('url').eq('id', mediaRef[1]).maybeSingle();
+        if (mErr) throw new Error(`artwork restore failed for ${key} item ${x.id}: ${mErr.message}`);
+        const mediaUrl = s((m as Row | null)?.url);
+        if (!mediaUrl || mediaUrl.startsWith('/api/img/'))
+          throw new Error(`artwork restore failed for ${key} item ${x.id}: media artwork missing`);
+        out.push({ ...x, imageUrl: mediaUrl });
+        continue;
+      }
       const restored = stored.get(x.id) || '';
       if (!restored || restored.startsWith('/api/img/'))
         throw new Error(`artwork restore failed for ${key} item ${x.id}: stored image missing`);
-      return { ...x, imageUrl: restored };
-    });
+      out.push({ ...x, imageUrl: restored });
+    }
+    return out;
   };
   if (JSON.stringify(prev.tshirts) !== JSON.stringify(next.tshirts))
     settingRows.push({ key: 'tshirts', value: (await restoreArtwork('tshirts', next.tshirts)).slice(0, 60) /* 30 Women + 30 Men */, is_secret: false });
