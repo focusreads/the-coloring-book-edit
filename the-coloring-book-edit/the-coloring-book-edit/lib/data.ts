@@ -232,16 +232,26 @@ export async function fetchPublicContent(opts?: { products?: boolean }): Promise
  * 404 book pages for visitors. Each query now retries with backoff, and
  * queries run in two smaller batches to reduce concurrent pressure. */
 async function withRetry<T extends { error: unknown }>(run: () => PromiseLike<T>, attempts = 3): Promise<T> {
-  let last = await run();
+  // Cap each attempt at 6s so a hung query can never stall page
+  // generation or ISR revalidation (build timeouts, 2026-12-12).
+  const attempt = (): Promise<T> => Promise.race([
+    Promise.resolve(run()),
+    new Promise<T>((resolve) => setTimeout(
+      () => resolve({ error: { message: 'query timed out after 6s' } } as T), 6000)),
+  ]);
+  let last = await attempt();
   for (let i = 1; i < attempts && last.error; i++) {
     await new Promise((r) => setTimeout(r, 400 * i * i));
-    last = await run();
+    last = await attempt();
   }
   return last;
 }
 
 async function fetchPublicContentUncached(variant: PublicVariant): Promise<DB> {
   const seed = seedDB();
+  // Build-time: never wait on the database. Static pages build from seed
+  // instantly; ISR revalidates with real data within a minute of deploy.
+  if (process.env.NEXT_PHASE === 'phase-production-build') return seed;
   const sb = getSupabase();
   if (!sb) return seed;
   const stale = publicCaches[variant]?.db;
