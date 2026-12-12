@@ -274,12 +274,13 @@ async function fetchPublicContentUncached(variant: PublicVariant): Promise<DB> {
     if (variant === 'products') {
       const productRows: Row[] = [];
       let productError: unknown = null;
-      for (const key of PRODUCT_SETTING_KEYS) {
-        // Heavy rows (base64 artwork) get extra attempts; a single slow
-        // key must not blank every product page (observed 2026-12-12:
-        // mugs/t-shirts/hoodies served the empty seed state for minutes
-        // because one product key timed out and the whole render threw).
-        const r = await withRetry(() => sb.from('site_settings').select(PUBLIC_COLUMNS.settings).eq('key', key).maybeSingle(), 4);
+      // Fetch heavy product rows in parallel (sequential fetches made ISR
+      // regeneration slow enough to keep failing under DB memory
+      // pressure, 2026-12-12). A single slow key must not blank every
+      // product page.
+      const productResults = await Promise.all(PRODUCT_SETTING_KEYS.map((key) =>
+        withRetry(() => sb.from('site_settings').select(PUBLIC_COLUMNS.settings).eq('key', key).maybeSingle(), 3)));
+      for (const r of productResults) {
         if (r.error) productError = r.error;
         else if (r.data) productRows.push(r.data as Row);
       }
@@ -301,7 +302,11 @@ async function fetchPublicContentUncached(variant: PublicVariant): Promise<DB> {
       withRetry(() => sb.from('articles').select('slug').eq('status', 'published').not('featured_image_url', 'is', null).neq('featured_image_url', '')),
       withRetry(() => sb.from('book_reviews').select('slug').eq('status', 'published').not('featured_image_url', 'is', null).neq('featured_image_url', '')),
     ]);
-    const degraded = Boolean(cats.error || books.error || settings.error || arts.error || revs.error);
+    // Only core queries are fatal: an articles/reviews timeout must not
+    // blank product/book pages (2026-12-12: product pages stayed on the
+    // empty seed state while search, which tolerates partial data,
+    // worked). Missing articles refill on the next ISR cycle.
+    const degraded = Boolean(cats.error || books.error || settings.error);
     const isBuild = process.env.NEXT_PHASE === 'phase-production-build';
     if (degraded && !isBuild) {
       if (stale) return stale; // stale beats empty on timeout
