@@ -125,6 +125,22 @@ export async function GET(req: Request, { params }: { params: { path: string[] }
         if (res.status !== 404) return res;
         // Stored artwork undecodable: fall through to article fallback.
       }
+      // Known artwork-loss items (2026-12-12): direct article mapping.
+      const knownArticle: Record<string, string> = {
+        m7y61unmxkeunpm: 'capybara-ceramic-mug-with-lid-cozy-gift',
+        aaw80aimxkf1dkh: 'dont-worry-be-capy-mug-retro-capybara-gift',
+        ty6bpcxmxkf28e3: 'capybara-bubble-tea-mug-kawaii-gift',
+        '09z9fplmxkf4nk9': 'capybara-hi-coffee-mug-sketch-gift',
+        '2l4ssigmxkezwjm': 'capybara-gift-set-mug-socks-keychain-gift-box',
+        gnmj7w4mxkf3p3u: 'positive-crochet-capybara-encouragement-desk-gift',
+      };
+      const known = knownArticle[b];
+      if (known) {
+        const { data: one } = await sb.from('articles').select('featured_image_url')
+          .eq('slug', known).eq('status', 'published').maybeSingle();
+        const img = String((one as Record<string, unknown> | null)?.featured_image_url || '');
+        if (img) return serve(img, new URL(req.url).origin);
+      }
       const stop = new Set(['capybara', 'cozy', 'gift', 'gifts', 'with', 'for', 'the', 'and', 'inch', 'women', 'men']);
       const tokens = (t: string) => new Set(t.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !stop.has(w)));
       const want = tokens(String(item.title || ''));
