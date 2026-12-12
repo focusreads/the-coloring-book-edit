@@ -108,17 +108,23 @@ export async function GET(req: Request, { params }: { params: { path: string[] }
       return serve(String((data as Record<string, unknown>).url || ''), new URL(req.url).origin);
     }
     if (kind === 'setting' && a && SETTING_KEYS.includes(a) && b && ITEM_ID.test(b)) {
-      const { data, error } = await withRetry(() => sb.from('site_settings').select('value')
-        .eq('key', a).eq('is_secret', false).maybeSingle());
+      // Duplicate settings rows can exist for a key; merge every row's
+      // items by id (later rows win) instead of trusting one row —
+      // a single-row read missed newer supplies items (2026-12-12).
+      const { data: rows, error } = await withRetry(() => sb.from('site_settings').select('value')
+        .eq('key', a).eq('is_secret', false));
       if (error) return dbError();
-      if (!Array.isArray(data?.value)) return new Response('Not found', { status: 404 });
-      const item = (data.value as Record<string, unknown>[])
-        .find((x) => x && String(x.id).trim() === b
-          && (x.status == null || String(x.status).trim().toLowerCase() === 'published'));
-      if (!item) {
-        const ids = (data.value as Record<string, unknown>[]).map((x) => `${String(x?.id)}:${String(x?.status)}`);
-        return new Response('NF-item ids=' + ids.join(',').slice(0, 400), { status: 404 });
+      if (!rows?.length) return new Response('Not found', { status: 404 });
+      const byId = new Map<string, Record<string, unknown>>();
+      for (const row of rows as Record<string, unknown>[]) {
+        if (!Array.isArray(row.value)) continue;
+        for (const x of row.value as Record<string, unknown>[]) {
+          if (x && x.id != null) byId.set(String(x.id).trim(), x);
+        }
       }
+      const item = byId.get(b);
+      if (!item || !(item.status == null || String(item.status).trim().toLowerCase() === 'published'))
+        return new Response('Not found', { status: 404 });
       const stored = String(item.imageUrl || '');
       // Self-referential proxy paths (stored by an earlier admin save)
       // carry no artwork. Fall back to the matching blog article's
