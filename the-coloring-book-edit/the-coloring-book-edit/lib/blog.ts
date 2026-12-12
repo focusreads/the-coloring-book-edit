@@ -20,9 +20,14 @@ const GUIDE_SLUG_PATTERN = /^(how-to|what-makes|colored-pencils-vs|how-to-start|
 export const isProductArticle = (a: Article): boolean =>
   PRODUCT_PATTERN.test(`${a.category} ${a.slug} ${a.title}`);
 
-export const isGuideArticle = (a: Article): boolean =>
-  !isProductArticle(a)
-  && ((a.category || '').trim().toLowerCase() === 'guides' || GUIDE_SLUG_PATTERN.test(a.slug));
+export const isGuideArticle = (a: Article): boolean => {
+  if (isProductArticle(a)) return false;
+  if (GUIDE_SLUG_PATTERN.test(a.slug)) return true;
+  // Some book articles were saved with the default 'Guides' category; a
+  // coloring-book article is a book piece, not a how-to guide.
+  const looksLikeBook = /coloring[- ]book/i.test(`${a.slug} ${a.title}`);
+  return (a.category || '').trim().toLowerCase() === 'guides' && !looksLikeBook;
+};
 
 /** Editorial articles about actual coloring books (not products, not how-to guides). */
 export const isBookArticle = (a: Article): boolean =>
