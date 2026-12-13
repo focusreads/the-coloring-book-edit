@@ -69,9 +69,9 @@ export default async function Comparisons() {
               <td><AmazonButton book={b} label="Check Price on Amazon" /></td>
             </tr>))}
           </tbody></table></div>
-        <div className="compare-cards">{list.map((b) => (
+        <div className="compare-cards">{list.map((b, i) => (
           <article key={b.id} className="compare-card">
-            <div className="compare-card-cover"><BookCover book={b} /></div>
+            <div className="compare-card-cover"><BookCover book={b} eager={i === 0} /></div>
             <div className="compare-card-body">
               <h2><Link href={`/books/${b.slug}`}>{b.title}</Link></h2>
               <p className="meta">by {b.author}{b.isbn ? ` · ISBN ${b.isbn}` : ''}</p>

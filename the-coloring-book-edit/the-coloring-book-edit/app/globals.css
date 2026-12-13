@@ -150,8 +150,10 @@ footer a:hover{color:var(--gold)}
   .main-nav,.search-form{display:none;width:100%}
   .main-nav.open{display:flex;flex-direction:column;padding:14px 0}
   .search-form.open{display:flex;padding-bottom:14px}
-  .header-in{flex-wrap:wrap;padding:14px 20px}
-  .burger{display:block}
+  .header-in{flex-wrap:wrap;padding:10px 16px;gap:10px}
+  .logo{font-size:18px}
+  .burger{display:block;margin-left:auto}
+  .section-head h1{font-size:30px}
   .wrap{padding:0 20px}
   .grid,.grid.cats{grid-template-columns:1fr}
   .grid.tee-grid{grid-template-columns:repeat(2,1fr);gap:16px}

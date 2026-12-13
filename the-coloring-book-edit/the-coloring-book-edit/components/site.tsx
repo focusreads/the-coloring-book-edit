@@ -148,6 +148,14 @@ export function CardImage({ src, alt, width, height, sizes, eager }: {
   // links and layout stay exactly as they were. The failed state is
   // keyed to the src so a later artwork fix renders again.
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  // Improvement 05 mobile correction (2026-12-13): a transient image-route
+  // failure (e.g. a slow database moment on mobile) must not permanently
+  // swap a real cover for the placeholder. First failure retries once via
+  // a plain <img> of the same resource; only a second failure falls back.
+  const [retriedSrc, setRetriedSrc] = useState<string | null>(null);
+  if (retriedSrc === src && failedSrc !== src) {
+    return <img src={src} alt={alt} loading={eager ? 'eager' : 'lazy'} style={style} onError={() => setFailedSrc(src)} />;
+  }
   if (failedSrc === src) {
     return (
       <span role="img" aria-label={alt} style={{
@@ -157,7 +165,7 @@ export function CardImage({ src, alt, width, height, sizes, eager }: {
       }}>🎨</span>
     );
   }
-  const onError = () => setFailedSrc(src);
+  const onError = () => setRetriedSrc(src);
   if (src.startsWith('/api/img/') || src.startsWith('/images/')) {
     return <Image src={src} alt={alt} width={width} height={height} sizes={sizes} style={style} onError={onError}
       {...(eager ? { loading: 'eager' as const } : {})} />;
@@ -165,8 +173,8 @@ export function CardImage({ src, alt, width, height, sizes, eager }: {
   return <img src={src} alt={alt} loading={eager ? 'eager' : 'lazy'} style={style} onError={onError} />;
 }
 
-export function BookCover({ book, motif }: { book: Book; motif?: string }) {
-  if (book.coverUrl) return <div className="cover" style={{ padding: 0 }}><CardImage src={book.coverUrl} alt={`Cover of ${book.title}`} width={600} height={680} sizes="(max-width: 900px) 100vw, 400px" /></div>;
+export function BookCover({ book, motif, eager }: { book: Book; motif?: string; eager?: boolean }) {
+  if (book.coverUrl) return <div className="cover" style={{ padding: 0 }}><CardImage src={book.coverUrl} alt={`Cover of ${book.title}`} width={600} height={680} sizes="(max-width: 900px) 100vw, 400px" eager={eager} /></div>;
   return (
     <div className="cover" role="img" aria-label={`Cover artwork for ${book.title}`}>
       <span className="motif" aria-hidden="true">{motif || MOTIFS[book.categorySlug] || '🎨'}</span>
