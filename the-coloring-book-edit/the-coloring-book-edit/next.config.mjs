@@ -22,7 +22,10 @@ const nextConfig = {
     // Cards/heroes never render wider than 1920; dropping the 2048/3840
     // device sizes stops the optimizer requesting oversized variants
     // from the artwork proxy (slow upstream 404s, 2026-12-13).
-    deviceSizes: [640, 750, 828, 1080, 1200, 1920],
+    // Improvement 07 F2 (2026-12-13): capped at 1200 — cover/card sources
+    // are 560px and article heroes render ≤820px, so w=1920 variants only
+    // wasted bandwidth. Retina heroes upscale slightly from 1200.
+    deviceSizes: [640, 750, 828, 1080, 1200],
     dangerouslyAllowSVG: true,
     contentDispositionType: 'attachment',
     contentSecurityPolicy: "default-src 'self'; script-src 'none'; sandbox;",
