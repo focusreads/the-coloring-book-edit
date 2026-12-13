@@ -153,8 +153,14 @@ export function CardImage({ src, alt, width, height, sizes, eager }: {
   // swap a real cover for the placeholder. First failure retries once via
   // a plain <img> of the same resource; only a second failure falls back.
   const [retriedSrc, setRetriedSrc] = useState<string | null>(null);
+  const [retryCount, setRetryCount] = useState(0);
   if (retriedSrc === src && failedSrc !== src) {
-    return <img src={src} alt={alt} loading={eager ? 'eager' : 'lazy'} style={style} onError={() => setFailedSrc(src)} />;
+    // Plain-<img> retries of the same resource (cache-busted on the last
+    // attempt): transient 503s from the image route clear within a
+    // second or two (Improvement 05, 2026-12-13).
+    const retrySrc = retryCount >= 2 ? `${src}${src.includes('?') ? '&' : '?'}retry=2` : src;
+    return <img key={retryCount} src={retrySrc} alt={alt} loading={eager ? 'eager' : 'lazy'} style={style}
+      onError={() => { if (retryCount >= 2) setFailedSrc(src); else setTimeout(() => setRetryCount(retryCount + 1), 1200); }} />;
   }
   if (failedSrc === src) {
     return (

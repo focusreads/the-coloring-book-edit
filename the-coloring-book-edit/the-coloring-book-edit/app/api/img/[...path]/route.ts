@@ -103,6 +103,42 @@ const dbError = () => new Response('Image temporarily unavailable', {
   status: 503, headers: { 'Cache-Control': 'no-store' },
 });
 
+// Improvement 05 mobile correction (2026-12-13): book covers stored as
+// article references need two database lookups per request; under
+// free-tier pressure that intermittently 503s, and mobile (uncached
+// optimizer widths) showed the placeholder while desktop (cached
+// width) worked. Cache each successfully served slug image in memory
+// for 5 minutes and serve the stale copy when the database errors,
+// mirroring the setting-image cache below. 404/503 are never cached.
+const slugImageCache = new Map<string, { at: number; bytes: Uint8Array<ArrayBuffer>; mime: string }>();
+const SLUG_IMAGE_TTL_MS = 5 * 60 * 1000;
+function slugImageResponse(entry: { bytes: Uint8Array<ArrayBuffer>; mime: string }): Response {
+  return new Response(entry.bytes, {
+    headers: {
+      'Content-Type': entry.mime,
+      'Content-Length': String(entry.bytes.length),
+      'Cache-Control': 'public, max-age=604800, s-maxage=604800, stale-while-revalidate=2592000',
+      'X-Content-Type-Options': 'nosniff',
+    },
+  });
+}
+async function serveSlugCached(key: string, value: string, origin: string, reqPath = ''): Promise<Response> {
+  const res = serve(value, origin, reqPath);
+  if (res.status === 200) {
+    const mime = res.headers.get('Content-Type') || '';
+    if (IMAGE_TYPES.includes(mime)) {
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      slugImageCache.set(key, { at: Date.now(), bytes, mime });
+      return slugImageResponse({ bytes, mime });
+    }
+  }
+  return res;
+}
+function staleSlugImage(key: string): Response | null {
+  const hit = slugImageCache.get(key);
+  return hit ? slugImageResponse(hit) : null;
+}
+
 // Capybara product artwork lives in multi-MB site_settings JSON rows
 // (base64 artwork). Re-reading those rows from Supabase on EVERY image
 // request made the next/image optimizer time out under free-tier
@@ -223,11 +259,14 @@ export async function GET(req: Request, { params }: { params: { path: string[] }
   const [kind, a, b] = params.path || [];
   try {
     if ((kind === 'article' || kind === 'review' || kind === 'book') && a && SLUG.test(a) && !b) {
+      const imgKey = `${kind}/${a}`;
+      const fresh = slugImageCache.get(imgKey);
+      if (fresh && Date.now() - fresh.at < SLUG_IMAGE_TTL_MS) return slugImageResponse(fresh);
       const table = kind === 'article' ? 'articles' : kind === 'review' ? 'book_reviews' : 'books';
       const column = kind === 'book' ? 'cover_url' : 'featured_image_url';
       const { data, error } = await withRetry(() => sb.from(table).select(column)
         .eq('slug', a).eq('status', 'published').maybeSingle());
-      if (error) return dbError();
+      if (error) return staleSlugImage(imgKey) || dbError();
       if (!data) return new Response('Not found', { status: 404 });
       const stored = String((data as Record<string, unknown>)[column] || '');
       const origin = new URL(req.url).origin;
@@ -235,8 +274,8 @@ export async function GET(req: Request, { params }: { params: { path: string[] }
       // Stored Media Library reference: resolve to the real artwork
       // instead of redirecting.
       const resolved = await resolveMediaRef(sb, stored);
-      if (resolved instanceof Response) return resolved;
-      if (resolved !== stored) return serve(resolved, origin, reqPath);
+      if (resolved instanceof Response) return staleSlugImage(imgKey) || resolved;
+      if (resolved !== stored) return serveSlugCached(imgKey, resolved, origin, reqPath);
       // Book covers stored as own-proxy article references: serve
       // that article's featured image. True self-references (a book
       // ref pointing at itself) still fall through to serve()'s
@@ -245,12 +284,12 @@ export async function GET(req: Request, { params }: { params: { path: string[] }
         const artSlug = articleRefSlug(stored);
         if (artSlug) {
           const art = await fetchArticleImage(sb, artSlug);
-          if (art instanceof Response) return art;
-          if (art) return serve(art, origin, reqPath);
-          return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
+          if (art instanceof Response) return staleSlugImage(imgKey) || art;
+          if (art) return serveSlugCached(imgKey, art, origin, reqPath);
+          return staleSlugImage(imgKey) || new Response('Not found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
         }
       }
-      return serve(stored, origin, reqPath);
+      return serveSlugCached(imgKey, stored, origin, reqPath);
     }
     if (kind === 'media' && a && /^[0-9a-f-]{36}$/i.test(a) && !b) {
       const { data, error } = await withRetry(() => sb.from('media_files').select('url').eq('id', a).maybeSingle());
