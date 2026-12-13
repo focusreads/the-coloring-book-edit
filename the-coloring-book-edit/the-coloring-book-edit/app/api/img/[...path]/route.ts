@@ -305,6 +305,14 @@ export async function GET(req: Request, { params }: { params: { path: string[] }
             if (art instanceof Response) return staleSlugImage(imgKey) || art;
             if (art) return serveSlugCached(imgKey, art, origin, reqPath);
           }
+          // Books whose original cover artwork is a locally hosted file
+          // (no matching article): serve that original file.
+          const LOCAL_COVER: Record<string, string> = {
+            'secret-garden-10th-anniversary-special-edition': '/images/secret-garden-original.webp',
+            'enchanted-forest-10th-anniversary-limited-special-edition': '/images/enchanted-forest-cover-small.jpg',
+            'enchanted-forest-postcards-20-postcards': '/images/enchanted-forest-postcards-cover-small.jpg',
+          };
+          if (LOCAL_COVER[a]) return serve(LOCAL_COVER[a], origin, reqPath);
           return staleSlugImage(imgKey) || new Response('Not found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
         }
         const artSlug = articleRefSlug(stored);
