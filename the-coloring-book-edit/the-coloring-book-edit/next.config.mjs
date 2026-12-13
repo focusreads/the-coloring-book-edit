@@ -12,6 +12,17 @@ const securityHeaders = [
 ];
 const nextConfig = {
   poweredByHeader: false,
+  // Card/cover artwork is served through next/image (components/site.tsx
+  // CardImage) so visitors get resized WebP variants instead of full-size
+  // originals. All optimized srcs are local /api/img/... paths, so no
+  // remotePatterns are needed. SVG is allowed (with Next's sandboxed
+  // serving) so a stored SVG artwork can never 400 through the optimizer.
+  images: {
+    formats: ['image/webp'],
+    dangerouslyAllowSVG: true,
+    contentDispositionType: 'attachment',
+    contentSecurityPolicy: "default-src 'self'; script-src 'none'; sandbox;",
+  },
   async headers() {
     return [{ source: '/:path*', headers: securityHeaders }];
   },

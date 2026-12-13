@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import Image from 'next/image';
 import { safeExternalUrl } from '@/lib/safe';
 import { useEffect, useState } from 'react';
 import { Book, Article, Category, hiddenCategorySlugs, animationsEnabled } from '@/lib/types';
@@ -130,8 +131,25 @@ export function Footer() {
   );
 }
 
+// Public artwork is proxified to /api/img/... (lib/data.ts). Route those
+// through next/image so Vercel serves resized WebP variants instead of the
+// full-size originals (~110 KB each). Any other src shape (data:, external)
+// keeps the plain <img> so an unusual stored value can never break a card.
+// The /api/img route itself is unchanged and keeps serving direct requests
+// (admin previews, og images).
+export function CardImage({ src, alt, width, height, sizes, eager }: {
+  src: string; alt: string; width: number; height: number; sizes: string; eager?: boolean;
+}) {
+  const style = { width: '100%', height: '100%', objectFit: 'contain' as const };
+  if (src.startsWith('/api/img/') || src.startsWith('/images/')) {
+    return <Image src={src} alt={alt} width={width} height={height} sizes={sizes} style={style}
+      {...(eager ? { loading: 'eager' as const } : {})} />;
+  }
+  return <img src={src} alt={alt} loading={eager ? 'eager' : 'lazy'} style={style} />;
+}
+
 export function BookCover({ book, motif }: { book: Book; motif?: string }) {
-  if (book.coverUrl) return <div className="cover" style={{ padding: 0 }}><img src={book.coverUrl} alt={`Cover of ${book.title}`} loading="lazy" /></div>;
+  if (book.coverUrl) return <div className="cover" style={{ padding: 0 }}><CardImage src={book.coverUrl} alt={`Cover of ${book.title}`} width={600} height={680} sizes="(max-width: 900px) 100vw, 400px" /></div>;
   return (
     <div className="cover" role="img" aria-label={`Cover artwork for ${book.title}`}>
       <span className="motif" aria-hidden="true">{motif || MOTIFS[book.categorySlug] || '🎨'}</span>
@@ -174,7 +192,7 @@ export function ArticleCard({ article }: { article: Article }) {
   return (
     <article className="card">
       {article.featuredImage
-        ? <div className="article-img"><img src={article.featuredImage} alt={article.title} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'contain' }} /></div>
+        ? <div className="article-img"><CardImage src={article.featuredImage} alt={article.title} width={800} height={600} sizes="(max-width: 900px) 100vw, 400px" /></div>
         : <div className="article-img" role="img" aria-label={`Illustration for ${article.title}`}>🎨</div>}
       <div className="card-body">
         <span className="tag">{displayArticleCategory(article.category)}</span>

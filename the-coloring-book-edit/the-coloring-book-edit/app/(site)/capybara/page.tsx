@@ -3,7 +3,7 @@ import { safeExternalUrl } from '@/lib/safe';
 import Link from 'next/link';
 import { fetchPublicContent } from '@/lib/data';
 import { DISCLOSURE } from '@/lib/seed';
-import { ArticleCard, Breadcrumbs, TrackPage } from '@/components/site';
+import { ArticleCard, Breadcrumbs, CardImage, TrackPage } from '@/components/site';
 import { CAPYBARA_KINDS, capybaraKindCta, capybaraKindLabel } from '@/lib/capybara-products';
 
 export const revalidate = 300; // ISR: CDN-cached HTML, refreshed in background (perf fix 2026-12-12)
@@ -88,7 +88,7 @@ function PickCard({ pick }: { pick: Pick }) {
   return (
     <article className="card">
       {pick.imageUrl
-        ? <div className="article-img"><img src={pick.imageUrl} alt={pick.title} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'contain' }} /></div>
+        ? <div className="article-img"><CardImage src={pick.imageUrl} alt={pick.title} width={800} height={600} sizes="(max-width: 900px) 100vw, 400px" /></div>
         : <div className="article-img capy-pick-art" role="img" aria-label={`Artwork for ${pick.title}`}>🦫</div>}
       <div className="card-body">
         <span className="tag">{pick.tag}</span>
@@ -180,7 +180,9 @@ export default async function CapybaraPage() {
           const title = kind.slug === 'gel-pens' ? gelPensHeading : `Capybara ${kind.label}`;
           return <div key={kind.slug}>{pickSection(kind.eyebrow, title, picks, '/capybara', 'the full collection')}</div>;
         })}
-        {totalPicks === 0 && pickSection('Cozy finds', 'Capybara Picks', [], '/blog', 'our cozy coloring guides')}
+        {/* Empty shelves stay hidden (owner lean-pages rule): when no
+            products are loaded yet, show stories only — never an
+            empty "being curated" shelf. */}
 
         <section className="section capy-section">
           <div className="section-head">

@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { fetchPublicContent } from '@/lib/data';
 import { searchSite, popularSearches, SEARCH_GROUPS, type SearchResult } from '@/lib/search';
-import { Breadcrumbs, TrackPage } from '@/components/site';
+import { Breadcrumbs, CardImage, TrackPage } from '@/components/site';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
@@ -15,7 +15,7 @@ function ResultCard({ result }: { result: SearchResult }) {
   return (
     <article className="card">
       {result.imageUrl
-        ? <div className="article-img"><img src={result.imageUrl} alt={result.title} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'contain' }} /></div>
+        ? <div className="article-img"><CardImage src={result.imageUrl} alt={result.title} width={800} height={600} sizes="(max-width: 900px) 100vw, 400px" /></div>
         : <div className="article-img" role="img" aria-label={`Illustration for ${result.title}`}>🎨</div>}
       <div className="card-body">
         <span className="tag">{result.tag}</span>

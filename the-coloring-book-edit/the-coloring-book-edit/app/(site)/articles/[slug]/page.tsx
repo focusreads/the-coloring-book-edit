@@ -10,7 +10,7 @@ export const revalidate = 300; // ISR: CDN-cached HTML, refreshed in background 
 // Empty params + dynamicParams (default) = generate each slug on first
 // visit, then serve it from ISR cache instead of Supabase per visitor.
 export async function generateStaticParams() { return []; }
-import { ArticleCard, BookCard, Breadcrumbs, ShareRow, TrackPage } from '@/components/site';
+import { ArticleCard, BookCard, Breadcrumbs, CardImage, ShareRow, TrackPage } from '@/components/site';
 import { articleNeighbors, publishedGuides, relatedArticles } from '@/lib/blog';
 import { renderContent, parseFaq } from '@/lib/content';
 import { displayArticleCategory } from '@/lib/article-category';
@@ -142,9 +142,8 @@ export default async function ArticlePage({ params }: { params: { slug: string }
           <p className="meta">{a.date} · {a.author}</p>
           {a.featuredImage ? (
             <div className="article-img article-hero-img" style={{ borderRadius: 18, margin: '24px 0', overflow: 'hidden' }}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={a.featuredImage} alt={`${a.title} — original artwork by The Coloring Book Edit`}
-                style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }} />
+              <CardImage src={a.featuredImage} alt={`${a.title} — original artwork by The Coloring Book Edit`}
+                width={1280} height={800} sizes="(max-width: 900px) 100vw, 820px" eager />
             </div>
           ) : (
             <div className="article-img" style={{ borderRadius: 18, margin: '24px 0' }} role="img" aria-label={`${a.title} — ${seo.focusKeyword || 'coloring book guide'} artwork`}>
