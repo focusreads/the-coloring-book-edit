@@ -5,6 +5,10 @@ import {
   AdminUser, AnalyticsEvent,
 } from './types';
 import { parseCapybaraProducts } from './capybara-products';
+// Production-stability primitives (2026-12-13): structured failure
+// logging + safeSegment() per-query isolation. Plain ESM so the same
+// code is exercised by `npm test` (tests/data-resilience.test.mjs).
+import { safeSegment, logQueryFailure } from './data-resilience.mjs';
 
 /**
  * Supabase data layer.
@@ -224,10 +228,10 @@ export async function fetchPublicContent(opts?: { products?: boolean; fresh?: bo
 export async function fetchArticleContent(slug: string): Promise<string | null> {
   const sb = getSupabase();
   if (!sb) return null;
-  const r = await withRetry(() => sb.from('articles')
+  const r = await safeSegment('article-content', 'article', () => sb.from('articles')
     .select('content,featured_image_url')
-    .eq('slug', slug).eq('status', 'published').maybeSingle());
-  if (r.error) throw new Error('article content fetch degraded: supabase query timeout');
+    .eq('slug', slug).eq('status', 'published').maybeSingle(), null);
+  if (r.failed) throw new Error('article content fetch degraded: supabase query timeout');
   if (!r.data) return null;
   const content = s((r.data as Row).content);
   // Preserve the versioned seed refresh: an unedited row still carrying
@@ -245,9 +249,11 @@ export async function fetchArticleContent(slug: string): Promise<string | null> 
  * free-tier memory pressure and silently produced a 23-URL sitemap
  * with no book pages. This dedicated query selects only slug +
  * timestamps per table; each segment is independent, so one failing
- * query cannot kill the others, and on total failure (or at build
- * time, when the database is never awaited) it falls back to the
- * seed-static entries so the sitemap never 500s. lastModified is the
+ * query cannot kill the others, and on total failure it falls back
+ * to the seed-static entries so the sitemap never 500s. At build
+ * time the real segments are attempted first with tight caps
+ * (2026-12-13) so the deployed sitemap starts from live rows.
+ * lastModified is the
  * row's real updated_at (touch trigger), then created_at, then a
  * fixed launch date only when both are missing.
  */
@@ -280,31 +286,39 @@ function seedSitemapEntries(): SitemapEntry[] {
 }
 
 export async function fetchSitemapEntries(): Promise<SitemapEntry[]> {
-  // Build-time: never wait on the database (same rule as
-  // fetchPublicContentUncached); ISR revalidates with live rows.
-  if (process.env.NEXT_PHASE === 'phase-production-build') return seedSitemapEntries();
+  // Build-time (2026-12-13): attempt the real segments with tight
+  // caps (1 attempt, 8s) so the deployed sitemap starts from live
+  // rows instead of the seed list; seed-static entries remain the
+  // fallback when the database is unreachable, so the build and the
+  // sitemap never fail on a slow database.
   const sb = getSupabase();
-  if (!sb) return seedSitemapEntries();
+  if (!sb) {
+    if (process.env.NODE_ENV === 'production')
+      logQueryFailure({ query: 'supabase-client', route: 'sitemap', error: { code: 'CONFIG', message: 'Supabase env vars missing' } });
+    return seedSitemapEntries();
+  }
+  // Each segment is independent and logs its own failure (route=
+  // sitemap): one failed query never removes the other URL groups.
+  const segmentOpts = process.env.NEXT_PHASE === 'phase-production-build'
+    ? { attempts: 1, timeoutMs: 8000 }
+    : {};
   const segment = async (
+    name: string,
     run: () => PromiseLike<{ data: unknown; error: unknown }>,
     toPath: (slug: string) => string,
     skipDemo = false,
   ): Promise<SitemapEntry[] | null> => {
-    try {
-      const r = await withRetry(run);
-      if (r.error) return null;
-      return ((r.data || []) as Row[])
-        .filter((row) => s(row.slug) && !(skipDemo && Boolean(row.is_demo)))
-        .map((row) => ({ path: toPath(s(row.slug)), lastModified: sitemapDate(row) }));
-    } catch {
-      return null;
-    }
+    const r = await safeSegment(name, 'sitemap', run, null, segmentOpts);
+    if (r.failed) return null;
+    return ((r.data || []) as Row[])
+      .filter((row) => s(row.slug) && !(skipDemo && Boolean(row.is_demo)))
+      .map((row) => ({ path: toPath(s(row.slug)), lastModified: sitemapDate(row) }));
   };
   const [cats, books, arts, revs] = await Promise.all([
-    segment(() => sb.from('categories').select('slug,updated_at,created_at'), (slug) => `/category/${slug}`),
-    segment(() => sb.from('books').select('slug,updated_at,created_at,is_demo').eq('status', 'published'), (slug) => `/books/${slug}`, true),
-    segment(() => sb.from('articles').select('slug,updated_at,created_at').eq('status', 'published'), (slug) => `/articles/${slug}`),
-    segment(() => sb.from('book_reviews').select('slug,updated_at,created_at').eq('status', 'published'), (slug) => `/reviews/${slug}`),
+    segment('sitemap:categories', () => sb.from('categories').select('slug,updated_at,created_at'), (slug) => `/category/${slug}`),
+    segment('sitemap:books', () => sb.from('books').select('slug,updated_at,created_at,is_demo').eq('status', 'published'), (slug) => `/books/${slug}`, true),
+    segment('sitemap:articles', () => sb.from('articles').select('slug,updated_at,created_at').eq('status', 'published'), (slug) => `/articles/${slug}`),
+    segment('sitemap:reviews', () => sb.from('book_reviews').select('slug,updated_at,created_at').eq('status', 'published'), (slug) => `/reviews/${slug}`),
   ]);
   const parts = [cats, books, arts, revs];
   // Total failure: seed-static entries keep the sitemap valid.
@@ -316,30 +330,33 @@ export async function fetchSitemapEntries(): Promise<SitemapEntry[]> {
  * individual queries under concurrent load. Previously one timed-out
  * subquery on a cold cache silently produced empty books/products and
  * 404 book pages for visitors. Each query now retries with backoff, and
- * queries run in two smaller batches to reduce concurrent pressure. */
-async function withRetry<T extends { error: unknown }>(run: () => PromiseLike<T>, attempts = 2, timeoutMs = 6000): Promise<T> {
-  // Cap each attempt so a hung query can never stall page
-  // generation or ISR revalidation (build timeouts, 2026-12-12).
-  const attempt = (): Promise<T> => Promise.race([
-    Promise.resolve(run()),
-    new Promise<T>((resolve) => setTimeout(
-      () => resolve({ error: { message: `query timed out after ${Math.round(timeoutMs / 1000)}s` } } as T), timeoutMs)),
-  ]);
-  let last = await attempt();
-  for (let i = 1; i < attempts && last.error; i++) {
-    await new Promise((r) => setTimeout(r, 300 * i));
-    last = await attempt();
-  }
-  return last;
-}
+ * queries run in two smaller batches to reduce concurrent pressure.
+ * Production-stability hardening 2026-12-13: every segment runs via
+ * safeSegment() (lib/data-resilience.mjs) — failures are logged with a
+ * category and degrade only their own segment, never the whole page. */
 
 async function fetchPublicContentUncached(variant: PublicVariant): Promise<DB> {
   const seed = seedDB();
-  // Build-time: never wait on the database. Static pages build from seed
-  // instantly; ISR revalidates with real data within a minute of deploy.
-  if (process.env.NEXT_PHASE === 'phase-production-build') return seed;
+  // Build-time real-data fetch (2026-12-13): the build used to return
+  // seed immediately, so every deploy started from empty HTML and
+  // depended on ISR regeneration succeeding against a timeout-prone
+  // free-tier database (in-memory caches do not survive deploys, so
+  // there was no last-good copy to fall back on). The build now
+  // attempts the real fetch with tight caps — 1 attempt, 8s per
+  // query, same per-segment partial serving as runtime — and never
+  // throws: segments that fail fall back to seed, so deployed pages
+  // start populated whenever the database answers at build time.
+  // Worst case is bounded (~8s per parallel batch) and the result
+  // is shared via publicCaches/inflight dedupe across pages in the
+  // same build process, keeping generation well under 60s/page.
+  const isBuild = process.env.NEXT_PHASE === 'phase-production-build';
+  const buildOpts = { attempts: 1, timeoutMs: 8000 };
   const sb = getSupabase();
-  if (!sb) return seed;
+  if (!sb) {
+    if (process.env.NODE_ENV === 'production')
+      logQueryFailure({ query: 'supabase-client', route: variant, error: { code: 'CONFIG', message: 'Supabase env vars missing' } });
+    return seed;
+  }
   const stale = publicCaches[variant]?.db;
   try {
     // Reliability v2: the heavy product settings (tshirts/hoodies/supplies
@@ -349,14 +366,15 @@ async function fetchPublicContentUncached(variant: PublicVariant): Promise<DB> {
     const settingsBaseRun = () => sb.from('site_settings').select(PUBLIC_COLUMNS.settings)
       .eq('is_secret', false).not('key', 'in', `(${PRODUCT_SETTING_KEYS.join(',')})`);
     const [cats, books, settingsBase] = await Promise.all([
-      withRetry(() => sb.from('categories').select(PUBLIC_COLUMNS.categories).order('created_at')),
+      safeSegment('categories', variant, () => sb.from('categories').select(PUBLIC_COLUMNS.categories).order('created_at'), [] as Row[], isBuild ? buildOpts : {}),
       // 3 attempts for the two core content queries (2026-12-13):
       // first ISR regeneration after a deploy has no stale copy, so
-      // one extra attempt materially raises its success rate.
-      withRetry(() => sb.from('books').select(PUBLIC_COLUMNS.books).eq('status', 'published').order('created_at', { ascending: false }), 3),
-      withRetry(settingsBaseRun),
+      // one extra attempt materially raises its success rate. At
+      // build time the tight build caps apply instead.
+      safeSegment('books', variant, () => sb.from('books').select(PUBLIC_COLUMNS.books).eq('status', 'published').order('created_at', { ascending: false }), [] as Row[], isBuild ? buildOpts : { attempts: 3 }),
+      safeSegment('settings-base', variant, settingsBaseRun, [] as Row[], isBuild ? buildOpts : {}),
     ]);
-    let settings: { data: Row[] | null; error: unknown } = settingsBase;
+    let settings: { data: Row[] | null; error: unknown } = { data: settingsBase.data, error: settingsBase.failed ? settingsBase.error : null };
     let capybaraRowFailed = false;
     let capybaraRowArrived = false;
     if (variant === 'products') {
@@ -367,9 +385,9 @@ async function fetchPublicContentUncached(variant: PublicVariant): Promise<DB> {
       // pressure, 2026-12-12). The capybaraProducts row carries MBs of
       // base64 artwork, so it gets a longer per-attempt cap (10s).
       const productResults = await Promise.all(PRODUCT_SETTING_KEYS.map((key) =>
-        withRetry(() => sb.from('site_settings').select(PUBLIC_COLUMNS.settings).eq('key', key).maybeSingle(), 3, 10000)));
+        safeSegment(`settings:${key}`, variant, () => sb.from('site_settings').select(PUBLIC_COLUMNS.settings).eq('key', key).maybeSingle(), null as Row | null, isBuild ? buildOpts : { attempts: 3, timeoutMs: 10000 })));
       productResults.forEach((r, i) => {
-        if (r.error) {
+        if (r.failed) {
           productError = r.error;
           if (PRODUCT_SETTING_KEYS[i] === 'capybaraProducts') capybaraRowFailed = true;
         } else if (r.data) productRows.push(r.data as Row);
@@ -389,12 +407,12 @@ async function fetchPublicContentUncached(variant: PublicVariant): Promise<DB> {
       };
     }
     const [arts, revs, bookImgs, artImgs, revImgs] = await Promise.all([
-      withRetry(() => sb.from('articles').select(PUBLIC_COLUMNS.articles).eq('status', 'published').order('created_at', { ascending: false }), 3),
-      withRetry(() => sb.from('book_reviews').select(PUBLIC_COLUMNS.reviews).eq('status', 'published').order('created_at', { ascending: false })),
+      safeSegment('articles', variant, () => sb.from('articles').select(PUBLIC_COLUMNS.articles).eq('status', 'published').order('created_at', { ascending: false }), [] as Row[], isBuild ? buildOpts : { attempts: 3 }),
+      safeSegment('reviews', variant, () => sb.from('book_reviews').select(PUBLIC_COLUMNS.reviews).eq('status', 'published').order('created_at', { ascending: false }), [] as Row[], isBuild ? buildOpts : {}),
       // Which rows have artwork (slug only — fast, no base64 transfer).
-      withRetry(() => sb.from('books').select('slug').eq('status', 'published').not('cover_url', 'is', null).neq('cover_url', '')),
-      withRetry(() => sb.from('articles').select('slug').eq('status', 'published').not('featured_image_url', 'is', null).neq('featured_image_url', '')),
-      withRetry(() => sb.from('book_reviews').select('slug').eq('status', 'published').not('featured_image_url', 'is', null).neq('featured_image_url', '')),
+      safeSegment('book-images', variant, () => sb.from('books').select('slug').eq('status', 'published').not('cover_url', 'is', null).neq('cover_url', ''), [] as Row[], isBuild ? buildOpts : {}),
+      safeSegment('article-images', variant, () => sb.from('articles').select('slug').eq('status', 'published').not('featured_image_url', 'is', null).neq('featured_image_url', ''), [] as Row[], isBuild ? buildOpts : {}),
+      safeSegment('review-images', variant, () => sb.from('book_reviews').select('slug').eq('status', 'published').not('featured_image_url', 'is', null).neq('featured_image_url', ''), [] as Row[], isBuild ? buildOpts : {}),
     ]);
     // Partial serving (2026-12-13): build the DB from whatever
     // queries succeeded. The old rule threw whenever categories,
@@ -407,9 +425,10 @@ async function fetchPublicContentUncached(variant: PublicVariant): Promise<DB> {
     // the products variant lost its capybaraProducts row (an empty
     // Capybara shelf must never be cached). Every other failure
     // degrades per-segment below and refills next ISR cycle.
-    const coreDown = Boolean(books.error && arts.error);
+    const coreDown = Boolean(books.failed && arts.failed);
     const productsDown = variant === 'products' && capybaraRowFailed && !capybaraRowArrived;
-    const isBuild = process.env.NEXT_PHASE === 'phase-production-build';
+    // At build time this never throws (isBuild guard): failed
+    // segments fall back to seed below so the build always succeeds.
     if ((coreDown || productsDown) && !isBuild) {
       if (stale) return stale; // stale beats empty on timeout
       // No good copy in this instance: fail the render so ISR keeps the
@@ -422,12 +441,12 @@ async function fetchPublicContentUncached(variant: PublicVariant): Promise<DB> {
     const db = seed;
     // Per-segment fallback: a failed segment keeps the stale copy's
     // segment when one exists, else the seed segment already in db.
-    if (!cats.error && cats.data?.length) db.categories = cats.data.map(mapCategory);
-    else if (cats.error && stale) db.categories = stale.categories;
+    if (!cats.failed && cats.data?.length) db.categories = cats.data.map(mapCategory);
+    else if (cats.failed && stale) db.categories = stale.categories;
     // Trust the database for books/articles/reviews, even when empty.
     // Safety net: legacy demo-flagged rows never reach public pages.
     const bookImgSlugs = new Set((bookImgs.data || []).map((r: Row) => s(r.slug)));
-    if (!books.error) {
+    if (!books.failed) {
       db.books = (books.data || []).map(mapBook).filter((b) => !b.demo)
         .map((b) => ({ ...b, coverUrl: bookImgSlugs.has(b.slug) ? `/api/img/book/${b.slug}` : '' }));
     } else if (stale) {
@@ -461,7 +480,7 @@ async function fetchPublicContentUncached(variant: PublicVariant): Promise<DB> {
     db.articles = [...refreshedGuides, ...pendingSeed.map((a) => ({ ...a })), ...reviews];
     // Articles query failed but books arrived (partial serving): a
     // stale article list beats an empty blog until the next cycle.
-    if (arts.error && stale) db.articles = stale.articles;
+    if (arts.failed && stale) db.articles = stale.articles;
     // Settings: applySettings merges arrived rows over the seed
     // settings already in db, so a settingsBase failure serves seed
     // settings plus any product rows that did arrive.
@@ -509,18 +528,18 @@ export async function fetchPublicChrome(): Promise<DB> {
   if (chromeCache && Date.now() - chromeCache.at < PUBLIC_TTL_MS) return chromeCache.db;
   try {
     const [cats, settings] = await Promise.all([
-      withRetry(() => sb.from('categories').select(PUBLIC_COLUMNS.categories).order('created_at')),
-      withRetry(() => sb.from('site_settings').select(PUBLIC_COLUMNS.settings)
-        .eq('is_secret', false).not('key', 'in', '(capybaraProducts,hoodies,supplies)')),
+      safeSegment('categories', 'chrome', () => sb.from('categories').select(PUBLIC_COLUMNS.categories).order('created_at'), [] as Row[]),
+      safeSegment('settings', 'chrome', () => sb.from('site_settings').select(PUBLIC_COLUMNS.settings)
+        .eq('is_secret', false).not('key', 'in', '(capybaraProducts,hoodies,supplies)'), [] as Row[]),
     ]);
     // Settings carry the footer social links: if that query failed,
     // stale chrome beats a seed footer with no links.
-    if (settings.error && chromeCache) return chromeCache.db;
+    if (settings.failed && chromeCache) return chromeCache.db;
     const db = seed;
-    if (!cats.error && cats.data?.length) db.categories = cats.data.map(mapCategory);
-    else if (cats.error && chromeCache) db.categories = chromeCache.db.categories;
-    if (!settings.error && settings.data?.length) applySettings(db, settings.data);
-    if (!settings.error) chromeCache = { at: Date.now(), db };
+    if (!cats.failed && cats.data?.length) db.categories = cats.data.map(mapCategory);
+    else if (cats.failed && chromeCache) db.categories = chromeCache.db.categories;
+    if (!settings.failed && settings.data?.length) applySettings(db, settings.data);
+    if (!settings.failed) chromeCache = { at: Date.now(), db };
     return db;
   } catch {
     return chromeCache?.db ?? seed;

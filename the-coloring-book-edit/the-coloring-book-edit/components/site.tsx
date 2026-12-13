@@ -141,11 +141,28 @@ export function CardImage({ src, alt, width, height, sizes, eager }: {
   src: string; alt: string; width: number; height: number; sizes: string; eager?: boolean;
 }) {
   const style = { width: '100%', height: '100%', objectFit: 'contain' as const };
+  // Image failure isolation (2026-12-13): one broken image must never
+  // break its card. On load error the broken <img> is replaced by the
+  // same cream placeholder treatment used for missing artwork, at the
+  // same box size (containers carry the aspect ratio), so card text,
+  // links and layout stay exactly as they were. The failed state is
+  // keyed to the src so a later artwork fix renders again.
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  if (failedSrc === src) {
+    return (
+      <span role="img" aria-label={alt} style={{
+        display: 'flex', width: '100%', height: '100%', aspectRatio: `${width} / ${height}`,
+        alignItems: 'center', justifyContent: 'center',
+        background: 'linear-gradient(150deg,#F6F1E4,#E9DFC8)', color: 'var(--forest)', fontSize: 40,
+      }}>🎨</span>
+    );
+  }
+  const onError = () => setFailedSrc(src);
   if (src.startsWith('/api/img/') || src.startsWith('/images/')) {
-    return <Image src={src} alt={alt} width={width} height={height} sizes={sizes} style={style}
+    return <Image src={src} alt={alt} width={width} height={height} sizes={sizes} style={style} onError={onError}
       {...(eager ? { loading: 'eager' as const } : {})} />;
   }
-  return <img src={src} alt={alt} loading={eager ? 'eager' : 'lazy'} style={style} />;
+  return <img src={src} alt={alt} loading={eager ? 'eager' : 'lazy'} style={style} onError={onError} />;
 }
 
 export function BookCover({ book, motif }: { book: Book; motif?: string }) {

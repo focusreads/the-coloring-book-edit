@@ -29,9 +29,10 @@ function serve(value: string, origin: string, reqPath = ''): Response {
   // Own-proxy values stored by earlier admin saves (2026-12-12): a
   // stored /api/img/... path or full own-site proxy URL must never
   // redirect to itself (302 loop broke 7 article images). Media refs
-  // are resolved by the caller; any other own-proxy value carries no
-  // artwork, so answer a non-cached 404 until the artwork is
-  // re-uploaded through the admin upload field.
+  // and article refs are resolved by the caller before serve() runs;
+  // any own-proxy value that still reaches here is a true
+  // self-reference or carries no artwork, so answer a non-cached 404
+  // until the artwork is re-uploaded through the admin upload field.
   const ownProxy = v.match(/^(?:https?:\/\/[^/]+)?(\/api\/img\/.+)$/i);
   if (ownProxy) {
     return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
@@ -159,6 +160,50 @@ function cachedSettingImage(imgKey: string): Response | null {
   });
 }
 
+// Stored Media Library reference (relative or absolute own-proxy
+// URL): resolve to the media row's real artwork value. Returns the
+// resolved string, or a Response (503 on DB failure, 404 no-store
+// when the media row is gone) the caller should return as-is.
+async function resolveMediaRef(
+  sb: NonNullable<ReturnType<typeof getSupabase>>,
+  stored: string,
+): Promise<string | Response> {
+  const mediaRef = stored.match(/\/api\/img\/media\/([0-9a-f-]{36})/i);
+  if (!mediaRef) return stored;
+  const { data: media, error: mediaError } = await withRetry(() => sb.from('media_files').select('url').eq('id', mediaRef[1]).maybeSingle());
+  if (mediaError) return dbError();
+  if (!media) return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
+  return String((media as Record<string, unknown>).url || '');
+}
+
+// Own-proxy article reference stored as another row's artwork value
+// (7 books store /api/img/article/<slug> as cover_url, 2026-12-13):
+// the artwork lives on that article, so serve the article's featured
+// image with the same lookup/retries as the article branch. Returns
+// null when the article or its image is missing (caller falls back);
+// DB failure returns the 503 Response. A stored value pointing back
+// at the same article is a true self-reference: serve() 404s it.
+async function fetchArticleImage(
+  sb: NonNullable<ReturnType<typeof getSupabase>>,
+  slug: string,
+): Promise<string | Response | null> {
+  const { data, error } = await withRetry(() => sb.from('articles').select('featured_image_url')
+    .eq('slug', slug).eq('status', 'published').maybeSingle(), 2);
+  if (error) return dbError();
+  const img = String((data as Record<string, unknown> | null)?.featured_image_url || '');
+  if (!img) return null;
+  return resolveMediaRef(sb, img);
+}
+
+// Parse an own-proxy article reference (/api/img/article/<slug> or an
+// absolute own-site URL ending in it). Returns the slug or null.
+function articleRefSlug(stored: string): string | null {
+  const ownProxy = stored.match(/^(?:https?:\/\/[^/]+)?(\/api\/img\/.+)$/i);
+  if (!ownProxy) return null;
+  const m = ownProxy[1].match(/^\/api\/img\/article\/([a-z0-9][a-z0-9-]{0,200})$/i);
+  return m ? m[1].toLowerCase() : null;
+}
+
 // Serve via serve(); on a successful decoded image (200), keep the
 // bytes+mime for repeat optimizer fetches. Redirects/404s pass through
 // uncached.
@@ -185,16 +230,27 @@ export async function GET(req: Request, { params }: { params: { path: string[] }
       if (error) return dbError();
       if (!data) return new Response('Not found', { status: 404 });
       const stored = String((data as Record<string, unknown>)[column] || '');
-      // Stored Media Library reference (relative or absolute own-proxy
-      // URL): resolve to the real artwork instead of redirecting.
-      const mediaRef = stored.match(/\/api\/img\/media\/([0-9a-f-]{36})/i);
-      if (mediaRef) {
-        const { data: media, error: mediaError } = await withRetry(() => sb.from('media_files').select('url').eq('id', mediaRef[1]).maybeSingle());
-        if (mediaError) return dbError();
-        if (!media) return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
-        return serve(String((media as Record<string, unknown>).url || ''), new URL(req.url).origin, new URL(req.url).pathname);
+      const origin = new URL(req.url).origin;
+      const reqPath = new URL(req.url).pathname;
+      // Stored Media Library reference: resolve to the real artwork
+      // instead of redirecting.
+      const resolved = await resolveMediaRef(sb, stored);
+      if (resolved instanceof Response) return resolved;
+      if (resolved !== stored) return serve(resolved, origin, reqPath);
+      // Book covers stored as own-proxy article references: serve
+      // that article's featured image. True self-references (a book
+      // ref pointing at itself) still fall through to serve()'s
+      // anti-loop 404.
+      if (kind === 'book') {
+        const artSlug = articleRefSlug(stored);
+        if (artSlug) {
+          const art = await fetchArticleImage(sb, artSlug);
+          if (art instanceof Response) return art;
+          if (art) return serve(art, origin, reqPath);
+          return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
+        }
       }
-      return serve(stored, new URL(req.url).origin, new URL(req.url).pathname);
+      return serve(stored, origin, reqPath);
     }
     if (kind === 'media' && a && /^[0-9a-f-]{36}$/i.test(a) && !b) {
       const { data, error } = await withRetry(() => sb.from('media_files').select('url').eq('id', a).maybeSingle());
@@ -229,6 +285,14 @@ export async function GET(req: Request, { params }: { params: { path: string[] }
         if (res.status !== 404) return res;
         // Stored artwork undecodable: fall through to article fallback.
       }
+      // Stored own-proxy article reference: serve that article's
+      // featured image directly, before the knownArticle map.
+      const artSlug = articleRefSlug(stored);
+      if (artSlug) {
+        const art = await fetchArticleImage(sb, artSlug);
+        if (art instanceof Response) return art;
+        if (art) return serveSettingImage(art, new URL(req.url).origin, imgKey);
+      }
       // Known artwork-loss items (2026-12-12): direct article mapping.
       const knownArticle: Record<string, string> = {
         m7y61unmxkeunpm: 'capybara-ceramic-mug-with-lid-cozy-gift',
@@ -240,18 +304,20 @@ export async function GET(req: Request, { params }: { params: { path: string[] }
       };
       const known = knownArticle[b];
       if (known) {
-        const { data: one } = await sb.from('articles').select('featured_image_url')
-          .eq('slug', known).eq('status', 'published').maybeSingle();
-        const img = String((one as Record<string, unknown> | null)?.featured_image_url || '');
-        if (img) return serveSettingImage(img, new URL(req.url).origin, imgKey);
+        // Retried like every other lookup: a transient DB hiccup must
+        // answer 503 (never cached), not a permanent-looking 404.
+        const art = await fetchArticleImage(sb, known);
+        if (art instanceof Response) return art;
+        if (art) return serveSettingImage(art, new URL(req.url).origin, imgKey);
       }
       const stop = new Set(['capybara', 'cozy', 'gift', 'gifts', 'with', 'for', 'the', 'and', 'inch', 'women', 'men']);
       const tokens = (t: string) => new Set(t.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !stop.has(w)));
       const want = tokens(String(item.title || ''));
       // Light first pass (slug+title only): pulling every article's
       // base64 image at once times out on the free database.
-      const { data: arts } = await sb.from('articles').select('slug,title')
-        .eq('status', 'published');
+      const { data: arts, error: artsError } = await withRetry(() => sb.from('articles').select('slug,title')
+        .eq('status', 'published'), 2);
+      if (artsError) return dbError();
       let bestSlug = '';
       let bestScore = 0;
       for (const art of (arts || []) as Record<string, unknown>[]) {
@@ -261,10 +327,9 @@ export async function GET(req: Request, { params }: { params: { path: string[] }
         if (score >= 2 && score > bestScore) { bestScore = score; bestSlug = String(art.slug || ''); }
       }
       if (bestSlug) {
-        const { data: one } = await sb.from('articles').select('featured_image_url')
-          .eq('slug', bestSlug).eq('status', 'published').maybeSingle();
-        const img = String((one as Record<string, unknown> | null)?.featured_image_url || '');
-        if (img) return serveSettingImage(img, new URL(req.url).origin, imgKey);
+        const art = await fetchArticleImage(sb, bestSlug);
+        if (art instanceof Response) return art;
+        if (art) return serveSettingImage(art, new URL(req.url).origin, imgKey);
       }
       return new Response('Not found', { status: 404 });
     }
