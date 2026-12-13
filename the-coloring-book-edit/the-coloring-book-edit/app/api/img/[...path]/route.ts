@@ -23,11 +23,25 @@ const ITEM_ID = /^[A-Za-z0-9_-]{1,80}$/;
 const SETTING_KEYS = ['capybaraProducts', 'hoodies', 'supplies'];
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/svg+xml', 'image/avif'];
 
-function serve(value: string, origin: string): Response {
+function serve(value: string, origin: string, reqPath = ''): Response {
   const v = (value || '').trim();
   if (!v) return new Response('Not found', { status: 404 });
+  // Own-proxy values stored by earlier admin saves (2026-12-12): a
+  // stored /api/img/... path or full own-site proxy URL must never
+  // redirect to itself (302 loop broke 7 article images). Media refs
+  // are resolved by the caller; any other own-proxy value carries no
+  // artwork, so answer a non-cached 404 until the artwork is
+  // re-uploaded through the admin upload field.
+  const ownProxy = v.match(/^(?:https?:\/\/[^/]+)?(\/api\/img\/.+)$/i);
+  if (ownProxy) {
+    return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
+  }
   if (v.startsWith('https://') || v.startsWith('/')) {
-    return Response.redirect(v.startsWith('/') ? new URL(v, origin) : v, 302);
+    const target = v.startsWith('/') ? new URL(v, origin) : new URL(v);
+    if (reqPath && target.pathname === reqPath) {
+      return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
+    }
+    return Response.redirect(target, 302);
   }
   // Lenient artwork parse (2026-12-12): stored artwork arrives in
   // several shapes — data URLs with extra parameters, base64url
@@ -88,6 +102,76 @@ const dbError = () => new Response('Image temporarily unavailable', {
   status: 503, headers: { 'Cache-Control': 'no-store' },
 });
 
+// Capybara product artwork lives in multi-MB site_settings JSON rows
+// (base64 artwork). Re-reading those rows from Supabase on EVERY image
+// request made the next/image optimizer time out under free-tier
+// pressure, 404ing product images on /capybara (2026-12-13). Cache the
+// merged settings items per readKeys set for 5 minutes (in-flight
+// deduped so a burst of optimizer requests shares one cold fetch), and
+// cache each decoded setting image the same way. On a DB error the
+// stale settings copy is served when present; 404/503 responses are
+// never cached, and the published-status check still runs against the
+// (possibly cached) settings map before any cached image is served.
+const SETTINGS_TTL_MS = 5 * 60 * 1000;
+const settingsCache = new Map<string, { at: number; byId: Map<string, Record<string, unknown>> }>();
+const settingsInflight = new Map<string, Promise<Map<string, Record<string, unknown>> | null>>();
+const settingImageCache = new Map<string, { at: number; bytes: Uint8Array<ArrayBuffer>; mime: string }>();
+
+async function fetchSettingsById(
+  sb: NonNullable<ReturnType<typeof getSupabase>>,
+  readKeys: string[],
+): Promise<Map<string, Record<string, unknown>> | null> {
+  const cacheKey = readKeys.join(',');
+  const hit = settingsCache.get(cacheKey);
+  if (hit && Date.now() - hit.at < SETTINGS_TTL_MS) return hit.byId;
+  const inflight = settingsInflight.get(cacheKey);
+  if (inflight) return inflight;
+  const run = (async () => {
+    const { data: rows, error } = await withRetry(() => sb.from('site_settings').select('value')
+      .in('key', readKeys).eq('is_secret', false));
+    if (error) return hit?.byId ?? null; // stale beats 503; null = caller 503s
+    if (!rows?.length) return new Map<string, Record<string, unknown>>();
+    const byId = new Map<string, Record<string, unknown>>();
+    for (const row of rows as Record<string, unknown>[]) {
+      if (!Array.isArray(row.value)) continue;
+      for (const x of row.value as Record<string, unknown>[]) {
+        if (x && x.id != null) byId.set(String(x.id).trim(), x);
+      }
+    }
+    settingsCache.set(cacheKey, { at: Date.now(), byId });
+    return byId;
+  })();
+  settingsInflight.set(cacheKey, run);
+  try { return await run; } finally { settingsInflight.delete(cacheKey); }
+}
+
+function cachedSettingImage(imgKey: string): Response | null {
+  const hit = settingImageCache.get(imgKey);
+  if (!hit) return null;
+  if (Date.now() - hit.at >= SETTINGS_TTL_MS) { settingImageCache.delete(imgKey); return null; }
+  return new Response(hit.bytes, {
+    headers: {
+      'Content-Type': hit.mime,
+      'Content-Length': String(hit.bytes.length),
+      'Cache-Control': 'public, max-age=604800, s-maxage=604800, stale-while-revalidate=2592000',
+      'X-Content-Type-Options': 'nosniff',
+    },
+  });
+}
+
+// Serve via serve(); on a successful decoded image (200), keep the
+// bytes+mime for repeat optimizer fetches. Redirects/404s pass through
+// uncached.
+async function serveSettingImage(value: string, origin: string, imgKey: string): Promise<Response> {
+  const res = serve(value, origin);
+  if (res.status === 200) {
+    const mime = res.headers.get('Content-Type') || '';
+    const bytes = new Uint8Array(await res.clone().arrayBuffer());
+    if (bytes.length && mime) settingImageCache.set(imgKey, { at: Date.now(), bytes, mime });
+  }
+  return res;
+}
+
 export async function GET(req: Request, { params }: { params: { path: string[] } }) {
   const sb = getSupabase();
   if (!sb) return dbError();
@@ -100,7 +184,17 @@ export async function GET(req: Request, { params }: { params: { path: string[] }
         .eq('slug', a).eq('status', 'published').maybeSingle());
       if (error) return dbError();
       if (!data) return new Response('Not found', { status: 404 });
-      return serve(String((data as Record<string, unknown>)[column] || ''), new URL(req.url).origin);
+      const stored = String((data as Record<string, unknown>)[column] || '');
+      // Stored Media Library reference (relative or absolute own-proxy
+      // URL): resolve to the real artwork instead of redirecting.
+      const mediaRef = stored.match(/\/api\/img\/media\/([0-9a-f-]{36})/i);
+      if (mediaRef) {
+        const { data: media, error: mediaError } = await withRetry(() => sb.from('media_files').select('url').eq('id', mediaRef[1]).maybeSingle());
+        if (mediaError) return dbError();
+        if (!media) return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
+        return serve(String((media as Record<string, unknown>).url || ''), new URL(req.url).origin, new URL(req.url).pathname);
+      }
+      return serve(stored, new URL(req.url).origin, new URL(req.url).pathname);
     }
     if (kind === 'media' && a && /^[0-9a-f-]{36}$/i.test(a) && !b) {
       const { data, error } = await withRetry(() => sb.from('media_files').select('url').eq('id', a).maybeSingle());
@@ -117,26 +211,21 @@ export async function GET(req: Request, { params }: { params: { path: string[] }
       // merge those rows so proxified capybaraProducts URLs resolve
       // until the first admin save persists the new key.
       const readKeys = a === 'capybaraProducts' ? ['capybaraProducts', 'hoodies', 'supplies'] : [a];
-      const { data: rows, error } = await withRetry(() => sb.from('site_settings').select('value')
-        .in('key', readKeys).eq('is_secret', false));
-      if (error) return dbError();
-      if (!rows?.length) return new Response('Not found', { status: 404 });
-      const byId = new Map<string, Record<string, unknown>>();
-      for (const row of rows as Record<string, unknown>[]) {
-        if (!Array.isArray(row.value)) continue;
-        for (const x of row.value as Record<string, unknown>[]) {
-          if (x && x.id != null) byId.set(String(x.id).trim(), x);
-        }
-      }
+      const byId = await fetchSettingsById(sb, readKeys);
+      if (!byId) return dbError();
+      if (!byId.size) return new Response('Not found', { status: 404 });
       const item = byId.get(b);
       if (!item || !(item.status == null || String(item.status).trim().toLowerCase() === 'published'))
         return new Response('Not found', { status: 404 });
+      const imgKey = `setting/${a}/${b}`;
+      const cachedImg = cachedSettingImage(imgKey);
+      if (cachedImg) return cachedImg;
       const stored = String(item.imageUrl || '');
       // Self-referential proxy paths (stored by an earlier admin save)
       // carry no artwork. Fall back to the matching blog article's
       // featured image, which holds the same original artwork.
       if (stored && !stored.startsWith('/api/img/')) {
-        const res = serve(stored, new URL(req.url).origin);
+        const res = await serveSettingImage(stored, new URL(req.url).origin, imgKey);
         if (res.status !== 404) return res;
         // Stored artwork undecodable: fall through to article fallback.
       }
@@ -154,7 +243,7 @@ export async function GET(req: Request, { params }: { params: { path: string[] }
         const { data: one } = await sb.from('articles').select('featured_image_url')
           .eq('slug', known).eq('status', 'published').maybeSingle();
         const img = String((one as Record<string, unknown> | null)?.featured_image_url || '');
-        if (img) return serve(img, new URL(req.url).origin);
+        if (img) return serveSettingImage(img, new URL(req.url).origin, imgKey);
       }
       const stop = new Set(['capybara', 'cozy', 'gift', 'gifts', 'with', 'for', 'the', 'and', 'inch', 'women', 'men']);
       const tokens = (t: string) => new Set(t.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !stop.has(w)));
@@ -175,7 +264,7 @@ export async function GET(req: Request, { params }: { params: { path: string[] }
         const { data: one } = await sb.from('articles').select('featured_image_url')
           .eq('slug', bestSlug).eq('status', 'published').maybeSingle();
         const img = String((one as Record<string, unknown> | null)?.featured_image_url || '');
-        if (img) return serve(img, new URL(req.url).origin);
+        if (img) return serveSettingImage(img, new URL(req.url).origin, imgKey);
       }
       return new Response('Not found', { status: 404 });
     }

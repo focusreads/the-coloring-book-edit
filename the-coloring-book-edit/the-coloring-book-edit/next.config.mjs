@@ -19,6 +19,10 @@ const nextConfig = {
   // serving) so a stored SVG artwork can never 400 through the optimizer.
   images: {
     formats: ['image/webp'],
+    // Cards/heroes never render wider than 1920; dropping the 2048/3840
+    // device sizes stops the optimizer requesting oversized variants
+    // from the artwork proxy (slow upstream 404s, 2026-12-13).
+    deviceSizes: [640, 750, 828, 1080, 1200, 1920],
     dangerouslyAllowSVG: true,
     contentDispositionType: 'attachment',
     contentSecurityPolicy: "default-src 'self'; script-src 'none'; sandbox;",
