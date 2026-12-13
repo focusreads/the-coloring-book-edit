@@ -130,6 +130,15 @@ footer a:hover{color:var(--gold)}
 .compare{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);min-width:760px}
 .compare th,.compare td{padding:16px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
 .compare th{background:var(--cream)}
+/* Improvement 05: mobile stacked comparison cards (no horizontal scroll) */
+.compare-cards{display:none}
+.compare-card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px;margin:0 0 18px;box-shadow:0 8px 24px rgba(38,61,50,.06)}
+.compare-card-cover{width:120px;margin:0 auto 12px}
+.compare-card h2{font-size:20px;margin:0 0 4px}
+.compare-specs{list-style:none;padding:0;margin:10px 0}
+.compare-specs li{padding:4px 0;border-bottom:1px dashed var(--line)}
+.compare-card-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+@media (max-width:900px){.compare-wrap{display:none}.compare-cards{display:block}}
 @media(max-width:1200px){
   .grid.tee-grid{grid-template-columns:repeat(3,1fr)}
   .grid.cats{grid-template-columns:repeat(2,1fr)}
