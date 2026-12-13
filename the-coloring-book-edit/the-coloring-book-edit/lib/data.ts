@@ -170,7 +170,11 @@ function applySettings(db: DB, rows: Row[]) {
 const PUBLIC_COLUMNS = {
   categories: 'id,name,slug,description,image_url,seo_title,seo_description',
   books: 'id,title,slug,author,isbn,description,category_slug,format,page_count,trim_size,amazon_product_url,affiliate_link,editorial_rating,seo_title,meta_description,featured,status,is_demo,created_at',
-  articles: 'id,title,slug,category,excerpt,content,related_books,related_articles,seo_title,meta_description,focus_keyword,pin_title,pin_description,author_name,status,published_at,created_at',
+  // Light list fetch (2026-12-13): article bodies (`content`) are NOT
+  // loaded for the whole list — ~40 bodies made this query time out
+  // under free-tier memory pressure and article pages took 23–42s.
+  // The article page fetches its own body via fetchArticleContent().
+  articles: 'id,title,slug,category,excerpt,related_books,related_articles,seo_title,meta_description,focus_keyword,pin_title,pin_description,author_name,status,published_at,created_at',
   reviews: 'id,book_id,book_slug,title,slug,category,excerpt,content,introduction,overview,key_features,pros,cons,who_should_buy,verdict,seo_title,meta_description,focus_keyword,pin_title,pin_description,author_name,status,published_at,created_at',
   settings: 'key,value',
 } as const;
@@ -206,18 +210,47 @@ export async function fetchPublicContent(opts?: { products?: boolean; fresh?: bo
   return publicInflight[variant]!;
 }
 
+/**
+ * Single-article body fetch (2026-12-13). The public list fetch no
+ * longer selects `content` for every article (that bulk query timed
+ * out under free-tier memory pressure and made article pages take
+ * 23–42s), so the article page loads its own body with one small
+ * query. Returns the body text, or null when Supabase is not
+ * configured or no published row exists (seed-only articles already
+ * carry their content from the seed merge). A query error after
+ * retries throws, matching fetchPublicContent's degraded behavior:
+ * ISR then keeps the last good page instead of caching an empty body.
+ */
+export async function fetchArticleContent(slug: string): Promise<string | null> {
+  const sb = getSupabase();
+  if (!sb) return null;
+  const r = await withRetry(() => sb.from('articles')
+    .select('content,featured_image_url')
+    .eq('slug', slug).eq('status', 'published').maybeSingle());
+  if (r.error) throw new Error('article content fetch degraded: supabase query timeout');
+  if (!r.data) return null;
+  const content = s((r.data as Row).content);
+  // Preserve the versioned seed refresh: an unedited row still carrying
+  // the previous seed body shows the refreshed seed copy (read-only).
+  if (isPreviousSeedContent(slug, content)) {
+    const seedCopy = seedArticles.find((a) => a.slug === slug);
+    if (seedCopy) return seedCopy.content;
+  }
+  return content;
+}
+
 /* Reliability fix 2026-12-12: Supabase (Nano) intermittently times out
  * individual queries under concurrent load. Previously one timed-out
  * subquery on a cold cache silently produced empty books/products and
  * 404 book pages for visitors. Each query now retries with backoff, and
  * queries run in two smaller batches to reduce concurrent pressure. */
-async function withRetry<T extends { error: unknown }>(run: () => PromiseLike<T>, attempts = 2): Promise<T> {
-  // Cap each attempt at 6s so a hung query can never stall page
+async function withRetry<T extends { error: unknown }>(run: () => PromiseLike<T>, attempts = 2, timeoutMs = 6000): Promise<T> {
+  // Cap each attempt so a hung query can never stall page
   // generation or ISR revalidation (build timeouts, 2026-12-12).
   const attempt = (): Promise<T> => Promise.race([
     Promise.resolve(run()),
     new Promise<T>((resolve) => setTimeout(
-      () => resolve({ error: { message: 'query timed out after 6s' } } as T), 6000)),
+      () => resolve({ error: { message: `query timed out after ${Math.round(timeoutMs / 1000)}s` } } as T), timeoutMs)),
   ]);
   let last = await attempt();
   for (let i = 1; i < attempts && last.error; i++) {
@@ -253,23 +286,27 @@ async function fetchPublicContentUncached(variant: PublicVariant): Promise<DB> {
       let productError: unknown = null;
       // Fetch heavy product rows in parallel (sequential fetches made ISR
       // regeneration slow enough to keep failing under DB memory
-      // pressure, 2026-12-12). A single slow key must not blank every
-      // product page.
+      // pressure, 2026-12-12). The capybaraProducts row carries MBs of
+      // base64 artwork, so it gets a longer per-attempt cap (10s).
       const productResults = await Promise.all(PRODUCT_SETTING_KEYS.map((key) =>
-        withRetry(() => sb.from('site_settings').select(PUBLIC_COLUMNS.settings).eq('key', key).maybeSingle(), 3)));
-      for (const r of productResults) {
-        if (r.error) productError = r.error;
-        else if (r.data) productRows.push(r.data as Row);
-      }
+        withRetry(() => sb.from('site_settings').select(PUBLIC_COLUMNS.settings).eq('key', key).maybeSingle(), 3, 10000)));
+      let capybaraRowFailed = false;
+      productResults.forEach((r, i) => {
+        if (r.error) {
+          productError = r.error;
+          if (PRODUCT_SETTING_KEYS[i] === 'capybaraProducts') capybaraRowFailed = true;
+        } else if (r.data) productRows.push(r.data as Row);
+      });
+      const capybaraRowArrived = productRows.some((r) => r.key === 'capybaraProducts');
       settings = {
         data: [...((settingsBase.data as Row[] | null) || []), ...productRows],
-        // Product-row failures are NOT fatal degradation: serve the rows
-        // that arrived instead of throwing the whole render (which left
-        // freshly deployed product pages stuck on the empty seed state).
-        // ISR revalidates within 5 minutes and fills any missing row.
-        error: settingsBase.error,
+        // A failed capybaraProducts fetch IS degradation (2026-12-12
+        // night): treating it as "no products" cached an empty
+        // Capybara Picks shelf. Degraded renders serve the stale copy
+        // or fail so ISR keeps the last good page. Legacy-key failures
+        // stay non-fatal (migration sources only).
+        error: settingsBase.error || (capybaraRowFailed && !capybaraRowArrived ? productError : null),
       };
-      void productError;
     }
     const [arts, revs, bookImgs, artImgs, revImgs] = await Promise.all([
       withRetry(() => sb.from('articles').select(PUBLIC_COLUMNS.articles).eq('status', 'published').order('created_at', { ascending: false })),
@@ -397,7 +434,9 @@ export async function fetchAdminDB(): Promise<DB> {
   ]);
   const q = (t: string, cols = '*') => timed(() => sb.from(t).select(cols).order('created_at', { ascending: false }) as PromiseLike<AdminResult>);
   const ADMIN_BOOK_COLS = `${PUBLIC_COLUMNS.books},interior_images`;
-  const ADMIN_ARTICLE_COLS = PUBLIC_COLUMNS.articles;
+  // Admin keeps the full body: the editor edits `content` and syncDiff
+  // writes it back, so the admin read must not use the light public set.
+  const ADMIN_ARTICLE_COLS = `${PUBLIC_COLUMNS.articles},content`;
   // Removed admin sections (owner decision 2026-12-12): Book Reviews,
   // Affiliate Links, Pinterest Manager, Newsletter and Comments are no
   // longer loaded into the admin, keeping admin reads light. The public
