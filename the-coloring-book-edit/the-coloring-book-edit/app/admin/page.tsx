@@ -237,6 +237,7 @@ function Analytics({ db }: { db: DB }) {
             <div className="a-card"><p className="label"><Users size={15} /> Unique Visitors</p><p className="value">{measurable ? d.unique_visitors : '—'}</p><p style={{ color: '#A0A6B2', fontSize: 12, marginTop: 4 }}>{measurable ? `${rangeLabel} · Asia/Dhaka` : 'Not measurable for this period'}</p></div>
             <div className="a-card"><p className="label">Sessions</p><p className="value">{measurable ? d.sessions : '—'}</p><p style={{ color: '#A0A6B2', fontSize: 12, marginTop: 4 }}>{measurable ? `${rangeLabel} · Asia/Dhaka` : 'Not measurable for this period'}</p></div>
             <div className="a-card"><p className="label">New / Returning</p><p className="value">{measurable ? `${d.new_visitors} / ${d.returning_visitors}` : '—'}</p><p style={{ color: '#A0A6B2', fontSize: 12, marginTop: 4 }}>{measurable ? `${rangeLabel} · Asia/Dhaka` : 'Not measurable for this period'}</p></div>
+            <div className="a-card"><p className="label">Page Views per Session</p><p className="value">{measurable ? (d.page_views_per_session ?? '—') : '—'}</p><p style={{ color: '#A0A6B2', fontSize: 12, marginTop: 4 }}>{measurable ? `${rangeLabel} · Asia/Dhaka` : 'Not measurable for this period'}</p></div>
           </div>
           {!measurable && <div className="a-panel"><p className="hint">{NOT_MEASURABLE_TEXT}{d.measurable_from ? ` Unique tracking began ${d.tracking_activation_date || d.measurable_from}.` : ''}</p></div>}
           <div className="a-grid2">
