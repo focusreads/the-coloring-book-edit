@@ -350,10 +350,15 @@ async function fetchPublicContentUncached(variant: PublicVariant): Promise<DB> {
       .eq('is_secret', false).not('key', 'in', `(${PRODUCT_SETTING_KEYS.join(',')})`);
     const [cats, books, settingsBase] = await Promise.all([
       withRetry(() => sb.from('categories').select(PUBLIC_COLUMNS.categories).order('created_at')),
-      withRetry(() => sb.from('books').select(PUBLIC_COLUMNS.books).eq('status', 'published').order('created_at', { ascending: false })),
+      // 3 attempts for the two core content queries (2026-12-13):
+      // first ISR regeneration after a deploy has no stale copy, so
+      // one extra attempt materially raises its success rate.
+      withRetry(() => sb.from('books').select(PUBLIC_COLUMNS.books).eq('status', 'published').order('created_at', { ascending: false }), 3),
       withRetry(settingsBaseRun),
     ]);
     let settings: { data: Row[] | null; error: unknown } = settingsBase;
+    let capybaraRowFailed = false;
+    let capybaraRowArrived = false;
     if (variant === 'products') {
       const productRows: Row[] = [];
       let productError: unknown = null;
@@ -363,39 +368,49 @@ async function fetchPublicContentUncached(variant: PublicVariant): Promise<DB> {
       // base64 artwork, so it gets a longer per-attempt cap (10s).
       const productResults = await Promise.all(PRODUCT_SETTING_KEYS.map((key) =>
         withRetry(() => sb.from('site_settings').select(PUBLIC_COLUMNS.settings).eq('key', key).maybeSingle(), 3, 10000)));
-      let capybaraRowFailed = false;
       productResults.forEach((r, i) => {
         if (r.error) {
           productError = r.error;
           if (PRODUCT_SETTING_KEYS[i] === 'capybaraProducts') capybaraRowFailed = true;
         } else if (r.data) productRows.push(r.data as Row);
       });
-      const capybaraRowArrived = productRows.some((r) => r.key === 'capybaraProducts');
+      capybaraRowArrived = productRows.some((r) => r.key === 'capybaraProducts');
       settings = {
         data: [...((settingsBase.data as Row[] | null) || []), ...productRows],
         // A failed capybaraProducts fetch IS degradation (2026-12-12
         // night): treating it as "no products" cached an empty
-        // Capybara Picks shelf. Degraded renders serve the stale copy
-        // or fail so ISR keeps the last good page. Legacy-key failures
-        // stay non-fatal (migration sources only).
-        error: settingsBase.error || (capybaraRowFailed && !capybaraRowArrived ? productError : null),
+        // Capybara Picks shelf. It stays fatal via productsDown below.
+        // A settingsBase failure alone is NOT fatal (2026-12-13):
+        // seed settings merged with any arrived rows serve instead,
+        // so a fresh post-deploy instance no longer throws and pins
+        // ISR to the empty seed page. Legacy-key failures stay
+        // non-fatal (migration sources only).
+        error: capybaraRowFailed && !capybaraRowArrived ? productError : null,
       };
     }
     const [arts, revs, bookImgs, artImgs, revImgs] = await Promise.all([
-      withRetry(() => sb.from('articles').select(PUBLIC_COLUMNS.articles).eq('status', 'published').order('created_at', { ascending: false })),
+      withRetry(() => sb.from('articles').select(PUBLIC_COLUMNS.articles).eq('status', 'published').order('created_at', { ascending: false }), 3),
       withRetry(() => sb.from('book_reviews').select(PUBLIC_COLUMNS.reviews).eq('status', 'published').order('created_at', { ascending: false })),
       // Which rows have artwork (slug only — fast, no base64 transfer).
       withRetry(() => sb.from('books').select('slug').eq('status', 'published').not('cover_url', 'is', null).neq('cover_url', '')),
       withRetry(() => sb.from('articles').select('slug').eq('status', 'published').not('featured_image_url', 'is', null).neq('featured_image_url', '')),
       withRetry(() => sb.from('book_reviews').select('slug').eq('status', 'published').not('featured_image_url', 'is', null).neq('featured_image_url', '')),
     ]);
-    // Only core queries are fatal: an articles/reviews timeout must not
-    // blank product/book pages (2026-12-12: product pages stayed on the
-    // empty seed state while search, which tolerates partial data,
-    // worked). Missing articles refill on the next ISR cycle.
-    const degraded = Boolean(cats.error || books.error || settings.error);
+    // Partial serving (2026-12-13): build the DB from whatever
+    // queries succeeded. The old rule threw whenever categories,
+    // books, OR settings errored; on a fresh post-deploy instance
+    // (no stale copy) that pinned ISR to the empty build-time seed
+    // page for many minutes while regeneration kept failing.
+    // Now the render fails (stale copy, else throw so ISR keeps the
+    // last good page) ONLY when it would be materially empty:
+    // both core content sources (books AND articles) are down, or
+    // the products variant lost its capybaraProducts row (an empty
+    // Capybara shelf must never be cached). Every other failure
+    // degrades per-segment below and refills next ISR cycle.
+    const coreDown = Boolean(books.error && arts.error);
+    const productsDown = variant === 'products' && capybaraRowFailed && !capybaraRowArrived;
     const isBuild = process.env.NEXT_PHASE === 'phase-production-build';
-    if (degraded && !isBuild) {
+    if ((coreDown || productsDown) && !isBuild) {
       if (stale) return stale; // stale beats empty on timeout
       // No good copy in this instance: fail the render so ISR keeps the
       // last good page instead of caching blank pages / false 404s.
@@ -405,12 +420,19 @@ async function fetchPublicContentUncached(variant: PublicVariant): Promise<DB> {
     // generation (60s/page limit, observed 2026-12-12): build with
     // whatever arrived; ISR revalidates with fresh data within a minute.
     const db = seed;
-    if (cats.data?.length) db.categories = cats.data.map(mapCategory);
+    // Per-segment fallback: a failed segment keeps the stale copy's
+    // segment when one exists, else the seed segment already in db.
+    if (!cats.error && cats.data?.length) db.categories = cats.data.map(mapCategory);
+    else if (cats.error && stale) db.categories = stale.categories;
     // Trust the database for books/articles/reviews, even when empty.
     // Safety net: legacy demo-flagged rows never reach public pages.
     const bookImgSlugs = new Set((bookImgs.data || []).map((r: Row) => s(r.slug)));
-    db.books = (books.data || []).map(mapBook).filter((b) => !b.demo)
-      .map((b) => ({ ...b, coverUrl: bookImgSlugs.has(b.slug) ? `/api/img/book/${b.slug}` : '' }));
+    if (!books.error) {
+      db.books = (books.data || []).map(mapBook).filter((b) => !b.demo)
+        .map((b) => ({ ...b, coverUrl: bookImgSlugs.has(b.slug) ? `/api/img/book/${b.slug}` : '' }));
+    } else if (stale) {
+      db.books = stale.books;
+    }
     const slugById = new Map(db.books.map((b) => [b.id, b.slug]));
     const artImgSlugs = new Set((artImgs.data || []).map((r: Row) => s(r.slug)));
     const revImgSlugs = new Set((revImgs.data || []).map((r: Row) => s(r.slug)));
@@ -437,6 +459,12 @@ async function fetchPublicContentUncached(variant: PublicVariant): Promise<DB> {
       return seedCopy ? { ...g, content: seedCopy.content } : g;
     });
     db.articles = [...refreshedGuides, ...pendingSeed.map((a) => ({ ...a })), ...reviews];
+    // Articles query failed but books arrived (partial serving): a
+    // stale article list beats an empty blog until the next cycle.
+    if (arts.error && stale) db.articles = stale.articles;
+    // Settings: applySettings merges arrived rows over the seed
+    // settings already in db, so a settingsBase failure serves seed
+    // settings plus any product rows that did arrive.
     if (settings.data?.length) applySettings(db, settings.data);
     if (variant === 'products') {
       // Replace base64 artwork with CDN-cached proxy URLs in HTML.
