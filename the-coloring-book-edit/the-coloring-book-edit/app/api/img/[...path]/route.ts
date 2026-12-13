@@ -281,6 +281,32 @@ export async function GET(req: Request, { params }: { params: { path: string[] }
       // ref pointing at itself) still fall through to serve()'s
       // anti-loop 404.
       if (kind === 'book') {
+        // Book self-reference (stored cover points at /api/img/book/<this
+        // slug>, written by an admin save workaround 2026-12-13): the
+        // artwork lives on the book's blog article. Resolve it by the
+        // same slug/title token match the setting branch uses, instead
+        // of serve()'s anti-loop 404.
+        const selfRef = stored.match(/\/api\/img\/book\/([a-z0-9][a-z0-9-]{0,200})/i);
+        if (selfRef && selfRef[1].toLowerCase() === a) {
+          const { data: arts, error: artsError } = await withRetry(() => sb.from('articles').select('slug,title')
+            .eq('status', 'published'));
+          if (artsError) return staleSlugImage(imgKey) || dbError();
+          const want = new Set(a.split('-').filter((w) => w.length > 2));
+          let bestSlug = '';
+          let bestScore = 0;
+          for (const art of (arts || []) as Record<string, unknown>[]) {
+            const have = new Set(`${String(art.slug || '')} ${String(art.title || '')}`.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean));
+            let score = 0;
+            want.forEach((w) => { if (have.has(w)) score += 1; });
+            if (score >= 2 && score > bestScore) { bestScore = score; bestSlug = String(art.slug || ''); }
+          }
+          if (bestSlug) {
+            const art = await fetchArticleImage(sb, bestSlug);
+            if (art instanceof Response) return staleSlugImage(imgKey) || art;
+            if (art) return serveSlugCached(imgKey, art, origin, reqPath);
+          }
+          return staleSlugImage(imgKey) || new Response('Not found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
+        }
         const artSlug = articleRefSlug(stored);
         if (artSlug) {
           const art = await fetchArticleImage(sb, artSlug);
