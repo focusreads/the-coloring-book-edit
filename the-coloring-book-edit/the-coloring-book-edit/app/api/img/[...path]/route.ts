@@ -289,15 +289,27 @@ export async function GET(req: Request, { params }: { params: { path: string[] }
         const selfRef = stored.match(/\/api\/img\/book\/([a-z0-9][a-z0-9-]{0,200})/i);
         if (selfRef && selfRef[1].toLowerCase() === a) {
           // Improvement 07 F1 (2026-12-13): Postcards + Country Gardens
-          // covers are served as native JPG files (byte-identical to the
-          // JPEG formerly embedded base64 in their SVG wrappers, which
-          // remain in the repo untouched). Checked before the article
-          // match so these two books always serve the native raster.
+          // covers are served as native JPEG bytes (byte-identical to
+          // the JPEG embedded base64 in their SVG wrappers, which remain
+          // in the repo untouched). The repo tooling cannot store new
+          // binary files, so the route extracts the embedded JPEG from
+          // the same-origin SVG asset and serves it as image/jpeg via
+          // the tested serve() data-URL path. Checked before the
+          // article match so these two books always serve the raster.
           const NATIVE_COVER: Record<string, string> = {
-            'enchanted-forest-postcards-20-postcards': '/images/enchanted-forest-postcards-cover-small.jpg',
-            'creative-haven-country-gardens-coloring-book': '/images/country-gardens-cover-small.jpg',
+            'enchanted-forest-postcards-20-postcards': '/images/enchanted-forest-postcards-cover-small.svg',
+            'creative-haven-country-gardens-coloring-book': '/images/country-gardens-cover-small.svg',
           };
-          if (NATIVE_COVER[a]) return serve(NATIVE_COVER[a], origin, reqPath);
+          if (NATIVE_COVER[a]) {
+            try {
+              const svgRes = await fetch(`${origin}${NATIVE_COVER[a]}`);
+              if (svgRes.ok) {
+                const svgText = await svgRes.text();
+                const m = svgText.match(/data:image\/jpeg;base64,([A-Za-z0-9+/=]+)/);
+                if (m) return serveSlugCached(imgKey, `data:image/jpeg;base64,${m[1]}`, origin, reqPath);
+              }
+            } catch { /* fall through to article match below */ }
+          }
           const { data: arts, error: artsError } = await withRetry(() => sb.from('articles').select('slug,title')
             .eq('status', 'published'));
           if (artsError) return staleSlugImage(imgKey) || dbError();
@@ -320,7 +332,7 @@ export async function GET(req: Request, { params }: { params: { path: string[] }
           const LOCAL_COVER: Record<string, string> = {
             'secret-garden-10th-anniversary-special-edition': '/images/secret-garden-original.svg',
             'enchanted-forest-10th-anniversary-limited-special-edition': '/images/enchanted-forest-cover-small.svg',
-            'enchanted-forest-postcards-20-postcards': '/images/enchanted-forest-postcards-cover-small.jpg',
+            'enchanted-forest-postcards-20-postcards': '/images/enchanted-forest-postcards-cover-small.svg',
           };
           if (LOCAL_COVER[a]) return serve(LOCAL_COVER[a], origin, reqPath);
           return staleSlugImage(imgKey) || new Response('Not found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
