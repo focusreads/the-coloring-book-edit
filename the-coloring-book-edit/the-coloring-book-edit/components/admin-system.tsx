@@ -1,5 +1,7 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { fetchFeedback, setFeedbackStatus } from '@/lib/data';
+import type { Feedback } from '@/lib/types';
 import { DB, AdminUser, MediaFile, uid } from '@/lib/types';
 import { seedDB } from '@/lib/seed';
 import { logActivity } from '@/lib/store';
@@ -561,6 +563,51 @@ export function BackupSection({ db, update, notify }: SectionProps) {
           <p key={a.id} style={{ color: '#A0A6B2', margin: '7px 0', fontSize: 14 }}>{new Date(a.date).toLocaleString()} — {a.text}</p>
         )) : <p style={{ color: '#A0A6B2', marginTop: 8 }}>No activity recorded yet.</p>}
       </div>
+    </div>
+  );
+}
+
+/* Improvement 06 (2026-12-13): Contact messages inbox. Submissions were
+ * saved to the feedback table with no admin viewer; this section lists
+ * them read-only apart from status (new/read/replied). Records are never
+ * deleted from here. */
+export function FeedbackSection({ notify }: SectionProps) {
+  const [rows, setRows] = useState<Feedback[]>([]);
+  const [state, setState] = useState<'loading' | 'ok' | 'error'>('loading');
+  const load = async () => {
+    setState('loading');
+    const res = await fetchFeedback();
+    if (res.ok) { setRows(res.rows); setState('ok'); } else setState('error');
+  };
+  useEffect(() => { void load(); }, []);
+  const mark = async (row: Feedback, status: Feedback['status']) => {
+    const ok = await setFeedbackStatus(row.id, status);
+    if (ok) { setRows((r) => r.map((x) => (x.id === row.id ? { ...x, status } : x))); notify(`Message marked ${status}.`); }
+    else notify('Could not update the message status. Please try again.');
+  };
+  return (
+    <div className="a-panel">
+      <h2>Contact Messages</h2>
+      <p className="hint">Messages sent through the website contact form. Reply to the sender by email; mark messages read or replied here. Messages are never deleted from this panel.</p>
+      <div className="a-row" style={{ margin: '10px 0' }}>
+        <button className="a-btn" onClick={() => void load()}>Refresh</button>
+        <span style={{ color: '#A0A6B2' }}>{state === 'ok' ? `${rows.length} message(s), ${rows.filter((r) => r.status === 'new').length} new` : ''}</span>
+      </div>
+      {state === 'loading' && <p style={{ color: '#A0A6B2' }}>Loading messages…</p>}
+      {state === 'error' && <p style={{ color: '#E8A0A0' }}>Messages could not be loaded right now. Please use Refresh to try again.</p>}
+      {state === 'ok' && rows.length === 0 && <p style={{ color: '#A0A6B2' }}>No contact messages yet.</p>}
+      {rows.map((r) => (
+        <div key={r.id} style={{ border: '1px solid #2A3040', borderRadius: 10, padding: 14, margin: '10px 0' }}>
+          <p style={{ margin: '0 0 4px' }}><strong>{r.name}</strong> · {r.email} · {r.date} · <span style={{ color: r.status === 'new' ? '#B9A27A' : '#A0A6B2' }}>{r.status}</span></p>
+          {r.subject && <p style={{ margin: '0 0 4px', color: '#C9CDD6' }}>Subject: {r.subject}</p>}
+          <p style={{ margin: '0 0 10px', whiteSpace: 'pre-wrap' }}>{r.message}</p>
+          <div className="a-row">
+            {r.status === 'new' && <button className="a-btn" onClick={() => void mark(r, 'read')}>Mark read</button>}
+            {r.status !== 'replied' && <button className="a-btn" onClick={() => void mark(r, 'replied')}>Mark replied</button>}
+            <a className="a-btn dark" href={`mailto:${r.email}`}>Reply by email</a>
+          </div>
+        </div>
+      ))}
     </div>
   );
 }

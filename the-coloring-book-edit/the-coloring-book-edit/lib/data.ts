@@ -2,7 +2,7 @@ import { getSupabase, supabaseConfigured } from './supabase';
 import { seedDB, articles as seedArticles } from './seed';
 import {
   DB, Book, Article, Category, MediaFile,
-  AdminUser, AnalyticsEvent,
+  AdminUser, AnalyticsEvent, Feedback,
 } from './types';
 import { parseCapybaraProducts } from './capybara-products';
 // Production-stability primitives (2026-12-13): structured failure
@@ -908,6 +908,31 @@ export async function insertAnalyticsEvent(type: 'pageview' | 'amazon_click', la
 export async function insertFeedback(f: { name: string; email: string; subject: string; message: string }) {
   const sb = getSupabase(); if (!sb) return false;
   const { error } = await sb.from('feedback').insert({ ...f, status: 'new', kind: 'contact' });
+  return !error;
+}
+
+// Improvement 06 (2026-12-13): admin Feedback inbox. Contact messages
+// were being saved with no admin viewer, so the owner could not read
+// them. Reads run under the signed-in admin's RLS policies; status
+// updates only change the status column (records are never deleted here).
+export async function fetchFeedback(): Promise<{ ok: boolean; rows: Feedback[] }> {
+  const sb = getSupabase(); if (!sb) return { ok: false, rows: [] };
+  const { data, error } = await sb.from('feedback').select('*').order('created_at', { ascending: false }).limit(200);
+  if (error || !data) return { ok: false, rows: [] };
+  return {
+    ok: true,
+    rows: (data as Record<string, unknown>[]).map((r) => ({
+      id: String(r.id), name: s(r.name), email: s(r.email), subject: s(r.subject),
+      message: s(r.message), date: s(r.created_at).slice(0, 10),
+      status: (r.status === 'read' || r.status === 'replied' ? r.status : 'new') as Feedback['status'],
+      kind: s(r.kind) || 'contact',
+    })),
+  };
+}
+
+export async function setFeedbackStatus(id: string, status: Feedback['status']): Promise<boolean> {
+  const sb = getSupabase(); if (!sb) return false;
+  const { error } = await sb.from('feedback').update({ status }).eq('id', id);
   return !error;
 }
 

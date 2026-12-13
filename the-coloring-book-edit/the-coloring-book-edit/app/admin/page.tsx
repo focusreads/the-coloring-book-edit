@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import {
   LayoutDashboard, BookOpen, FolderOpen, FileText, SearchCheck, Image as ImageIcon,
-  BarChart3, Palette, Users, Settings as SettingsIcon, DatabaseBackup,
+  BarChart3, Palette, Users, Settings as SettingsIcon, DatabaseBackup, Mail,
   Eye, EyeOff, LogOut, PanelLeftClose, PanelLeftOpen, Plus, PenLine, Globe, ShoppingBag,
 } from 'lucide-react';
 import { DB } from '@/lib/types';
@@ -12,7 +12,7 @@ import { sha256, useDB, logActivity, reloadRemote } from '@/lib/store';
 import { getSupabase, supabaseConfigured } from '@/lib/supabase';
 import { BarList, ConfirmProvider, LineChart } from '@/components/admin-ui';
 import { BooksSection, CategoriesSection, ArticlesSection, CapybaraSection } from '@/components/admin-content';
-import { SeoSection, MediaSection, AppearanceSection, UsersSection, SettingsSection, BackupSection } from '@/components/admin-system';
+import { SeoSection, MediaSection, AppearanceSection, UsersSection, SettingsSection, BackupSection, FeedbackSection } from '@/components/admin-system';
 
 const SECTIONS = [
   ['dashboard', 'Dashboard', LayoutDashboard], ['books', 'Books Management', BookOpen],
@@ -21,7 +21,7 @@ const SECTIONS = [
   ['seo', 'SEO Manager', SearchCheck],
   ['media', 'Media Library', ImageIcon], ['analytics', 'Analytics & Reports', BarChart3],
   ['appearance', 'Website Appearance', Palette], ['users', 'User Management', Users],
-  ['settings', 'Settings', SettingsIcon], ['backup', 'Backup & Maintenance', DatabaseBackup],
+  ['settings', 'Settings', SettingsIcon], ['feedback', 'Contact Messages', Mail], ['backup', 'Backup & Maintenance', DatabaseBackup],
 ] as const;
 type SectionId = typeof SECTIONS[number][0];
 
@@ -378,6 +378,7 @@ export default function AdminPage() {
         {section === 'appearance' && <AppearanceSection {...props} />}
         {section === 'users' && <UsersSection {...props} />}
         {section === 'settings' && <SettingsSection {...props} />}
+        {section === 'feedback' && <FeedbackSection {...props} />}
         {section === 'backup' && <BackupSection {...props} />}
       </main>
     </div>
