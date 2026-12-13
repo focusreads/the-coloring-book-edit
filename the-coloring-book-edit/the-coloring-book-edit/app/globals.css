@@ -126,6 +126,8 @@ footer a:hover{color:var(--gold)}
 .tee-art,.hoodie-art{font-size:84px;line-height:1;margin-bottom:8px}
 .grid.tee-grid{grid-template-columns:repeat(5,1fr)}
 /* Comparison */
+/* Improvement 06: honeypot field — off-screen, never display:none */
+.hp-field{position:absolute;left:-9999px;top:-9999px;height:0;overflow:hidden}
 .compare-wrap{overflow-x:auto}
 .compare{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);min-width:760px}
 .compare th,.compare td{padding:16px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
