@@ -58,6 +58,9 @@ const nextConfig = {
       ...short.map(([from, to]) => ({ source: `/categories/${from}`, destination: `/category/${to}`, permanent: true })),
       ...short.map(([from, to]) => ({ source: `/category/${from}`, destination: `/category/${to}`, permanent: true })),
       { source: '/categories/:slug', destination: '/category/:slug', permanent: true },
+      // Short disclosure URL (Fix Bundle A, 2026-12-13): /disclosure
+      // 404'd; the canonical page is /affiliate-disclosure.
+      { source: '/disclosure', destination: '/affiliate-disclosure', permanent: true },
       // Removed sections (owner decision 2026-12-12): T-Shirts moved to
       // the owner's external shop; Hoodies/Supplies capybara items live
       // in the Capybara Collection.

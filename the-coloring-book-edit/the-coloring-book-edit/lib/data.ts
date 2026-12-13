@@ -239,6 +239,79 @@ export async function fetchArticleContent(slug: string): Promise<string | null> 
   return content;
 }
 
+/**
+ * Light sitemap entries (Fix Bundle A, 2026-12-13). The sitemap used
+ * to reuse fetchPublicContent(), whose bulk fetch timed out under
+ * free-tier memory pressure and silently produced a 23-URL sitemap
+ * with no book pages. This dedicated query selects only slug +
+ * timestamps per table; each segment is independent, so one failing
+ * query cannot kill the others, and on total failure (or at build
+ * time, when the database is never awaited) it falls back to the
+ * seed-static entries so the sitemap never 500s. lastModified is the
+ * row's real updated_at (touch trigger), then created_at, then a
+ * fixed launch date only when both are missing.
+ */
+export interface SitemapEntry { path: string; lastModified: Date; }
+
+const SITEMAP_FALLBACK_DATE = new Date('2026-12-11');
+
+function sitemapDate(r: Row): Date {
+  const raw = s(r.updated_at) || s(r.created_at);
+  const d = raw ? new Date(raw) : null;
+  return d && !Number.isNaN(d.getTime()) ? d : SITEMAP_FALLBACK_DATE;
+}
+
+function seedSitemapEntries(): SitemapEntry[] {
+  const seed = seedDB();
+  const entries: SitemapEntry[] = [];
+  for (const c of seed.categories) entries.push({ path: `/category/${c.slug}`, lastModified: SITEMAP_FALLBACK_DATE });
+  for (const b of seed.books) {
+    if (b.status === 'published' && !b.demo) entries.push({ path: `/books/${b.slug}`, lastModified: SITEMAP_FALLBACK_DATE });
+  }
+  for (const a of seed.articles) {
+    if (a.status !== 'published') continue;
+    const d = a.date ? new Date(a.date) : null;
+    entries.push({
+      path: a.kind === 'review' ? `/reviews/${a.slug}` : `/articles/${a.slug}`,
+      lastModified: d && !Number.isNaN(d.getTime()) ? d : SITEMAP_FALLBACK_DATE,
+    });
+  }
+  return entries;
+}
+
+export async function fetchSitemapEntries(): Promise<SitemapEntry[]> {
+  // Build-time: never wait on the database (same rule as
+  // fetchPublicContentUncached); ISR revalidates with live rows.
+  if (process.env.NEXT_PHASE === 'phase-production-build') return seedSitemapEntries();
+  const sb = getSupabase();
+  if (!sb) return seedSitemapEntries();
+  const segment = async (
+    run: () => PromiseLike<{ data: unknown; error: unknown }>,
+    toPath: (slug: string) => string,
+    skipDemo = false,
+  ): Promise<SitemapEntry[] | null> => {
+    try {
+      const r = await withRetry(run);
+      if (r.error) return null;
+      return ((r.data || []) as Row[])
+        .filter((row) => s(row.slug) && !(skipDemo && Boolean(row.is_demo)))
+        .map((row) => ({ path: toPath(s(row.slug)), lastModified: sitemapDate(row) }));
+    } catch {
+      return null;
+    }
+  };
+  const [cats, books, arts, revs] = await Promise.all([
+    segment(() => sb.from('categories').select('slug,updated_at,created_at'), (slug) => `/category/${slug}`),
+    segment(() => sb.from('books').select('slug,updated_at,created_at,is_demo').eq('status', 'published'), (slug) => `/books/${slug}`, true),
+    segment(() => sb.from('articles').select('slug,updated_at,created_at').eq('status', 'published'), (slug) => `/articles/${slug}`),
+    segment(() => sb.from('book_reviews').select('slug,updated_at,created_at').eq('status', 'published'), (slug) => `/reviews/${slug}`),
+  ]);
+  const parts = [cats, books, arts, revs];
+  // Total failure: seed-static entries keep the sitemap valid.
+  if (parts.every((p) => p === null)) return seedSitemapEntries();
+  return parts.flatMap((p) => p ?? []);
+}
+
 /* Reliability fix 2026-12-12: Supabase (Nano) intermittently times out
  * individual queries under concurrent load. Previously one timed-out
  * subquery on a cold cache silently produced empty books/products and
@@ -391,23 +464,38 @@ async function fetchPublicContentUncached(variant: PublicVariant): Promise<DB> {
  * NOTE: books/articles/products are intentionally empty here — never use
  * this DB for admin writes (store.ts guards update() accordingly).
  */
+// Chrome resilience (Fix Bundle A, 2026-12-13): the header/footer
+// fetch used to run once with no retry, so a single Supabase timeout
+// under free-tier pressure silently dropped the footer social links
+// and category names. Both queries now retry (2 attempts, 6s cap),
+// and the last good chrome is cached in-module: on error the stale
+// copy is served, and seed is used only when nothing was ever
+// fetched successfully.
+let chromeCache: { at: number; db: DB } | null = null;
+
 export async function fetchPublicChrome(): Promise<DB> {
   const seed = seedDB();
+  seed.books = []; seed.articles = []; seed.capybaraProducts = [];
   const sb = getSupabase();
-  if (!sb) return seed;
+  if (!sb) return chromeCache?.db ?? seed;
+  if (chromeCache && Date.now() - chromeCache.at < PUBLIC_TTL_MS) return chromeCache.db;
   try {
     const [cats, settings] = await Promise.all([
-      sb.from('categories').select(PUBLIC_COLUMNS.categories).order('created_at'),
-      sb.from('site_settings').select(PUBLIC_COLUMNS.settings)
-        .eq('is_secret', false).not('key', 'in', '(capybaraProducts,hoodies,supplies)'),
+      withRetry(() => sb.from('categories').select(PUBLIC_COLUMNS.categories).order('created_at')),
+      withRetry(() => sb.from('site_settings').select(PUBLIC_COLUMNS.settings)
+        .eq('is_secret', false).not('key', 'in', '(capybaraProducts,hoodies,supplies)')),
     ]);
+    // Settings carry the footer social links: if that query failed,
+    // stale chrome beats a seed footer with no links.
+    if (settings.error && chromeCache) return chromeCache.db;
     const db = seed;
-    db.books = []; db.articles = []; db.capybaraProducts = [];
-    if (cats.data?.length) db.categories = cats.data.map(mapCategory);
-    if (settings.data?.length) applySettings(db, settings.data);
+    if (!cats.error && cats.data?.length) db.categories = cats.data.map(mapCategory);
+    else if (cats.error && chromeCache) db.categories = chromeCache.db.categories;
+    if (!settings.error && settings.data?.length) applySettings(db, settings.data);
+    if (!settings.error) chromeCache = { at: Date.now(), db };
     return db;
   } catch {
-    return seed;
+    return chromeCache?.db ?? seed;
   }
 }
 

@@ -34,14 +34,15 @@ export const isBookArticle = (a: Article): boolean =>
   a.kind === 'article' && a.status === 'published' && !isProductArticle(a) && !isGuideArticle(a);
 
 /**
- * Book Reviews shelf: real review entries when they exist; until then the
- * editorial book articles serve as the reviews, so the shelf shows books
- * only — never T-shirts or other products.
+ * Book Reviews shelf: real review entries only (Fix Bundle A,
+ * 2026-12-13). The old fallback showed editorial book articles as
+ * "reviews" when no review existed, which mixed guides/articles into
+ * the review list. With no real reviews the shelf is empty and the
+ * page shows its honest empty state plus the Coloring Guides section
+ * — never fake reviews, never product articles.
  */
-export const reviewShelf = (articles: Article[]): Article[] => {
-  const reviews = articles.filter((a) => a.kind === 'review' && a.status === 'published');
-  return reviews.length ? reviews : articles.filter(isBookArticle);
-};
+export const reviewShelf = (articles: Article[]): Article[] =>
+  articles.filter((a) => a.kind === 'review' && a.status === 'published');
 
 /** Coloring Guides shelf: genuine coloring guides only, no product articles. */
 export const coloringGuidesOnly = (articles: Article[]): Article[] =>
