@@ -88,7 +88,7 @@ function PickCard({ pick }: { pick: Pick }) {
   return (
     <article className="card">
       {pick.imageUrl
-        ? <div className="article-img"><CardImage src={pick.imageUrl} alt={pick.title} width={800} height={600} sizes="(max-width: 900px) 100vw, 400px" /></div>
+        ? <div className="article-img"><CardImage src={pick.imageUrl} alt={pick.title} width={800} height={600} sizes="(max-width: 640px) 92vw, (max-width: 900px) 50vw, 400px" /></div>
         : <div className="article-img capy-pick-art" role="img" aria-label={`Artwork for ${pick.title}`}>🦫</div>}
       <div className="card-body">
         <span className="tag">{pick.tag}</span>

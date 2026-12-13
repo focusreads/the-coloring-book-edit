@@ -180,7 +180,7 @@ export function CardImage({ src, alt, width, height, sizes, eager }: {
 }
 
 export function BookCover({ book, motif, eager }: { book: Book; motif?: string; eager?: boolean }) {
-  if (book.coverUrl) return <div className="cover" style={{ padding: 0 }}><CardImage src={book.coverUrl} alt={`Cover of ${book.title}`} width={600} height={680} sizes="(max-width: 900px) 100vw, 400px" eager={eager} /></div>;
+  if (book.coverUrl) return <div className="cover" style={{ padding: 0 }}><CardImage src={book.coverUrl} alt={`Cover of ${book.title}`} width={600} height={680} sizes="(max-width: 640px) 92vw, (max-width: 900px) 50vw, 380px" eager={eager} /></div>;
   return (
     <div className="cover" role="img" aria-label={`Cover artwork for ${book.title}`}>
       <span className="motif" aria-hidden="true">{motif || MOTIFS[book.categorySlug] || '🎨'}</span>
@@ -223,7 +223,7 @@ export function ArticleCard({ article }: { article: Article }) {
   return (
     <article className="card">
       {article.featuredImage
-        ? <div className="article-img"><CardImage src={article.featuredImage} alt={article.title} width={800} height={600} sizes="(max-width: 900px) 100vw, 400px" /></div>
+        ? <div className="article-img"><CardImage src={article.featuredImage} alt={article.title} width={800} height={600} sizes="(max-width: 640px) 92vw, (max-width: 900px) 50vw, 400px" /></div>
         : <div className="article-img" role="img" aria-label={`Illustration for ${article.title}`}>🎨</div>}
       <div className="card-body">
         <span className="tag">{displayArticleCategory(article.category)}</span>

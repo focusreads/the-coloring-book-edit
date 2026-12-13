@@ -15,7 +15,7 @@ function ResultCard({ result }: { result: SearchResult }) {
   return (
     <article className="card">
       {result.imageUrl
-        ? <div className="article-img"><CardImage src={result.imageUrl} alt={result.title} width={800} height={600} sizes="(max-width: 900px) 100vw, 400px" /></div>
+        ? <div className="article-img"><CardImage src={result.imageUrl} alt={result.title} width={800} height={600} sizes="(max-width: 640px) 92vw, (max-width: 900px) 50vw, 400px" /></div>
         : <div className="article-img" role="img" aria-label={`Illustration for ${result.title}`}>🎨</div>}
       <div className="card-body">
         <span className="tag">{result.tag}</span>
