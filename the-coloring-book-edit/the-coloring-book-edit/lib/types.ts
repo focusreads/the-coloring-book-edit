@@ -24,7 +24,7 @@ export interface MediaFile { id: string; name: string; folder: string; alt: stri
 export interface Subscriber { id: string; email: string; date: string; consent: 'confirmed' | 'pending' | 'unsubscribed'; }
 export interface Feedback { id: string; name: string; email: string; subject: string; message: string; date: string; status: 'new' | 'read' | 'replied'; kind: string; }
 export interface AdminUser { id: string; name: string; email: string; role: 'Super Admin' | 'Editor' | 'Author'; status: 'active' | 'invited' | 'disabled'; }
-export interface AnalyticsEvent { id: string; type: 'pageview' | 'amazon_click'; path: string; label: string; source: string; date: string; }
+export interface AnalyticsEvent { id: string; type: 'pageview' | 'amazon_click'; path: string; label: string; source: string; date: string; visitorId?: string; sessionId?: string; referrerHost?: string; }
 export interface DB {
   books: Book[]; categories: Category[]; articles: Article[]; affiliateLinks: AffiliateLink[];
   /** Capybara Collection products (lib/capybara-products.ts). The old

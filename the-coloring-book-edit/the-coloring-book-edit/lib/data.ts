@@ -133,11 +133,6 @@ const mapMedia = (r: Row): MediaFile => ({
   size: Number(r.size_bytes || 0), type: s(r.mime_type), dataUrl: s(r.url || r.storage_path),
   uploadedAt: dateOnly(r.created_at),
 });
-const mapEvent = (r: Row): AnalyticsEvent => ({
-  id: r.id, type: r.event_type, path: s(r.path), label: s(r.label), source: s(r.source) || 'Direct',
-  date: s(r.created_at),
-});
-
 function applySettings(db: DB, rows: Row[]) {
   const productValues: Record<string, unknown> = {};
   for (const r of rows) {
@@ -602,11 +597,13 @@ export async function fetchAdminDB(): Promise<DB> {
     timed(() => sb.from('books').select('slug,cover_url').neq('status', 'published') as PromiseLike<AdminResult>),
     timed(() => sb.from('articles').select('slug,featured_image_url,pin_image_url').neq('status', 'published') as PromiseLike<AdminResult>),
   ]);
-  const [media, users, roles, events, activity] =
+  // Improvement 11: analytics are aggregated server-side via the
+  // analytics_summary RPC (lib/analytics.ts) — the admin content load no
+  // longer downloads raw events (the old latest-1000 window is gone).
+  const [media, users, roles, activity] =
     await Promise.all([
       q('media_files', 'id,name,folder,alt_text,size_bytes,mime_type,created_at'), q('users'),
       timed(() => sb.from('roles').select('*').order('created_at') as PromiseLike<AdminResult>),
-      timed(() => sb.from('analytics_events').select('*').order('created_at', { ascending: false }).limit(1000) as PromiseLike<AdminResult>),
       timed(() => sb.from('activity_logs').select('*').order('created_at', { ascending: false }).limit(100) as PromiseLike<AdminResult>),
     ]);
   const firstError = [cats, books, arts, settings].find((r) => r.error);
@@ -636,7 +633,7 @@ export async function fetchAdminDB(): Promise<DB> {
     id: r.id, name: s(r.display_name) || s(r.email), email: s(r.email),
     role: (roleById.get(r.role_id) as AdminUser['role']) || 'Author', status: r.status || 'active',
   }));
-  db.events = (events.data || []).map(mapEvent).reverse();
+  db.events = []; // Supabase mode: analytics come from analytics_summary RPC
   db.activity = (activity.data || []).map((r: Row) => ({ id: r.id, text: s(r.action), date: s(r.created_at) }));
   if (settings.data?.length) applySettings(db, settings.data);
   const proxify = <T extends { id: string; imageUrl: string; status: string }>(items: T[], key: string): T[] =>
@@ -901,9 +898,17 @@ export async function syncDiff(prev: DB, next: DB): Promise<void> {
 }
 
 /* ---------------- public inserts ---------------- */
-export async function insertAnalyticsEvent(type: 'pageview' | 'amazon_click', label: string, path: string, source: string) {
+export async function insertAnalyticsEvent(
+  type: 'pageview' | 'amazon_click', label: string, path: string,
+  visitorId: string | null, sessionId: string | null, referrerHost: string,
+) {
   const sb = getSupabase(); if (!sb) return;
-  await sb.from('analytics_events').insert({ event_type: type, label, path, source });
+  // Improvement 11: validated server-side insert; source is derived in the
+  // RPC from the referrer host. Direct table inserts are closed by RLS.
+  await sb.rpc('insert_event', {
+    p_type: type, p_label: label, p_path: path,
+    p_visitor: visitorId, p_session: sessionId, p_ref_host: referrerHost,
+  });
 }
 export async function insertFeedback(f: { name: string; email: string; subject: string; message: string }) {
   const sb = getSupabase(); if (!sb) return false;

@@ -1,14 +1,15 @@
 'use client';
 import './admin.css';
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   LayoutDashboard, BookOpen, FolderOpen, FileText, SearchCheck, Image as ImageIcon,
   BarChart3, Palette, Users, Settings as SettingsIcon, DatabaseBackup, Mail,
   Eye, EyeOff, LogOut, PanelLeftClose, PanelLeftOpen, Plus, PenLine, Globe, ShoppingBag,
 } from 'lucide-react';
 import { DB } from '@/lib/types';
-import { sha256, useDB, logActivity, reloadRemote } from '@/lib/store';
+import { sha256, useDB, logActivity, reloadRemote, analyticsExcluded, setAnalyticsExcluded } from '@/lib/store';
+import { useAnalyticsSummary, dhakaToday, dhakaDaysAgo, LAUNCH_DATE, NOT_MEASURABLE_TEXT } from '@/lib/analytics';
 import { getSupabase, supabaseConfigured } from '@/lib/supabase';
 import { BarList, ConfirmProvider, LineChart } from '@/components/admin-ui';
 import { BooksSection, CategoriesSection, ArticlesSection, CapybaraSection } from '@/components/admin-content';
@@ -25,84 +26,145 @@ const SECTIONS = [
 ] as const;
 type SectionId = typeof SECTIONS[number][0];
 
-const dayKey = (d: Date) => d.toISOString().slice(0, 10);
-function series(db: DB, type: string, days: number) {
-  const out: { label: string; value: number }[] = [];
-  for (let i = days - 1; i >= 0; i--) {
-    const d = new Date(); d.setDate(d.getDate() - i);
-    const key = dayKey(d);
-    out.push({ label: d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
-      value: db.events.filter((e) => e.type === type && e.date.slice(0, 10) === key).length });
-  }
-  return out;
-}
-/* Analytics labels are historical event text. Only show entries that still
- * exist in the current catalogue, so deleted/legacy demo items never appear
- * in admin reports. Visitor/click totals stay as recorded. */
+/* Improvement 11 — analytics come from the analytics_summary RPC via
+ * lib/analytics.ts (single source of truth, Asia/Dhaka reporting days).
+ * Failed/timed-out queries render an error state with Retry — never zeros. */
 function existingLabels(db: DB) {
   return {
     books: new Set(db.books.map((b) => b.title)),
     articles: new Set(db.articles.map((a) => a.title)),
-    categories: new Set(db.categories.map((c) => c.name)),
   };
 }
-function topBy(rows: string[], limit = 5) {
-  const counts = new Map<string, number>();
-  rows.forEach((r) => counts.set(r, (counts.get(r) || 0) + 1));
-  return [...counts.entries()].map(([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value).slice(0, limit);
+
+/* Top lists: resolve recorded paths to current catalogue titles by slug,
+ * so historical events (whose stored label may be empty) still display
+ * correctly, and deleted content never appears. */
+function bookRows(db: DB, rows: { label: string; path: string; views: number }[]) {
+  return rows.flatMap((r) => {
+    const slug = r.path.split('/').filter(Boolean).pop() || '';
+    const book = db.books.find((b) => b.slug === slug);
+    return book ? [{ label: book.title, value: r.views }] : [];
+  });
 }
+function articleRows(db: DB, rows: { label: string; path: string; views: number }[]) {
+  return rows.flatMap((r) => {
+    const slug = r.path.split('/').filter(Boolean).pop() || '';
+    const art = db.articles.find((a) => a.slug === slug);
+    return art ? [{ label: art.title, value: r.views }] : [];
+  });
+}
+function categoryRows(db: DB, rows: { label: string; path: string; views: number }[]) {
+  return rows.map((r) => {
+    const slug = r.path.split('/').filter(Boolean).pop() || '';
+    const cat = db.categories.find((c) => c.slug === slug);
+    return { label: cat?.name || r.label || slug, value: r.views };
+  });
+}
+
+function AnalyticsError({ message, timedOut, retry }: { message: string; timedOut: boolean; retry: () => void }) {
+  return (
+    <div className="a-panel" role="alert" style={{ borderColor: '#8E2F35' }}>
+      <h2>{timedOut ? 'Analytics Query Timed Out' : 'Analytics Data Unavailable'}</h2>
+      <p className="hint">{message} These numbers are unavailable right now — this is not zero traffic.</p>
+      <button className="a-btn" onClick={retry}>Retry</button>
+    </div>
+  );
+}
+function AnalyticsLoading() {
+  return <div className="a-panel" role="status"><h2>Analytics</h2><p className="hint">Loading analytics…</p></div>;
+}
+const fmtDay = (iso: string) => new Date(iso + 'T00:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+const fmtStamp = (iso: string | null) => iso ? new Date(iso).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka' }) + ' (Asia/Dhaka)' : '—';
+
 function Dashboard({ db, go }: { db: DB; go: (s: SectionId) => void }) {
-  // Real first-party analytics events only — no estimated/demo numbers.
-  // A "visitor" here is a recorded page view (events carry no visitor id,
-  // so unique visitors cannot be claimed); 0 is shown honestly when none.
-  const pageViews = db.events.filter((e) => e.type === 'pageview');
-  const todayVisitors = pageViews.filter((e) => e.date.slice(0, 10) === dayKey(new Date())).length;
-  const totalVisitors = pageViews.length;
-  const monthViews = pageViews.filter((e) => Date.now() - +new Date(e.date) < 30 * 864e5).length;
-  const headline = [
-    ['Today’s Visitors', todayVisitors, 'Recorded page views today'],
-    ['Total Visitors', totalVisitors, 'All recorded page views'],
-  ] as const;
-  const cards = [
-    ['Page Views (30 days)', monthViews],
-    ['Amazon Outbound Clicks', db.events.filter((e) => e.type === 'amazon_click').length],
-    ['Pinterest Visitors', pageViews.filter((e) => e.source === 'Pinterest').length],
-    ['Google Visitors', pageViews.filter((e) => e.source === 'Google Organic').length],
+  const today = dhakaToday();
+  const main = useAnalyticsSummary(dhakaDaysAgo(29), today, db.events);
+  const allTime = useAnalyticsSummary(LAUNCH_DATE, today, db.events);
+  const [excluded, setExcluded] = useState(analyticsExcluded());
+  const contentCards = [
     ['Total Books', db.books.length], ['Published Books', db.books.filter((b) => b.status === 'published').length],
     ['Total Articles', db.articles.length], ['Published Articles', db.articles.filter((a) => a.status === 'published').length],
     ['Total Categories', db.categories.length],
     ['Capybara Products', db.capybaraProducts.length],
   ] as const;
-  const traffic = series(db, 'pageview', 14);
+
+  const renderAnalytics = () => {
+    if (main.state.status === 'loading' || allTime.state.status === 'loading') return <AnalyticsLoading />;
+    if (main.state.status === 'error') return <AnalyticsError message={main.state.message} timedOut={main.state.timedOut} retry={main.retry} />;
+    if (allTime.state.status === 'error') return <AnalyticsError message={allTime.state.message} timedOut={allTime.state.timedOut} retry={allTime.retry} />;
+    const d = main.state.data; const a = allTime.state.data;
+    const todayViews = d.daily.find((x) => x.day === today)?.page_views ?? 0;
+    const measurable = Boolean(d.measurable_from);
+    const activation = d.tracking_activation_date || d.measurable_from;
+    const headline = [
+      ['Page Views Today', todayViews, `Recorded page views · ${today} · Asia/Dhaka`],
+      ['Page Views (30 Days)', d.page_views, 'Last 30 days · Asia/Dhaka'],
+      ['All-Time Page Views', a.page_views, `Since ${LAUNCH_DATE} · Asia/Dhaka`],
+      ['Amazon Outbound Clicks', a.amazon_clicks, 'All time · outbound clicks, not purchases'],
+    ] as const;
+    return (
+      <>
+        <div className="a-cards" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(240px,1fr))' }}>
+          {headline.map(([label, value, sub]) => (
+            <div className="a-card" key={label} style={{ borderColor: '#B9A27A', padding: 24 }}>
+              <p className="label"><Eye size={16} /> {label}</p>
+              <p className="value" style={{ fontSize: 40 }}>{value}</p>
+              <p style={{ color: '#A0A6B2', fontSize: 13, marginTop: 6 }}>{sub} · real recorded events</p>
+            </div>
+          ))}
+        </div>
+        <div className="a-panel">
+          <h2>Audience (Last 30 Days)</h2>
+          {measurable ? (
+            <>
+              <p className="hint">Unique tracking began {activation}. Earlier periods are not measurable and are never estimated.</p>
+              <div className="a-cards">
+                <div className="a-card"><p className="label"><Users size={15} /> Unique Visitors</p><p className="value">{d.unique_visitors}</p></div>
+                <div className="a-card"><p className="label"><Users size={15} /> Sessions</p><p className="value">{d.sessions}</p></div>
+                <div className="a-card"><p className="label">New vs Returning</p><p className="value">{d.new_visitors} / {d.returning_visitors}</p></div>
+                <div className="a-card"><p className="label">Page Views per Session</p><p className="value">{d.page_views_per_session ?? '—'}</p></div>
+                <div className="a-card"><p className="label"><Users size={15} /> Recorded Visitors (all time)</p><p className="value">{a.unique_visitors}</p><p style={{ color: '#A0A6B2', fontSize: 12, marginTop: 4 }}>Distinct visitors recorded since {activation}</p></div>
+                <div className="a-card"><p className="label">All Recorded (total events)</p><p className="value">{a.total_events}</p><p style={{ color: '#A0A6B2', fontSize: 12, marginTop: 4 }}>Every analytics record since {LAUNCH_DATE}</p></div>
+              </div>
+            </>
+          ) : <p className="hint">{NOT_MEASURABLE_TEXT}</p>}
+        </div>
+        <div className="a-panel">
+          <h2>Website Traffic Overview</h2>
+          <p className="hint">Real page views recorded in Supabase (analytics_events), aggregated server-side. Days use Asia/Dhaka.</p>
+          <LineChart title="Page views, last 30 days" points={d.daily.map((x) => ({ label: fmtDay(x.day), value: x.page_views }))} />
+        </div>
+        <div className="a-grid2">
+          <div className="a-panel"><LineChart title="Amazon Affiliate Clicks (outbound, last 30 days)" points={d.daily.map((x) => ({ label: fmtDay(x.day), value: x.amazon_clicks }))} color="#7BD8A4" />
+            <p className="hint">Clicks are not purchases or earnings. Confirmed sales appear only in Amazon Associates reports.</p></div>
+          <div className="a-panel"><BarList title="Traffic Sources (30 days)" rows={Object.entries(d.sources).map(([label, value]) => ({ label, value }))} /></div>
+          <div className="a-panel"><BarList title="Top Pages (30 days)" rows={d.top_pages.map((r) => ({ label: r.path, value: r.views }))} /></div>
+          <div className="a-panel"><BarList title="Most Viewed Books (30 days)" rows={bookRows(db, d.top_books)} /></div>
+          <div className="a-panel"><BarList title="Top Performing Articles (30 days)" rows={articleRows(db, d.top_articles)} /></div>
+          <div className="a-panel"><BarList title="Best Performing Categories (30 days)" rows={categoryRows(db, d.top_categories)} /></div>
+        </div>
+        <div className="a-panel">
+          <h2>Data Health</h2>
+          <p className="hint">Analytics system status: <strong style={{ color: '#7BD8A4' }}>OK</strong> · Total recorded events (all time): {a.total_events}</p>
+          <p style={{ color: '#A0A6B2', fontSize: 14, margin: '6px 0' }}>Last successful aggregation: {fmtStamp(d.last_aggregation_at)} · Rollup complete through: {d.rollup_through || '—'}</p>
+          <p style={{ color: '#A0A6B2', fontSize: 14, margin: '6px 0' }}>Last event recorded: {fmtStamp(d.last_event_at)} · Last successful retrieval: {fmtStamp(main.state.fetchedAt)}</p>
+          <p style={{ color: '#A0A6B2', fontSize: 14, margin: '6px 0' }}>Query errors: none · Tracking activation date: {activation || 'pending first tracked visit'}</p>
+          <label style={{ display: 'flex', gap: 10, alignItems: 'center', marginTop: 12, color: '#F5F5F5', fontSize: 14 }}>
+            <input type="checkbox" checked={excluded} onChange={(e) => { setAnalyticsExcluded(e.target.checked); setExcluded(e.target.checked); }} />
+            Exclude this browser from analytics (admin/internal traffic)
+          </label>
+        </div>
+      </>
+    );
+  };
+
   return (
     <>
-      <div className="a-cards" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(260px,1fr))' }}>
-        {headline.map(([label, value, sub]) => (
-          <div className="a-card" key={label} style={{ borderColor: '#B9A27A', padding: 26 }}>
-            <p className="label"><Users size={17} /> {label}</p>
-            <p className="value" style={{ fontSize: 46 }}>{value}</p>
-            <p style={{ color: '#A0A6B2', fontSize: 13, marginTop: 6 }}>{sub} · real analytics events only</p>
-          </div>
-        ))}
-      </div>
+      {renderAnalytics()}
       <div className="a-cards">
-        {cards.map(([label, value]) => (
+        {contentCards.map(([label, value]) => (
           <div className="a-card" key={label}><p className="label"><Globe size={15} /> {label}</p><p className="value">{value}</p></div>
         ))}
-      </div>
-      <div className="a-panel">
-        <h2>Website Traffic Overview</h2>
-        <p className="hint">{supabaseConfigured ? 'Real page views recorded in Supabase (analytics_events).' : 'Real locally recorded page views from this browser (local mode).'}</p>
-        <LineChart title="Page views, last 14 days" points={traffic} />
-      </div>
-      <div className="a-grid2">
-        <div className="a-panel"><LineChart title="Amazon Affiliate Clicks (outbound, last 14 days)" points={series(db, 'amazon_click', 14)} color="#7BD8A4" />
-          <p className="hint">Clicks are not purchases or earnings. Confirmed sales appear only in Amazon Associates reports.</p></div>
-        <div className="a-panel"><BarList title="Traffic Sources" rows={topBy(db.events.filter((e) => e.type === 'pageview').map((e) => e.source))} /></div>
-        <div className="a-panel"><BarList title="Top Performing Articles"
-          rows={topBy(db.events.filter((e) => e.type === 'pageview' && (e.path.startsWith('/articles') || e.path.startsWith('/reviews')) && existingLabels(db).articles.has(e.label)).map((e) => e.label))} /></div>
-        <div className="a-panel"><BarList title="Most Viewed Books"
-          rows={topBy(db.events.filter((e) => e.type === 'pageview' && e.path.startsWith('/books') && existingLabels(db).books.has(e.label)).map((e) => e.label))} /></div>
       </div>
       <div className="a-grid2">
         <div className="a-panel"><h2>Quick Actions</h2>
@@ -118,12 +180,12 @@ function Dashboard({ db, go }: { db: DB; go: (s: SectionId) => void }) {
           ))}
         </div>
         <div className="a-panel"><h2>Recent Activity</h2>
-          {db.activity.length ? db.activity.slice(0, 8).map((a) => (
-            <p key={a.id} style={{ color: '#A0A6B2', margin: '9px 0', fontSize: 14 }}>{new Date(a.date).toLocaleString()} — {a.text}</p>
+          {db.activity.length ? db.activity.slice(0, 8).map((x) => (
+            <p key={x.id} style={{ color: '#A0A6B2', margin: '9px 0', fontSize: 14 }}>{new Date(x.date).toLocaleString()} — {x.text}</p>
           )) : <p className="hint">No admin activity recorded yet. Actions you take here will appear in this log.</p>}
           <h3 style={{ margin: '22px 0 10px' }}>Recent Published Articles</h3>
-          {db.articles.filter((a) => a.status === 'published').slice(0, 5).map((a) => (
-            <p key={a.id} style={{ margin: '8px 0' }}>📄 {a.title} <small style={{ color: '#A0A6B2' }}>({a.date})</small></p>
+          {db.articles.filter((x) => x.status === 'published').slice(0, 5).map((x) => (
+            <p key={x.id} style={{ margin: '8px 0' }}>📄 {x.title} <small style={{ color: '#A0A6B2' }}>({x.date})</small></p>
           ))}
         </div>
       </div>
@@ -134,29 +196,25 @@ function Dashboard({ db, go }: { db: DB; go: (s: SectionId) => void }) {
 function Analytics({ db }: { db: DB }) {
   const [range, setRange] = useState('30');
   const [from, setFrom] = useState(''); const [to, setTo] = useState('');
-  const events = useMemo(() => db.events.filter((e) => {
-    if (range === 'custom') return (!from || e.date.slice(0, 10) >= from) && (!to || e.date.slice(0, 10) <= to);
-    const days = range === 'today' ? 0 : Number(range);
-    return Date.now() - +new Date(e.date) <= (days === 0 ? 864e5 : days * 864e5) &&
-      (range !== 'today' || e.date.slice(0, 10) === dayKey(new Date()));
-  }), [db.events, range, from, to]);
-  const views = events.filter((e) => e.type === 'pageview');
-  const clicks = events.filter((e) => e.type === 'amazon_click');
-  const days = range === 'today' ? 1 : range === 'custom' ? 30 : Number(range);
-  const cards = [
-    ['Visitors (page views)', views.length],
-    ['Pinterest Traffic', views.filter((e) => e.source === 'Pinterest').length],
-    ['Google Organic Traffic', views.filter((e) => e.source === 'Google Organic').length],
-    ['Amazon Outbound Clicks', clicks.length],
-  ] as const;
+  const today = dhakaToday();
+  const monthStart = today.slice(0, 8) + '01';
+  const prevMonthEnd = dhakaDaysAgo(Number(today.slice(8, 10)));
+  const prevMonthStart = prevMonthEnd.slice(0, 8) + '01';
+  const effFrom = range === 'today' ? today : range === 'custom' ? (from || LAUNCH_DATE)
+    : range === 'month' ? monthStart : range === 'prevmonth' ? prevMonthStart : dhakaDaysAgo(Number(range) - 1);
+  const effTo = range === 'custom' ? (to || today) : range === 'prevmonth' ? prevMonthEnd : today;
+  const invalid = effFrom > effTo;
+  const { state, retry } = useAnalyticsSummary(invalid ? today : effFrom, invalid ? today : effTo, db.events);
+  const rangeLabel = range === 'today' ? `Today (${today})` : range === 'custom' ? `${effFrom} to ${effTo}`
+    : range === 'month' ? `This month (${effFrom} to ${effTo})` : range === 'prevmonth' ? `Previous month (${effFrom} to ${effTo})`
+    : `Last ${range} days (${effFrom} to ${effTo})`;
   return (
     <>
       <div className="a-panel">
         <h2>Analytics &amp; Reports</h2>
-        <p className="hint">{supabaseConfigured ? 'Real events recorded in Supabase (analytics_events).' : 'Locally recorded events from this browser (local mode).'}
-          Outbound clicks are clearly separate from confirmed purchases and actual affiliate earnings, which only Amazon reports.</p>
+        <p className="hint">Real events recorded in Supabase (analytics_events), aggregated server-side. All dates use Asia/Dhaka. Outbound clicks are separate from confirmed purchases and actual affiliate earnings, which only Amazon reports.</p>
         <div className="a-row">
-          {[['today', 'Today'], ['7', 'Last 7 Days'], ['30', 'Last 30 Days'], ['90', 'Last 90 Days'], ['custom', 'Custom Range']].map(([v, label]) => (
+          {[['today', 'Today'], ['7', 'Last 7 Days'], ['30', 'Last 30 Days'], ['90', 'Last 90 Days'], ['month', 'This Month'], ['prevmonth', 'Previous Month'], ['custom', 'Custom Range']].map(([v, label]) => (
             <button key={v} className={'a-btn ' + (range === v ? '' : 'dark')} onClick={() => setRange(v)}>{label}</button>
           ))}
           {range === 'custom' && <>
@@ -166,19 +224,33 @@ function Analytics({ db }: { db: DB }) {
               style={{ padding: 10, borderRadius: 10, background: '#171B24', color: '#F5F5F5', border: '1px solid #2C3345' }} />
           </>}
         </div>
+        {invalid && <p className="hint" role="alert" style={{ color: '#E8A0A8' }}>Invalid date range: the From date is after the To date.</p>}
       </div>
-      <div className="a-cards">{cards.map(([label, value]) => (
-        <div className="a-card" key={label}><p className="label">{label}</p><p className="value">{value}</p></div>
-      ))}</div>
-      <div className="a-grid2">
-        <div className="a-panel"><LineChart title="Traffic Growth (page views)" points={series({ ...db, events }, 'pageview', Math.min(days, 30))} /></div>
-        <div className="a-panel"><LineChart title="Outbound Click Trends" points={series({ ...db, events }, 'amazon_click', Math.min(days, 30))} color="#7BD8A4" /></div>
-        <div className="a-panel"><BarList title="Top Articles" rows={topBy(views.filter((e) => (e.path.startsWith('/articles') || e.path.startsWith('/reviews')) && existingLabels(db).articles.has(e.label)).map((e) => e.label))} /></div>
-        <div className="a-panel"><BarList title="Top Books" rows={topBy(views.filter((e) => e.path.startsWith('/books') && existingLabels(db).books.has(e.label)).map((e) => e.label))} /></div>
-        <div className="a-panel"><BarList title="Traffic Source Distribution" rows={topBy(views.map((e) => e.source))} /></div>
-        <div className="a-panel"><BarList title="Best Performing Categories"
-          rows={topBy(views.filter((e) => e.path.startsWith('/category') && existingLabels(db).categories.has(e.label)).map((e) => e.label))} /></div>
-      </div>
+      {invalid ? null : state.status === 'loading' ? <AnalyticsLoading />
+        : state.status === 'error' ? <AnalyticsError message={state.message} timedOut={state.timedOut} retry={retry} />
+        : (() => { const d = state.data; const measurable = Boolean(d.measurable_from) && effTo >= (d.tracking_activation_date || d.measurable_from || '');
+          return (<>
+          <div className="a-cards">
+            <div className="a-card"><p className="label"><Eye size={15} /> Page Views</p><p className="value">{d.page_views}</p><p style={{ color: '#A0A6B2', fontSize: 12, marginTop: 4 }}>{rangeLabel} · Asia/Dhaka</p></div>
+            <div className="a-card"><p className="label">Amazon Outbound Clicks</p><p className="value">{d.amazon_clicks}</p><p style={{ color: '#A0A6B2', fontSize: 12, marginTop: 4 }}>{rangeLabel} · Asia/Dhaka</p></div>
+            <div className="a-card"><p className="label">Total Analytics Events</p><p className="value">{d.total_events}</p><p style={{ color: '#A0A6B2', fontSize: 12, marginTop: 4 }}>{rangeLabel} · Asia/Dhaka</p></div>
+            <div className="a-card"><p className="label"><Users size={15} /> Unique Visitors</p><p className="value">{measurable ? d.unique_visitors : '—'}</p><p style={{ color: '#A0A6B2', fontSize: 12, marginTop: 4 }}>{measurable ? `${rangeLabel} · Asia/Dhaka` : 'Not measurable for this period'}</p></div>
+            <div className="a-card"><p className="label">Sessions</p><p className="value">{measurable ? d.sessions : '—'}</p><p style={{ color: '#A0A6B2', fontSize: 12, marginTop: 4 }}>{measurable ? `${rangeLabel} · Asia/Dhaka` : 'Not measurable for this period'}</p></div>
+            <div className="a-card"><p className="label">New / Returning</p><p className="value">{measurable ? `${d.new_visitors} / ${d.returning_visitors}` : '—'}</p><p style={{ color: '#A0A6B2', fontSize: 12, marginTop: 4 }}>{measurable ? `${rangeLabel} · Asia/Dhaka` : 'Not measurable for this period'}</p></div>
+          </div>
+          {!measurable && <div className="a-panel"><p className="hint">{NOT_MEASURABLE_TEXT}{d.measurable_from ? ` Unique tracking began ${d.tracking_activation_date || d.measurable_from}.` : ''}</p></div>}
+          <div className="a-grid2">
+            <div className="a-panel"><LineChart title="Traffic Growth (page views)" points={d.daily.map((x) => ({ label: fmtDay(x.day), value: x.page_views }))} /></div>
+            <div className="a-panel"><LineChart title="Outbound Click Trends" points={d.daily.map((x) => ({ label: fmtDay(x.day), value: x.amazon_clicks }))} color="#7BD8A4" /></div>
+            <div className="a-panel"><BarList title="Traffic Sources" rows={Object.entries(d.sources).map(([label, value]) => ({ label, value }))} /></div>
+            <div className="a-panel"><BarList title="Top Pages" rows={d.top_pages.map((r) => ({ label: r.path, value: r.views }))} /></div>
+            <div className="a-panel"><BarList title="Top Articles" rows={articleRows(db, d.top_articles)} /></div>
+            <div className="a-panel"><BarList title="Top Books" rows={bookRows(db, d.top_books)} /></div>
+            <div className="a-panel"><BarList title="Best Performing Categories" rows={categoryRows(db, d.top_categories)} /></div>
+            <div className="a-panel"><h3 style={{ marginBottom: 12 }}>Device / Browser / Country</h3>
+              <p className="hint">NOT AVAILABLE — this analytics system deliberately does not store IP addresses, user-agent strings, or location data, so device, browser, and country statistics cannot be reported honestly.</p></div>
+          </div>
+        </>); })()}
     </>
   );
 }
@@ -223,7 +295,7 @@ function AuthGate({ onLogin }: { onLogin: (email: string) => void }) {
         const { data, error: err } = await sb.auth.signInWithPassword({ email: email.toLowerCase(), password });
         if (err) { setError(err.message); return; }
         if (data.user && await verifyProfile(data.user.id, email.toLowerCase())) {
-          reloadRemote(); onLogin(email.toLowerCase());
+          setAnalyticsExcluded(true); reloadRemote(); onLogin(email.toLowerCase());
         }
       } finally { setBusy(false); }
       return;
@@ -236,10 +308,10 @@ function AuthGate({ onLogin }: { onLogin: (email: string) => void }) {
     if (!saved) {
       localStorage.setItem('tcbe-admin', JSON.stringify({ email: email.toLowerCase(), hash, role: 'Super Admin' }));
       sessionStorage.setItem('tcbe-session', email.toLowerCase());
-      onLogin(email.toLowerCase());
+      setAnalyticsExcluded(true); onLogin(email.toLowerCase());
     } else if (saved.email === email.toLowerCase() && saved.hash === hash) {
       sessionStorage.setItem('tcbe-session', saved.email);
-      onLogin(saved.email);
+      setAnalyticsExcluded(true); onLogin(saved.email);
     } else setError('Email or password is incorrect.');
   };
 

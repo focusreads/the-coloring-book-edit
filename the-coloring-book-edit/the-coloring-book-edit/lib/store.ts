@@ -150,13 +150,75 @@ export function logActivity(db: DB, text: string): DB {
   return { ...db, activity: [{ id: uid(), text, date: new Date().toISOString() }, ...db.activity].slice(0, 100) };
 }
 
+/* Improvement 11 — privacy-conscious first-party tracking.
+ * Random visitor/session UUIDs only: no fingerprinting, no IP, no
+ * user-agent storage. Do Not Track / Global Privacy Control visitors get
+ * no identifiers (aggregate page views only). Browsers where the admin
+ * signed in are excluded from audience traffic via a local opt-out flag. */
+const NO_TRACK_KEY = 'tcbe-no-track';
+export const analyticsExcluded = () =>
+  typeof window !== 'undefined' && localStorage.getItem(NO_TRACK_KEY) === '1';
+export const setAnalyticsExcluded = (off: boolean) => {
+  if (off) localStorage.setItem(NO_TRACK_KEY, '1'); else localStorage.removeItem(NO_TRACK_KEY);
+};
+function identifiersAllowed(): boolean {
+  const nav = navigator as any;
+  if (nav.doNotTrack === '1' || (window as any).doNotTrack === '1') return false;
+  if (nav.globalPrivacyControl === true) return false;
+  return true;
+}
+function visitorId(): string | null {
+  if (!identifiersAllowed()) return null;
+  let id = localStorage.getItem('tcbe-vid');
+  if (!id) { id = crypto.randomUUID(); localStorage.setItem('tcbe-vid', id); }
+  return id;
+}
+function sessionId(): string | null {
+  if (!identifiersAllowed()) return null;
+  const now = Date.now();
+  const last = Number(sessionStorage.getItem('tcbe-sid-at') || 0);
+  let id = sessionStorage.getItem('tcbe-sid');
+  if (!id || now - last > 30 * 60 * 1000) {
+    id = crypto.randomUUID();
+    sessionStorage.setItem('tcbe-sid', id);
+    sessionStorage.removeItem('tcbe-src-host'); // new session: recapture landing source
+  }
+  sessionStorage.setItem('tcbe-sid-at', String(now));
+  return id;
+}
+function sessionReferrerHost(): string {
+  let host = sessionStorage.getItem('tcbe-src-host');
+  if (host === null) {
+    host = '';
+    try {
+      const ref = document.referrer;
+      if (ref) {
+        const h = new URL(ref).hostname.toLowerCase();
+        if (h && h !== window.location.hostname.toLowerCase()) host = h;
+      }
+    } catch { /* unparsable referrer: treat as Direct */ }
+    sessionStorage.setItem('tcbe-src-host', host);
+  }
+  return host;
+}
+
+let lastEventKey = ''; let lastEventAt = 0;
 export function track(type: 'pageview' | 'amazon_click', label: string) {
   if (typeof window === 'undefined') return;
-  const ref = document.referrer || '';
-  const source = ref.includes('pinterest') ? 'Pinterest' : ref.includes('google') ? 'Google Organic' : ref ? 'Referral' : 'Direct';
+  if (analyticsExcluded()) return; // admin/internal browser: not audience traffic
+  // Duplicate-event guard: ignore an identical event fired again within
+  // 800 ms (double-effect/remount), while real refreshes still count.
+  const key = type + '|' + window.location.pathname + '|' + label;
+  const nowMs = Date.now();
+  if (key === lastEventKey && nowMs - lastEventAt < 800) return;
+  lastEventKey = key; lastEventAt = nowMs;
+  const refHost = sessionReferrerHost();
+  const source = refHost.includes('pinterest.') ? 'Pinterest'
+    : refHost.includes('google.') ? 'Google Organic' : refHost ? 'Other Referral' : 'Direct';
   if (supabaseConfigured) {
-    // Real event row in Supabase; clicks are never purchases/earnings.
-    insertAnalyticsEvent(type, label, window.location.pathname, source).catch(() => { /* analytics must never break the page */ });
+    // Real event row in Supabase via validated RPC; clicks are never purchases/earnings.
+    insertAnalyticsEvent(type, label, window.location.pathname, visitorId(), sessionId(), refHost)
+      .catch(() => { /* analytics must never break the page */ });
     return;
   }
   const db = loadDB();

@@ -523,3 +523,31 @@ end $$;
 
 -- Done. Next (see README): put the Project URL + anon key into Vercel env,
 -- deploy the single zip once, then create the admin account on /admin.
+
+-- ============================================================================
+-- Improvement 11 (2026-12-13): accurate analytics aggregation + visitor/
+-- session tracking. Applied to production via SQL Editor; kept here so the
+-- repo schema matches the live database. Reporting timezone: Asia/Dhaka.
+-- ============================================================================
+alter table public.analytics_events add column if not exists visitor_id uuid;
+alter table public.analytics_events add column if not exists session_id uuid;
+alter table public.analytics_events add column if not exists referrer_host text;
+create index if not exists analytics_type_created_idx on public.analytics_events (event_type, created_at desc);
+create index if not exists analytics_visitor_idx on public.analytics_events (visitor_id, created_at desc);
+create index if not exists analytics_session_idx on public.analytics_events (session_id);
+create table if not exists public.analytics_meta (
+  key text primary key, value text, updated_at timestamptz not null default now());
+create table if not exists public.analytics_daily_totals (
+  day date primary key, page_views integer not null default 0, amazon_clicks integer not null default 0,
+  total_events integer not null default 0, pinterest_views integer not null default 0,
+  google_views integer not null default 0, referral_views integer not null default 0,
+  direct_views integer not null default 0, unique_visitors integer, sessions integer);
+create table if not exists public.analytics_daily_pages (
+  day date not null, event_type text not null check (event_type in ('pageview','amazon_click')),
+  source text not null default 'Direct', path text not null default '', label text not null default '',
+  n integer not null default 0, primary key (day, event_type, source, path, label));
+-- Functions: rollup_analytics_day(date), analytics_summary(date,date),
+-- insert_event(text,text,text,uuid,uuid,text) — full definitions applied
+-- 2026-12-13 (see Improvement 11 final report). RLS: admin-only reads on
+-- analytics_events/analytics_daily_*/analytics_meta via is_active_admin();
+-- public inserts only through insert_event RPC (validated, bot-filtered).
