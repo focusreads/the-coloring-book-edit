@@ -65,7 +65,7 @@ function AnalyticsError({ message, timedOut, retry }: { message: string; timedOu
   return (
     <div className="a-panel" role="alert" style={{ borderColor: '#8E2F35' }}>
       <h2>{timedOut ? 'Analytics Query Timed Out' : 'Analytics Data Unavailable'}</h2>
-      <p className="hint">{message} These numbers are unavailable right now — this is not zero traffic.</p>
+      <p className="hint">{message}{' '}These numbers are unavailable right now — this is not zero traffic.</p>
       <button className="a-btn" onClick={retry}>Retry</button>
     </div>
   );

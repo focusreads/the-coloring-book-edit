@@ -326,6 +326,8 @@ export function seedDB(): DB {
       // Editable in Admin → Settings; clear name or URL to hide it.
       moreWebsiteName: 'Team IT Center', moreWebsiteUrl: 'https://teamitcenter.com',
       moreWebsiteDescription: 'Our training center for computer, design & digital skills.',
+      moreWebsite2Name: 'T-Shirts', moreWebsite2Url: 'https://wildwayprints.com/',
+      moreWebsite2Description: 'Our T-shirt shop — floral and cozy tees on WildWay Prints.',
       gaId: '', searchConsole: '',
       // AdSense preparation only: empty until the owner is approved and
       // pastes his real Publisher ID in Admin → Settings. Nothing loads

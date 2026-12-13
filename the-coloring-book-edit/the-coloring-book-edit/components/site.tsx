@@ -86,6 +86,11 @@ export function Footer() {
   const moreName = db.settings.moreWebsiteName ?? 'Team IT Center';
   const moreUrl = db.settings.moreWebsiteUrl ?? 'https://teamitcenter.com';
   const moreDesc = db.settings.moreWebsiteDescription ?? 'Our training center for computer, design & digital skills.';
+  // Sir 2026-12-13: the T-Shirts option moved from the header into this
+  // footer block, below Team IT Center (admin-editable, clear URL to hide).
+  const more2Name = db.settings.moreWebsite2Name ?? 'T-Shirts';
+  const more2Url = db.settings.moreWebsite2Url ?? 'https://wildwayprints.com/';
+  const more2Desc = db.settings.moreWebsite2Description ?? 'Our T-shirt shop — floral and cozy tees on WildWay Prints.';
   return (
     <footer>
       <div className="wrap">
@@ -117,11 +122,17 @@ export function Footer() {
             {db.settings.instagramUrl && <a href={safeExternalUrl(db.settings.instagramUrl)} target="_blank" rel="noopener noreferrer">Instagram</a>}
             {db.settings.facebookUrl && <a href={safeExternalUrl(db.settings.facebookUrl)} target="_blank" rel="noopener noreferrer">Facebook</a>}
           </div>
-          {moreName && moreUrl && (
+          {((moreName && moreUrl) || (more2Name && more2Url)) && (
             <div>
               <h3>Our More Websites</h3>
-              <a href={safeExternalUrl(moreUrl)} target="_blank" rel="noopener noreferrer">{moreName}</a>
-              {moreDesc && <p>{moreDesc}</p>}
+              {moreName && moreUrl && (<>
+                <a href={safeExternalUrl(moreUrl)} target="_blank" rel="noopener noreferrer">{moreName}</a>
+                {moreDesc && <p>{moreDesc}</p>}
+              </>)}
+              {more2Name && more2Url && (<>
+                <a href={safeExternalUrl(more2Url)} target="_blank" rel="noopener noreferrer">{more2Name}</a>
+                {more2Desc && <p>{more2Desc}</p>}
+              </>)}
             </div>
           )}
         </div>

@@ -37,12 +37,11 @@ export const DEFAULT_MENUS: Record<MenuKey, MenuItem[]> = {
     { id: 'header-books', label: 'Coloring Books', href: '/collections', builtin: true, children: BOOK_MENU_CHILDREN },
     { id: 'header-5', label: 'Book Reviews', href: '/reviews', builtin: true },
     { id: 'header-6', label: 'Capybara Collection', href: '/capybara', builtin: true },
-    { id: 'header-7', label: 'T-Shirts', href: 'https://wildwayprints.com/', builtin: true },
     { id: 'header-10', label: 'Blog', href: '/blog', builtin: true },
   ],
   footerExploreMenu: [
     ['Home', '/'], ['Book Reviews', '/reviews'], ['Book Comparisons', '/comparisons'],
-    ['Best Book Collections', '/collections'], ['T-Shirts', 'https://wildwayprints.com/'], ['Blog', '/blog'],
+    ['Best Book Collections', '/collections'], ['Blog', '/blog'],
     ['About Us', '/about'], ['Contact Us', '/contact'],
   ].map(([label, href], i) => ({ id: `explore-${i}`, label, href, builtin: true })),
   footerTrustMenu: [
@@ -86,7 +85,10 @@ export function parseMenu(settings: Record<string, string>, key: MenuKey): MenuI
     const migrated = rewriteTshirts(items)
       .map((it) => ({ ...it, children: it.children?.filter((c) => !removedCategoryHrefs.has(c.href)) }))
       .filter((it) =>
-        !/^\/(hoodies|coloring-supplies)(\/|$)/.test(it.href) && !removedCategoryHrefs.has(it.href));
+        !/^\/(hoodies|coloring-supplies)(\/|$)/.test(it.href) && !removedCategoryHrefs.has(it.href)
+        // Sir 2026-12-13: T-Shirts moved from header/Explore menus into the
+        // footer "Our More Websites" block — stored menu copies disappear.
+        && it.id !== 'header-7' && it.href !== 'https://wildwayprints.com/');
     if (!migrated.length) return DEFAULT_MENUS[key];
     // One-menu migration (2026-12-12): a stored header menu from before the
     // grouping still lists book niches as separate top-level items. Group
