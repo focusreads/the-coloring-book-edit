@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { DISCLOSURE } from '@/lib/seed';
 import { fetchPublicContent } from '@/lib/data';
+import { isBookArticle, isProductArticle } from '@/lib/blog';
 
 export const revalidate = 300; // ISR: CDN-cached HTML, refreshed in background (perf fix 2026-12-12)
 import { AmazonButton, BookCover, Breadcrumbs, EmptyState, TrackPage } from '@/components/site';
@@ -78,8 +79,10 @@ export default async function Comparisons() {
   // review exists yet (QA 2026-12-14: column read "Not assessed yet"
   // for all 14 rows despite the guides existing).
   const guideByBook = new Map<string, string>();
-  for (const a of articles) {
-    if (a.status !== 'published' || a.kind !== 'article') continue;
+  // Book guides claim their book first; product articles (T-shirts,
+  // plush, mugs…) never become a book's "our guide" target — a
+  // T-shirt article's related_books once stole Secret Garden's slot.
+  const claimGuide = (a: (typeof articles)[number]) => {
     // Light article rows carry related_books (comma-separated book
     // slugs) but not the body; use both signals.
     for (const slug of (a.relatedBooks || '').split(/[,\s]+/).filter(Boolean)) {
@@ -88,6 +91,10 @@ export default async function Comparisons() {
     for (const m of (a.content || '').matchAll(/\(\/books\/([a-z0-9\-]+)\)/g)) {
       if (!guideByBook.has(m[1])) guideByBook.set(m[1], a.slug);
     }
+  };
+  for (const a of articles) if (isBookArticle(a)) claimGuide(a);
+  for (const a of articles) {
+    if (a.status === 'published' && a.kind === 'article' && !isProductArticle(a)) claimGuide(a);
   }
   const reviewCell = (slug: string) => {
     const review = reviewByBook.get(slug);
