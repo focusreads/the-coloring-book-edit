@@ -194,7 +194,17 @@ export default async function CapybaraPage() {
             <h2>Capybara Stories &amp; Guides</h2>
           </div>
           {articles.length ? (
-            <div className="grid">{articles.map((a) => <ArticleCard key={a.id} article={a} />)}</div>
+            <>
+              {/* Latest 9 stories only (page-weight fix 2026-12-14):
+                  rendering every capybara article put 47 images on
+                  this page. The rest stay one tap away in search. */}
+              <div className="grid">{articles.slice(0, 9).map((a) => <ArticleCard key={a.id} article={a} />)}</div>
+              {articles.length > 9 && (
+                <p style={{ marginTop: 18 }}>
+                  <Link className="btn ghost" href="/search?q=capybara">Browse all {articles.length} capybara stories</Link>
+                </p>
+              )}
+            </>
           ) : (
             <div className="empty-state">
               <span className="motif" aria-hidden="true">🌿</span>

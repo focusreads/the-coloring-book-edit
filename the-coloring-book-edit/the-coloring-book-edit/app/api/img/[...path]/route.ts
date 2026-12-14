@@ -196,6 +196,37 @@ function cachedSettingImage(imgKey: string): Response | null {
   });
 }
 
+// Media Library rows are immutable (a re-upload gets a new id), so
+// their artwork strings and decoded bytes can be cached in memory
+// for hours. Without this, every /api/img/media request re-read the
+// full base64 row from the free-tier database — the main cause of
+// slow /capybara image loads and egress burn (2026-12-14).
+const MEDIA_TTL_MS = 6 * 60 * 60 * 1000;
+const MEDIA_CACHE_MAX = 300;
+const mediaStringCache = new Map<string, { at: number; value: string }>();
+const mediaBytesCache = new Map<string, { at: number; bytes: Uint8Array<ArrayBuffer>; mime: string }>();
+function trimCache<V>(cache: Map<string, V>) {
+  while (cache.size > MEDIA_CACHE_MAX) {
+    const oldest = cache.keys().next().value;
+    if (oldest === undefined) break;
+    cache.delete(oldest);
+  }
+}
+async function fetchMediaString(
+  sb: NonNullable<ReturnType<typeof getSupabase>>,
+  id: string,
+): Promise<string | Response> {
+  const hit = mediaStringCache.get(id);
+  if (hit && Date.now() - hit.at < MEDIA_TTL_MS) return hit.value;
+  const { data: media, error: mediaError } = await withRetry(() => sb.from('media_files').select('url').eq('id', id).maybeSingle());
+  if (mediaError) return hit ? hit.value : dbError();
+  if (!media) return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
+  const value = String((media as Record<string, unknown>).url || '');
+  mediaStringCache.set(id, { at: Date.now(), value });
+  trimCache(mediaStringCache);
+  return value;
+}
+
 // Stored Media Library reference (relative or absolute own-proxy
 // URL): resolve to the media row's real artwork value. Returns the
 // resolved string, or a Response (503 on DB failure, 404 no-store
@@ -206,10 +237,7 @@ async function resolveMediaRef(
 ): Promise<string | Response> {
   const mediaRef = stored.match(/\/api\/img\/media\/([0-9a-f-]{36})/i);
   if (!mediaRef) return stored;
-  const { data: media, error: mediaError } = await withRetry(() => sb.from('media_files').select('url').eq('id', mediaRef[1]).maybeSingle());
-  if (mediaError) return dbError();
-  if (!media) return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
-  return String((media as Record<string, unknown>).url || '');
+  return fetchMediaString(sb, mediaRef[1]);
 }
 
 // Own-proxy article reference stored as another row's artwork value
@@ -348,10 +376,21 @@ export async function GET(req: Request, { params }: { params: { path: string[] }
       return serveSlugCached(imgKey, stored, origin, reqPath);
     }
     if (kind === 'media' && a && /^[0-9a-f-]{36}$/i.test(a) && !b) {
-      const { data, error } = await withRetry(() => sb.from('media_files').select('url').eq('id', a).maybeSingle());
-      if (error) return dbError();
-      if (!data) return new Response('Not found', { status: 404 });
-      return serve(String((data as Record<string, unknown>).url || ''), new URL(req.url).origin);
+      const cached = mediaBytesCache.get(a);
+      if (cached && Date.now() - cached.at < MEDIA_TTL_MS) return slugImageResponse(cached);
+      const value = await fetchMediaString(sb, a);
+      if (value instanceof Response) return cached ? slugImageResponse(cached) : value;
+      const res = serve(value, new URL(req.url).origin);
+      if (res.status === 200) {
+        const mime = res.headers.get('Content-Type') || '';
+        if (IMAGE_TYPES.includes(mime)) {
+          const bytes = new Uint8Array(await res.arrayBuffer());
+          mediaBytesCache.set(a, { at: Date.now(), bytes, mime });
+          trimCache(mediaBytesCache);
+          return slugImageResponse({ bytes, mime });
+        }
+      }
+      return res;
     }
     if (kind === 'setting' && a && SETTING_KEYS.includes(a) && b && ITEM_ID.test(b)) {
       // Duplicate settings rows can exist for a key; merge every row's
