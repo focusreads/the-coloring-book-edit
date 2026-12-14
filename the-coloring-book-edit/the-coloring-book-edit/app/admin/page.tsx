@@ -201,7 +201,7 @@ function Dashboard({ db, go, update, notify }: { db: DB; go: (s: SectionId) => v
             'dash-pv-today': headlineCard(todayViews, `Recorded page views · ${today} · Asia/Dhaka`),
             'dash-pv-30': headlineCard(d.page_views, 'Last 30 days · Asia/Dhaka'),
             'dash-pv-alltime': headlineCard(a.page_views, `Since ${LAUNCH_DATE} · Asia/Dhaka`),
-            'dash-amazon-clicks': headlineCard(a.amazon_clicks, 'All time · outbound clicks, not purchases'),
+            'dash-amazon-clicks': headlineCard(a.amazon_clicks, 'All time · clicks recorded on this site, not purchases'),
           })}
         </div>
         {layout.anyVisible('dash-audience') && (

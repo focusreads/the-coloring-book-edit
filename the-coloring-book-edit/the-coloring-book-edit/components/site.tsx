@@ -205,14 +205,26 @@ export function BookCover({ book, motif, eager }: { book: Book; motif?: string; 
   );
 }
 
+/**
+ * Every outbound Amazon link on the site goes through this component
+ * so the click is recorded (2026-12-14 fix: Capybara product cards
+ * used a plain anchor with no tracking, so their Amazon clicks
+ * never reached the admin count while Amazon counted them).
+ */
+export function TrackedAmazonLink({ href, label, className = 'btn gold', children }: {
+  href: string; label: string; className?: string; children: React.ReactNode;
+}) {
+  return (
+    <a className={className} href={safeExternalUrl(href)} target="_blank" rel="nofollow sponsored noopener noreferrer"
+      onClick={() => track('amazon_click', label)}>{children}</a>
+  );
+}
+
 export function AmazonButton({ book, label = 'View on Amazon' }: { book: Book; label?: string }) {
   if (!book.affiliateLink) {
     return <span className="btn disabled" aria-disabled="true" title="The owner has not added a legitimate Amazon Special Link for this book yet">{label} — link coming soon</span>;
   }
-  return (
-    <a className="btn gold" href={safeExternalUrl(book.affiliateLink)} target="_blank" rel="nofollow sponsored noopener noreferrer"
-      onClick={() => track('amazon_click', book.title)}>{label}</a>
-  );
+  return <TrackedAmazonLink href={book.affiliateLink} label={book.title}>{label}</TrackedAmazonLink>;
 }
 
 export function BookCard({ book, categoryName }: { book: Book; categoryName?: string }) {

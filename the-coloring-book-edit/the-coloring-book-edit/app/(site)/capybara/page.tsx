@@ -1,9 +1,8 @@
 import type { Metadata } from 'next';
-import { safeExternalUrl } from '@/lib/safe';
 import Link from 'next/link';
 import { fetchPublicContent } from '@/lib/data';
 import { DISCLOSURE } from '@/lib/seed';
-import { ArticleCard, Breadcrumbs, CardImage, TrackPage } from '@/components/site';
+import { ArticleCard, Breadcrumbs, CardImage, TrackPage, TrackedAmazonLink } from '@/components/site';
 import { CAPYBARA_KINDS, capybaraKindCta, capybaraKindLabel } from '@/lib/capybara-products';
 
 export const revalidate = 300; // ISR: CDN-cached HTML, refreshed in background (perf fix 2026-12-12)
@@ -95,7 +94,7 @@ function PickCard({ pick }: { pick: Pick }) {
         <h3>{pick.title}</h3>
         <p className="desc">{pick.description}</p>
         <div className="card-actions">
-          <a className="btn gold" href={safeExternalUrl(pick.affiliateLink)} target="_blank" rel="nofollow sponsored noopener noreferrer">{pick.cta}</a>
+          <TrackedAmazonLink href={pick.affiliateLink} label={pick.title}>{pick.cta}</TrackedAmazonLink>
         </div>
         {/* Disclosure lives once in the hero + footer; repeating it under
             every card showed it 22× on this page (QA 2026-12-14). */}

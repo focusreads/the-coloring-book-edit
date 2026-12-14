@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { DB, uid } from './types';
 import { seedDB } from './seed';
 import { getSupabase, supabaseConfigured } from './supabase';
-import { fetchAdminDB, fetchPublicChrome, ensureSeedContent, syncDiff, insertAnalyticsEvent, PENDING_SEED_ARTICLE_SLUGS } from './data';
+import { fetchAdminDB, fetchPublicChrome, ensureSeedContent, syncDiff, PENDING_SEED_ARTICLE_SLUGS } from './data';
 import { articles as seedArticles } from './seed';
 
 const KEY = 'tcbe-db-v1';
@@ -232,9 +232,27 @@ export function track(type: 'pageview' | 'amazon_click', label: string) {
   const source = refHost.includes('pinterest.') ? 'Pinterest'
     : refHost.includes('google.') ? 'Google Organic' : refHost ? 'Other Referral' : 'Direct';
   if (supabaseConfigured) {
-    // Real event row in Supabase via validated RPC; clicks are never purchases/earnings.
-    insertAnalyticsEvent(type, label, window.location.pathname, visitorId(), sessionId(), refHost)
-      .catch(() => { /* analytics must never break the page */ });
+    // Click-tracking reliability fix (2026-12-14): events go to the
+    // same-origin /api/track endpoint via sendBeacon (survives tab
+    // close, rarely blocked by privacy tools), which inserts through
+    // the validated RPC server-side. The old direct cross-origin RPC
+    // fetch silently lost clicks during database distress and behind
+    // blockers, understating Amazon clicks vs Amazon's own count.
+    // Clicks are never purchases/earnings.
+    const payload = JSON.stringify({
+      type, label, path: window.location.pathname,
+      visitorId: visitorId(), sessionId: sessionId(), refHost,
+    });
+    let sent = false;
+    try {
+      sent = navigator.sendBeacon?.('/api/track', new Blob([payload], { type: 'application/json' })) ?? false;
+    } catch { sent = false; }
+    if (!sent) {
+      fetch('/api/track', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: payload, keepalive: true,
+      }).catch(() => { /* analytics must never break the page */ });
+    }
     return;
   }
   const db = loadDB();
