@@ -33,6 +33,12 @@ const nextConfig = {
     // fast and database-free, while a replaced cover still appears
     // within the hour.
     minimumCacheTTL: 3600,
+    // Architecture rule 2026-12-14: product artwork lives in Supabase
+    // Storage (object storage), the database holds only the URL.
+    // Allow the optimizer to serve those public storage URLs.
+    remotePatterns: [
+      { protocol: 'https', hostname: 'ydqbdukxwgohotrbwqyo.supabase.co', pathname: '/storage/v1/object/public/**' },
+    ],
     dangerouslyAllowSVG: true,
     contentDispositionType: 'attachment',
     contentSecurityPolicy: "default-src 'self'; script-src 'none'; sandbox;",
