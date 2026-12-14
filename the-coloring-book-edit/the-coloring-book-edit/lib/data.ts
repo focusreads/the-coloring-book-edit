@@ -296,6 +296,38 @@ export async function fetchArticleContent(slug: string): Promise<string | null> 
 }
 
 /**
+ * Single-article fetch by slug (2026-12-14). Article pages used to
+ * find their article inside the bulk public list fetch; under
+ * free-tier database distress that list segment timed out and
+ * existing articles 500'd on cold instances (the whole render
+ * waited on every segment, then threw). This one-row query (light
+ * columns + body + artwork flag) answers fast, rides the same
+ * tagged Data Cache as the list, and lets the article page render
+ * even when the list segment is degraded. Returns failed=true only
+ * when the query itself failed after retries, so the page can tell
+ * "database unavailable" apart from "no such article".
+ */
+export async function fetchArticleBySlug(slug: string): Promise<{ article: Article | null; failed: boolean }> {
+  const seedCopy = seedArticles.find((a) => a.slug === slug);
+  const sb = getSupabase();
+  if (!sb) return { article: seedCopy ?? null, failed: false };
+  const r = await safeSegment('article-by-slug', 'article', (signal) => sb.from('articles')
+    .select(`${PUBLIC_COLUMNS.articles},content,featured_image_url`)
+    .eq('slug', slug).eq('status', 'published').abortSignal(signal).maybeSingle(), null,
+    { attempts: 3, timeoutMs: 8000 });
+  if (r.failed) return { article: null, failed: true };
+  if (!r.data) return { article: seedCopy ?? null, failed: false };
+  const row = r.data as Row;
+  const mapped = mapArticle(row);
+  // Mirror public-list rendering: artwork is served via the image
+  // proxy whenever the row carries an image (see fetchPublicContentUncached).
+  if (s(row.featured_image_url)) mapped.featuredImage = `/api/img/article/${mapped.slug}`;
+  // Preserve the versioned seed refresh, as in fetchArticleContent.
+  if (isPreviousSeedContent(slug, mapped.content) && seedCopy) mapped.content = seedCopy.content;
+  return { article: mapped, failed: false };
+}
+
+/**
  * Light sitemap entries (Fix Bundle A, 2026-12-13). The sitemap used
  * to reuse fetchPublicContent(), whose bulk fetch timed out under
  * free-tier memory pressure and silently produced a 23-URL sitemap
@@ -452,9 +484,18 @@ async function fetchPublicContentUncached(variant: PublicVariant): Promise<{ db:
       // Fetch heavy product rows in parallel (sequential fetches made ISR
       // regeneration slow enough to keep failing under DB memory
       // pressure, 2026-12-12). The capybaraProducts row carries MBs of
-      // base64 artwork, so it gets a longer per-attempt cap (10s).
+      // base64 artwork; under the free-tier distress of 2026-12-14 the
+      // row fetch exceeded 60s, so the 10s cap (and the 8s build cap)
+      // could never succeed: the build prerendered an empty Capybara
+      // page and every regeneration failed the guard, pinning the
+      // empty page. Product rows now get one 45s attempt at build
+      // (shared/deduped across pages, inside the 60s page budget) and
+      // 2×30s at runtime so a cold instance can actually obtain its
+      // first good copy; last-good serving carries later distress.
+      // Durable cure remains slimming the row (media URLs instead of
+      // inline base64), tracked separately.
       const productResults = await Promise.all(PRODUCT_SETTING_KEYS.map((key) =>
-        segmentWithLastGood(lastGood, `settings:${key}`, variant, (signal) => sb.from('site_settings').select(PUBLIC_COLUMNS.settings).eq('key', key).abortSignal(signal).maybeSingle(), null as Row | null, isBuild ? buildOpts : { attempts: 2, timeoutMs: 10000 })));
+        segmentWithLastGood(lastGood, `settings:${key}`, variant, (signal) => sb.from('site_settings').select(PUBLIC_COLUMNS.settings).eq('key', key).abortSignal(signal).maybeSingle(), null as Row | null, isBuild ? { attempts: 1, timeoutMs: 45000 } : { attempts: 2, timeoutMs: 30000 })));
       productResults.forEach((r, i) => {
         // A row served from last-good counts as arrived (2026-12-13):
         // only a failure with no copy anywhere is degradation.
