@@ -12,6 +12,9 @@ import { sha256, useDB, logActivity, reloadRemote, analyticsExcluded, setAnalyti
 import { useAnalyticsSummary, dhakaToday, dhakaDaysAgo, LAUNCH_DATE, NOT_MEASURABLE_TEXT } from '@/lib/analytics';
 import { getSupabase, supabaseConfigured } from '@/lib/supabase';
 import { BarList, ConfirmProvider, LineChart } from '@/components/admin-ui';
+import {
+  PanelConfig, PanelGroup, defaultPanelConfig, groupPanels, panelDef, panelTitle, parseDashboardPanels,
+} from '@/lib/dashboard-panels';
 import { BooksSection, CategoriesSection, ArticlesSection, CapybaraSection } from '@/components/admin-content';
 import { SeoSection, MediaSection, AppearanceSection, UsersSection, SettingsSection, BackupSection, FeedbackSection } from '@/components/admin-system';
 
@@ -76,124 +79,239 @@ function AnalyticsLoading() {
 const fmtDay = (iso: string) => new Date(iso + 'T00:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 const fmtStamp = (iso: string | null) => iso ? new Date(iso).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka' }) + ' (Asia/Dhaka)' : '—';
 
-function Dashboard({ db, go }: { db: DB; go: (s: SectionId) => void }) {
+
+/* ---- Dashboard panel layout (owner request 2026-12-13) ----
+ * Every dashboard/analytics card and panel can be shown, hidden,
+ * retitled, reordered, or removed from the layout. "Delete" removes a
+ * panel from the layout only — its data source is untouched and it can
+ * be restored. Layout persists in site_settings ('dashboardPanels'). */
+type PanelRenderers = Record<string, (title: string) => React.ReactNode>;
+
+function usePanelLayout(db: DB, update: (fn: (d: DB) => DB) => void, notify: (m: string) => void, groups: PanelGroup[]) {
+  const [customize, setCustomize] = useState(false);
+  const [draft, setDraft] = useState<PanelConfig[]>(() => parseDashboardPanels(db.dashboardPanels));
+  useEffect(() => { if (!customize) setDraft(parseDashboardPanels(db.dashboardPanels)); }, [db.dashboardPanels, customize]);
+  const patch = (id: string, p: Partial<PanelConfig>) => setDraft((d) => d.map((c) => (c.id === id ? { ...c, ...p } : c)));
+  const move = (id: string, dir: -1 | 1) => setDraft((d) => {
+    const i = d.findIndex((c) => c.id === id);
+    const idxs = d.map((c, j) => (panelDef(c.id).group === panelDef(id).group ? j : -1)).filter((j) => j >= 0);
+    const swap = idxs[idxs.indexOf(i) + dir];
+    if (swap === undefined) return d;
+    const n = [...d]; [n[i], n[swap]] = [n[swap], n[i]]; return n;
+  });
+  const save = () => {
+    update((d) => logActivity({ ...d, dashboardPanels: draft }, 'Dashboard panel layout updated'));
+    setCustomize(false); notify('Panel layout saved. Panels you hid or removed stay out until you restore them.');
+  };
+  const cancel = () => { setDraft(parseDashboardPanels(db.dashboardPanels)); setCustomize(false); };
+  const removed = draft.filter((c) => c.deleted && groups.includes(panelDef(c.id).group));
+
+  const chrome = (cfg: PanelConfig, node: React.ReactNode) => {
+    if (!customize) return node;
+    const btn = { padding: '5px 10px', fontSize: 12 } as const;
+    return (
+      <div key={cfg.id} style={{ outline: '1px dashed #B9A27A', outlineOffset: 4, borderRadius: 12 }}>
+        <div className="a-row" style={{ gap: 6, marginBottom: 8, flexWrap: 'wrap' }}>
+          <input value={cfg.title} placeholder={panelDef(cfg.id).title} aria-label={`Panel title: ${panelDef(cfg.id).title}`}
+            onChange={(e) => patch(cfg.id, { title: e.target.value })}
+            style={{ padding: '6px 10px', borderRadius: 8, background: '#171B24', color: '#F5F5F5', border: '1px solid #2C3345', fontSize: 13, minWidth: 180 }} />
+          <button type="button" className="a-btn dark" style={btn} onClick={() => patch(cfg.id, { visible: !cfg.visible })}>{cfg.visible ? 'Hide' : 'Show'}</button>
+          <button type="button" className="a-btn dark" style={btn} onClick={() => move(cfg.id, -1)} aria-label="Move up">↑</button>
+          <button type="button" className="a-btn dark" style={btn} onClick={() => move(cfg.id, 1)} aria-label="Move down">↓</button>
+          <button type="button" className="a-btn dark" style={{ ...btn, color: '#E8A0A8' }} onClick={() => patch(cfg.id, { deleted: true })}>Delete panel</button>
+          {!cfg.visible && <span style={{ color: '#E8C87A', fontSize: 12 }}>Hidden — visitors of this dashboard will not see it</span>}
+        </div>
+        <div style={{ opacity: cfg.visible ? 1 : 0.4 }}>{node}</div>
+      </div>
+    );
+  };
+
+  const renderGroup = (group: PanelGroup, renderers: PanelRenderers) =>
+    groupPanels(draft, group).flatMap((cfg) => {
+      if (cfg.deleted) return [];
+      if (!cfg.visible && !customize) return [];
+      const node = renderers[cfg.id]?.(panelTitle(cfg));
+      return node ? [chrome(cfg, node)] : [];
+    });
+
+  const anyVisible = (group: PanelGroup) => groupPanels(draft, group).some((c) => !c.deleted && (c.visible || customize));
+
+  const toolbar = (
+    <div className="a-panel" style={{ padding: '14px 20px' }}>
+      {!customize ? (
+        <div className="a-row" style={{ justifyContent: 'space-between' }}>
+          <p className="hint" style={{ margin: 0 }}>Arrange these panels your way — show, hide, rename, reorder, or remove any panel.</p>
+          <button type="button" className="a-btn" onClick={() => setCustomize(true)}>Customize Panels</button>
+        </div>
+      ) : (
+        <>
+          <div className="a-row" style={{ flexWrap: 'wrap' }}>
+            <button type="button" className="a-btn" onClick={save}>Save Layout</button>
+            <button type="button" className="a-btn dark" onClick={cancel}>Cancel</button>
+            <button type="button" className="a-btn dark" onClick={() => setDraft(defaultPanelConfig())}>Reset to Default</button>
+            <span className="hint">Edit a title, Hide/Show, move with ↑ ↓, or Delete a panel from this layout. Nothing is final until you Save Layout.</span>
+          </div>
+          {removed.length > 0 && (
+            <div style={{ marginTop: 12 }}>
+              <p className="hint" style={{ marginBottom: 8 }}>Removed panels (their data is untouched — restore any of them):</p>
+              <div className="a-row" style={{ flexWrap: 'wrap', gap: 8 }}>
+                {removed.map((c) => (
+                  <button key={c.id} type="button" className="a-btn dark" style={{ padding: '6px 12px', fontSize: 13 }}
+                    onClick={() => patch(c.id, { deleted: false, visible: true })}>Restore: {panelTitle(c)}</button>
+                ))}
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+
+  return { customize, renderGroup, anyVisible, toolbar };
+}
+
+function Dashboard({ db, go, update, notify }: { db: DB; go: (s: SectionId) => void; update: (fn: (d: DB) => DB) => void; notify: (m: string) => void }) {
   const today = dhakaToday();
   const main = useAnalyticsSummary(dhakaDaysAgo(29), today, db.events);
   const allTime = useAnalyticsSummary(LAUNCH_DATE, today, db.events);
   const [excluded, setExcluded] = useState(analyticsExcluded());
-  const contentCards = [
-    ['Total Books', db.books.length], ['Published Books', db.books.filter((b) => b.status === 'published').length],
-    ['Total Articles', db.articles.length], ['Published Articles', db.articles.filter((a) => a.status === 'published').length],
-    ['Total Categories', db.categories.length],
-    ['Capybara Products', db.capybaraProducts.length],
-  ] as const;
+  const layout = usePanelLayout(db, update, notify, ['dash-headline', 'dash-audience', 'dash-panels', 'dash-content', 'dash-side']);
 
   const renderAnalytics = () => {
     if (main.state.status === 'loading' || allTime.state.status === 'loading') return <AnalyticsLoading />;
     if (main.state.status === 'error') return <AnalyticsError message={main.state.message} timedOut={main.state.timedOut} retry={main.retry} />;
     if (allTime.state.status === 'error') return <AnalyticsError message={allTime.state.message} timedOut={allTime.state.timedOut} retry={allTime.retry} />;
     const d = main.state.data; const a = allTime.state.data;
+    const fetchedAt = main.state.fetchedAt;
     const todayViews = d.daily.find((x) => x.day === today)?.page_views ?? 0;
     const measurable = Boolean(d.measurable_from);
     const activation = d.tracking_activation_date || d.measurable_from;
-    const headline = [
-      ['Page Views Today', todayViews, `Recorded page views · ${today} · Asia/Dhaka`],
-      ['Page Views (30 Days)', d.page_views, 'Last 30 days · Asia/Dhaka'],
-      ['All-Time Page Views', a.page_views, `Since ${LAUNCH_DATE} · Asia/Dhaka`],
-      ['Amazon Outbound Clicks', a.amazon_clicks, 'All time · outbound clicks, not purchases'],
-    ] as const;
+    const sub = { color: '#A0A6B2', fontSize: 12, marginTop: 4 } as const;
+    const headlineCard = (value: React.ReactNode, note: string) => (title: string) => (
+      <div className="a-card" style={{ borderColor: '#B9A27A', padding: 24 }}>
+        <p className="label"><Eye size={16} /> {title}</p>
+        <p className="value" style={{ fontSize: 40 }}>{value}</p>
+        <p style={{ color: '#A0A6B2', fontSize: 13, marginTop: 6 }}>{note} · real recorded events</p>
+      </div>
+    );
     return (
       <>
         <div className="a-cards" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(240px,1fr))' }}>
-          {headline.map(([label, value, sub]) => (
-            <div className="a-card" key={label} style={{ borderColor: '#B9A27A', padding: 24 }}>
-              <p className="label"><Eye size={16} /> {label}</p>
-              <p className="value" style={{ fontSize: 40 }}>{value}</p>
-              <p style={{ color: '#A0A6B2', fontSize: 13, marginTop: 6 }}>{sub} · real recorded events</p>
+          {layout.renderGroup('dash-headline', {
+            'dash-pv-today': headlineCard(todayViews, `Recorded page views · ${today} · Asia/Dhaka`),
+            'dash-pv-30': headlineCard(d.page_views, 'Last 30 days · Asia/Dhaka'),
+            'dash-pv-alltime': headlineCard(a.page_views, `Since ${LAUNCH_DATE} · Asia/Dhaka`),
+            'dash-amazon-clicks': headlineCard(a.amazon_clicks, 'All time · outbound clicks, not purchases'),
+          })}
+        </div>
+        {layout.anyVisible('dash-audience') && (
+          <div className="a-panel">
+            <h2>Audience (Last 30 Days)</h2>
+            {measurable ? (
+              <>
+                <p className="hint">Unique tracking began {activation}. Earlier periods are not measurable and are never estimated.</p>
+                <div className="a-cards">
+                  {layout.renderGroup('dash-audience', {
+                    'dash-unique': (t) => <div className="a-card"><p className="label"><Users size={15} /> {t}</p><p className="value">{d.unique_visitors}</p></div>,
+                    'dash-sessions': (t) => <div className="a-card"><p className="label"><Users size={15} /> {t}</p><p className="value">{d.sessions}</p></div>,
+                    'dash-new-returning': (t) => <div className="a-card"><p className="label">{t}</p><p className="value">{d.new_visitors} / {d.returning_visitors}</p></div>,
+                    'dash-pv-per-session': (t) => <div className="a-card"><p className="label">{t}</p><p className="value">{d.page_views_per_session ?? '—'}</p></div>,
+                    'dash-recorded-visitors': (t) => <div className="a-card"><p className="label"><Users size={15} /> {t}</p><p className="value">{a.unique_visitors}</p><p style={sub}>Distinct visitors recorded since {activation}</p></div>,
+                    'dash-all-recorded': (t) => <div className="a-card"><p className="label">{t}</p><p className="value">{a.total_events}</p><p style={sub}>Every analytics record since {LAUNCH_DATE}</p></div>,
+                  })}
+                </div>
+              </>
+            ) : <p className="hint">{NOT_MEASURABLE_TEXT}</p>}
+          </div>
+        )}
+        {layout.renderGroup('dash-panels', {
+          'dash-traffic-chart': (t) => (
+            <div className="a-panel">
+              <h2>{t}</h2>
+              <p className="hint">Real page views recorded in Supabase (analytics_events), aggregated server-side. Days use Asia/Dhaka.</p>
+              <LineChart title="Page views, last 30 days" points={d.daily.map((x) => ({ label: fmtDay(x.day), value: x.page_views }))} />
             </div>
-          ))}
-        </div>
-        <div className="a-panel">
-          <h2>Audience (Last 30 Days)</h2>
-          {measurable ? (
-            <>
-              <p className="hint">Unique tracking began {activation}. Earlier periods are not measurable and are never estimated.</p>
-              <div className="a-cards">
-                <div className="a-card"><p className="label"><Users size={15} /> Unique Visitors</p><p className="value">{d.unique_visitors}</p></div>
-                <div className="a-card"><p className="label"><Users size={15} /> Sessions</p><p className="value">{d.sessions}</p></div>
-                <div className="a-card"><p className="label">New vs Returning</p><p className="value">{d.new_visitors} / {d.returning_visitors}</p></div>
-                <div className="a-card"><p className="label">Page Views per Session</p><p className="value">{d.page_views_per_session ?? '—'}</p></div>
-                <div className="a-card"><p className="label"><Users size={15} /> Recorded Visitors (all time)</p><p className="value">{a.unique_visitors}</p><p style={{ color: '#A0A6B2', fontSize: 12, marginTop: 4 }}>Distinct visitors recorded since {activation}</p></div>
-                <div className="a-card"><p className="label">All Recorded (total events)</p><p className="value">{a.total_events}</p><p style={{ color: '#A0A6B2', fontSize: 12, marginTop: 4 }}>Every analytics record since {LAUNCH_DATE}</p></div>
-              </div>
-            </>
-          ) : <p className="hint">{NOT_MEASURABLE_TEXT}</p>}
-        </div>
-        <div className="a-panel">
-          <h2>Website Traffic Overview</h2>
-          <p className="hint">Real page views recorded in Supabase (analytics_events), aggregated server-side. Days use Asia/Dhaka.</p>
-          <LineChart title="Page views, last 30 days" points={d.daily.map((x) => ({ label: fmtDay(x.day), value: x.page_views }))} />
-        </div>
-        <div className="a-grid2">
-          <div className="a-panel"><LineChart title="Amazon Affiliate Clicks (outbound, last 30 days)" points={d.daily.map((x) => ({ label: fmtDay(x.day), value: x.amazon_clicks }))} color="#7BD8A4" />
-            <p className="hint">Clicks are not purchases or earnings. Confirmed sales appear only in Amazon Associates reports.</p></div>
-          <div className="a-panel"><BarList title="Traffic Sources (30 days)" rows={Object.entries(d.sources).map(([label, value]) => ({ label, value }))} /></div>
-          <div className="a-panel"><BarList title="Top Pages (30 days)" rows={d.top_pages.map((r) => ({ label: r.path, value: r.views }))} /></div>
-          <div className="a-panel"><BarList title="Most Viewed Books (30 days)" rows={bookRows(db, d.top_books)} /></div>
-          <div className="a-panel"><BarList title="Top Performing Articles (30 days)" rows={articleRows(db, d.top_articles)} /></div>
-          <div className="a-panel"><BarList title="Best Performing Categories (30 days)" rows={categoryRows(db, d.top_categories)} /></div>
-        </div>
-        <div className="a-panel">
-          <h2>Data Health</h2>
-          <p className="hint">Analytics system status: <strong style={{ color: '#7BD8A4' }}>OK</strong> · Total recorded events (all time): {a.total_events}</p>
-          <p style={{ color: '#A0A6B2', fontSize: 14, margin: '6px 0' }}>Last successful aggregation: {fmtStamp(d.last_aggregation_at)} · Rollup complete through: {d.rollup_through || '—'}</p>
-          <p style={{ color: '#A0A6B2', fontSize: 14, margin: '6px 0' }}>Last event recorded: {fmtStamp(d.last_event_at)} · Last successful retrieval: {fmtStamp(main.state.fetchedAt)}</p>
-          <p style={{ color: '#A0A6B2', fontSize: 14, margin: '6px 0' }}>Query errors: none · Tracking activation date: {activation || 'pending first tracked visit'}</p>
-          <label style={{ display: 'flex', gap: 10, alignItems: 'center', marginTop: 12, color: '#F5F5F5', fontSize: 14 }}>
-            <input type="checkbox" checked={excluded} onChange={(e) => { setAnalyticsExcluded(e.target.checked); setExcluded(e.target.checked); }} />
-            Exclude this browser from analytics (admin/internal traffic)
-          </label>
-        </div>
+          ),
+          'dash-clicks-chart': (t) => (
+            <div className="a-panel"><LineChart title={t} points={d.daily.map((x) => ({ label: fmtDay(x.day), value: x.amazon_clicks }))} color="#7BD8A4" />
+              <p className="hint">Clicks are not purchases or earnings. Confirmed sales appear only in Amazon Associates reports.</p></div>
+          ),
+          'dash-sources': (t) => <div className="a-panel"><BarList title={t} rows={Object.entries(d.sources).map(([label, value]) => ({ label, value }))} /></div>,
+          'dash-top-pages': (t) => <div className="a-panel"><BarList title={t} rows={d.top_pages.map((r) => ({ label: r.path, value: r.views }))} /></div>,
+          'dash-top-books': (t) => <div className="a-panel"><BarList title={t} rows={bookRows(db, d.top_books)} /></div>,
+          'dash-top-articles': (t) => <div className="a-panel"><BarList title={t} rows={articleRows(db, d.top_articles)} /></div>,
+          'dash-top-categories': (t) => <div className="a-panel"><BarList title={t} rows={categoryRows(db, d.top_categories)} /></div>,
+          'dash-data-health': (t) => (
+            <div className="a-panel">
+              <h2>{t}</h2>
+              <p className="hint">Analytics system status: <strong style={{ color: '#7BD8A4' }}>OK</strong> · Total recorded events (all time): {a.total_events}</p>
+              <p style={{ color: '#A0A6B2', fontSize: 14, margin: '6px 0' }}>Last successful aggregation: {fmtStamp(d.last_aggregation_at)} · Rollup complete through: {d.rollup_through || '—'}</p>
+              <p style={{ color: '#A0A6B2', fontSize: 14, margin: '6px 0' }}>Last event recorded: {fmtStamp(d.last_event_at)} · Last successful retrieval: {fmtStamp(fetchedAt)}</p>
+              <p style={{ color: '#A0A6B2', fontSize: 14, margin: '6px 0' }}>Query errors: none · Tracking activation date: {activation || 'pending first tracked visit'}</p>
+              <label style={{ display: 'flex', gap: 10, alignItems: 'center', marginTop: 12, color: '#F5F5F5', fontSize: 14 }}>
+                <input type="checkbox" checked={excluded} onChange={(e) => { setAnalyticsExcluded(e.target.checked); setExcluded(e.target.checked); }} />
+                Exclude this browser from analytics (admin/internal traffic)
+              </label>
+            </div>
+          ),
+        })}
       </>
     );
   };
 
+  const contentCard = (value: number) => (title: string) => (
+    <div className="a-card"><p className="label"><Globe size={15} /> {title}</p><p className="value">{value}</p></div>
+  );
+
   return (
     <>
+      {layout.toolbar}
       {renderAnalytics()}
       <div className="a-cards">
-        {contentCards.map(([label, value]) => (
-          <div className="a-card" key={label}><p className="label"><Globe size={15} /> {label}</p><p className="value">{value}</p></div>
-        ))}
+        {layout.renderGroup('dash-content', {
+          'dash-content-books': contentCard(db.books.length),
+          'dash-content-books-pub': contentCard(db.books.filter((b) => b.status === 'published').length),
+          'dash-content-articles': contentCard(db.articles.length),
+          'dash-content-articles-pub': contentCard(db.articles.filter((x) => x.status === 'published').length),
+          'dash-content-categories': contentCard(db.categories.length),
+          'dash-content-capybara': contentCard(db.capybaraProducts.length),
+        })}
       </div>
       <div className="a-grid2">
-        <div className="a-panel"><h2>Quick Actions</h2>
-          <div className="a-row" style={{ marginTop: 14 }}>
-            <button className="a-btn" onClick={() => go('books')}><Plus size={16} /> Add New Book</button>
-            <button className="a-btn" onClick={() => go('articles')}><PenLine size={16} /> Write New Article</button>
-            <button className="a-btn" onClick={() => go('capybara')}><ShoppingBag size={16} /> Add Capybara Product</button>
-          </div>
-          <h3 style={{ margin: '24px 0 10px' }}>Top Book Recommendations</h3>
-          {!db.books.some((b) => b.featured) && <p className="hint">No featured books yet. Mark a real book as Featured in Books Management and it will appear here.</p>}
-          {db.books.filter((b) => b.featured).map((b) => (
-            <p key={b.id} style={{ margin: '8px 0' }}>⭐ <Link href={`/books/${b.slug}`} target="_blank" style={{ color: '#B9A27A' }}>{b.title}</Link></p>
-          ))}
-        </div>
-        <div className="a-panel"><h2>Recent Activity</h2>
-          {db.activity.length ? db.activity.slice(0, 8).map((x) => (
-            <p key={x.id} style={{ color: '#A0A6B2', margin: '9px 0', fontSize: 14 }}>{new Date(x.date).toLocaleString()} — {x.text}</p>
-          )) : <p className="hint">No admin activity recorded yet. Actions you take here will appear in this log.</p>}
-          <h3 style={{ margin: '22px 0 10px' }}>Recent Published Articles</h3>
-          {db.articles.filter((x) => x.status === 'published').slice(0, 5).map((x) => (
-            <p key={x.id} style={{ margin: '8px 0' }}>📄 {x.title} <small style={{ color: '#A0A6B2' }}>({x.date})</small></p>
-          ))}
-        </div>
+        {layout.renderGroup('dash-side', {
+          'dash-quick-actions': (t) => (
+            <div className="a-panel"><h2>{t}</h2>
+              <div className="a-row" style={{ marginTop: 14 }}>
+                <button className="a-btn" onClick={() => go('books')}><Plus size={16} /> Add New Book</button>
+                <button className="a-btn" onClick={() => go('articles')}><PenLine size={16} /> Write New Article</button>
+                <button className="a-btn" onClick={() => go('capybara')}><ShoppingBag size={16} /> Add Capybara Product</button>
+              </div>
+              <h3 style={{ margin: '24px 0 10px' }}>Top Book Recommendations</h3>
+              {!db.books.some((b) => b.featured) && <p className="hint">No featured books yet. Mark a real book as Featured in Books Management and it will appear here.</p>}
+              {db.books.filter((b) => b.featured).map((b) => (
+                <p key={b.id} style={{ margin: '8px 0' }}>⭐ <Link href={`/books/${b.slug}`} target="_blank" style={{ color: '#B9A27A' }}>{b.title}</Link></p>
+              ))}
+            </div>
+          ),
+          'dash-recent-activity': (t) => (
+            <div className="a-panel"><h2>{t}</h2>
+              {db.activity.length ? db.activity.slice(0, 8).map((x) => (
+                <p key={x.id} style={{ color: '#A0A6B2', margin: '9px 0', fontSize: 14 }}>{new Date(x.date).toLocaleString()} — {x.text}</p>
+              )) : <p className="hint">No admin activity recorded yet. Actions you take here will appear in this log.</p>}
+              <h3 style={{ margin: '22px 0 10px' }}>Recent Published Articles</h3>
+              {db.articles.filter((x) => x.status === 'published').slice(0, 5).map((x) => (
+                <p key={x.id} style={{ margin: '8px 0' }}>📄 {x.title} <small style={{ color: '#A0A6B2' }}>({x.date})</small></p>
+              ))}
+            </div>
+          ),
+        })}
       </div>
     </>
   );
 }
 
-function Analytics({ db }: { db: DB }) {
+function Analytics({ db, update, notify }: { db: DB; update: (fn: (d: DB) => DB) => void; notify: (m: string) => void }) {
+  const layout = usePanelLayout(db, update, notify, ['an-cards', 'an-panels']);
   const [range, setRange] = useState('30');
   const [from, setFrom] = useState(''); const [to, setTo] = useState('');
   const today = dhakaToday();
@@ -226,30 +344,35 @@ function Analytics({ db }: { db: DB }) {
         </div>
         {invalid && <p className="hint" role="alert" style={{ color: '#E8A0A8' }}>Invalid date range: the From date is after the To date.</p>}
       </div>
+      {layout.toolbar}
       {invalid ? null : state.status === 'loading' ? <AnalyticsLoading />
         : state.status === 'error' ? <AnalyticsError message={state.message} timedOut={state.timedOut} retry={retry} />
         : (() => { const d = state.data; const measurable = Boolean(d.measurable_from) && effTo >= (d.tracking_activation_date || d.measurable_from || '');
           return (<>
           <div className="a-cards">
-            <div className="a-card"><p className="label"><Eye size={15} /> Page Views</p><p className="value">{d.page_views}</p><p style={{ color: '#A0A6B2', fontSize: 12, marginTop: 4 }}>{rangeLabel} · Asia/Dhaka</p></div>
-            <div className="a-card"><p className="label">Amazon Outbound Clicks</p><p className="value">{d.amazon_clicks}</p><p style={{ color: '#A0A6B2', fontSize: 12, marginTop: 4 }}>{rangeLabel} · Asia/Dhaka</p></div>
-            <div className="a-card"><p className="label">Total Analytics Events</p><p className="value">{d.total_events}</p><p style={{ color: '#A0A6B2', fontSize: 12, marginTop: 4 }}>{rangeLabel} · Asia/Dhaka</p></div>
-            <div className="a-card"><p className="label"><Users size={15} /> Unique Visitors</p><p className="value">{measurable ? d.unique_visitors : '—'}</p><p style={{ color: '#A0A6B2', fontSize: 12, marginTop: 4 }}>{measurable ? `${rangeLabel} · Asia/Dhaka` : 'Not measurable for this period'}</p></div>
-            <div className="a-card"><p className="label">Sessions</p><p className="value">{measurable ? d.sessions : '—'}</p><p style={{ color: '#A0A6B2', fontSize: 12, marginTop: 4 }}>{measurable ? `${rangeLabel} · Asia/Dhaka` : 'Not measurable for this period'}</p></div>
-            <div className="a-card"><p className="label">New / Returning</p><p className="value">{measurable ? `${d.new_visitors} / ${d.returning_visitors}` : '—'}</p><p style={{ color: '#A0A6B2', fontSize: 12, marginTop: 4 }}>{measurable ? `${rangeLabel} · Asia/Dhaka` : 'Not measurable for this period'}</p></div>
-            <div className="a-card"><p className="label">Page Views per Session</p><p className="value">{measurable ? (d.page_views_per_session ?? '—') : '—'}</p><p style={{ color: '#A0A6B2', fontSize: 12, marginTop: 4 }}>{measurable ? `${rangeLabel} · Asia/Dhaka` : 'Not measurable for this period'}</p></div>
+            {layout.renderGroup('an-cards', {
+              'an-pv': (t) => <div className="a-card"><p className="label"><Eye size={15} /> {t}</p><p className="value">{d.page_views}</p><p style={{ color: '#A0A6B2', fontSize: 12, marginTop: 4 }}>{rangeLabel} · Asia/Dhaka</p></div>,
+              'an-clicks': (t) => <div className="a-card"><p className="label">{t}</p><p className="value">{d.amazon_clicks}</p><p style={{ color: '#A0A6B2', fontSize: 12, marginTop: 4 }}>{rangeLabel} · Asia/Dhaka</p></div>,
+              'an-events': (t) => <div className="a-card"><p className="label">{t}</p><p className="value">{d.total_events}</p><p style={{ color: '#A0A6B2', fontSize: 12, marginTop: 4 }}>{rangeLabel} · Asia/Dhaka</p></div>,
+              'an-unique': (t) => <div className="a-card"><p className="label"><Users size={15} /> {t}</p><p className="value">{measurable ? d.unique_visitors : '—'}</p><p style={{ color: '#A0A6B2', fontSize: 12, marginTop: 4 }}>{measurable ? `${rangeLabel} · Asia/Dhaka` : 'Not measurable for this period'}</p></div>,
+              'an-sessions': (t) => <div className="a-card"><p className="label">{t}</p><p className="value">{measurable ? d.sessions : '—'}</p><p style={{ color: '#A0A6B2', fontSize: 12, marginTop: 4 }}>{measurable ? `${rangeLabel} · Asia/Dhaka` : 'Not measurable for this period'}</p></div>,
+              'an-new-returning': (t) => <div className="a-card"><p className="label">{t}</p><p className="value">{measurable ? `${d.new_visitors} / ${d.returning_visitors}` : '—'}</p><p style={{ color: '#A0A6B2', fontSize: 12, marginTop: 4 }}>{measurable ? `${rangeLabel} · Asia/Dhaka` : 'Not measurable for this period'}</p></div>,
+              'an-pv-per-session': (t) => <div className="a-card"><p className="label">{t}</p><p className="value">{measurable ? (d.page_views_per_session ?? '—') : '—'}</p><p style={{ color: '#A0A6B2', fontSize: 12, marginTop: 4 }}>{measurable ? `${rangeLabel} · Asia/Dhaka` : 'Not measurable for this period'}</p></div>,
+            })}
           </div>
           {!measurable && <div className="a-panel"><p className="hint">{NOT_MEASURABLE_TEXT}{d.measurable_from ? ` Unique tracking began ${d.tracking_activation_date || d.measurable_from}.` : ''}</p></div>}
           <div className="a-grid2">
-            <div className="a-panel"><LineChart title="Traffic Growth (page views)" points={d.daily.map((x) => ({ label: fmtDay(x.day), value: x.page_views }))} /></div>
-            <div className="a-panel"><LineChart title="Outbound Click Trends" points={d.daily.map((x) => ({ label: fmtDay(x.day), value: x.amazon_clicks }))} color="#7BD8A4" /></div>
-            <div className="a-panel"><BarList title="Traffic Sources" rows={Object.entries(d.sources).map(([label, value]) => ({ label, value }))} /></div>
-            <div className="a-panel"><BarList title="Top Pages" rows={d.top_pages.map((r) => ({ label: r.path, value: r.views }))} /></div>
-            <div className="a-panel"><BarList title="Top Articles" rows={articleRows(db, d.top_articles)} /></div>
-            <div className="a-panel"><BarList title="Top Books" rows={bookRows(db, d.top_books)} /></div>
-            <div className="a-panel"><BarList title="Best Performing Categories" rows={categoryRows(db, d.top_categories)} /></div>
-            <div className="a-panel"><h3 style={{ marginBottom: 12 }}>Device / Browser / Country</h3>
-              <p className="hint">NOT AVAILABLE — this analytics system deliberately does not store IP addresses, user-agent strings, or location data, so device, browser, and country statistics cannot be reported honestly.</p></div>
+            {layout.renderGroup('an-panels', {
+              'an-traffic-chart': (t) => <div className="a-panel"><LineChart title={t} points={d.daily.map((x) => ({ label: fmtDay(x.day), value: x.page_views }))} /></div>,
+              'an-clicks-chart': (t) => <div className="a-panel"><LineChart title={t} points={d.daily.map((x) => ({ label: fmtDay(x.day), value: x.amazon_clicks }))} color="#7BD8A4" /></div>,
+              'an-sources': (t) => <div className="a-panel"><BarList title={t} rows={Object.entries(d.sources).map(([label, value]) => ({ label, value }))} /></div>,
+              'an-top-pages': (t) => <div className="a-panel"><BarList title={t} rows={d.top_pages.map((r) => ({ label: r.path, value: r.views }))} /></div>,
+              'an-top-articles': (t) => <div className="a-panel"><BarList title={t} rows={articleRows(db, d.top_articles)} /></div>,
+              'an-top-books': (t) => <div className="a-panel"><BarList title={t} rows={bookRows(db, d.top_books)} /></div>,
+              'an-top-categories': (t) => <div className="a-panel"><BarList title={t} rows={categoryRows(db, d.top_categories)} /></div>,
+              'an-device-note': (t) => <div className="a-panel"><h3 style={{ marginBottom: 12 }}>{t}</h3>
+                <p className="hint">NOT AVAILABLE — this analytics system deliberately does not store IP addresses, user-agent strings, or location data, so device, browser, and country statistics cannot be reported honestly.</p></div>,
+            })}
           </div>
         </>); })()}
     </>
@@ -440,14 +563,14 @@ export default function AdminPage() {
         </p>
         {meta.syncError && <p className="a-msg err" role="alert">{meta.syncError}</p>}
         {notice && <p className="a-msg ok" role="status">{notice}</p>}
-        {section === 'dashboard' && <Dashboard db={db} go={setSection} />}
+        {section === 'dashboard' && <Dashboard db={db} go={setSection} update={update} notify={notify} />}
         {section === 'books' && <BooksSection {...props} />}
         {section === 'categories' && <CategoriesSection {...props} />}
         {section === 'articles' && <ArticlesSection {...props} />}
         {section === 'capybara' && <CapybaraSection {...props} />}
         {section === 'seo' && <SeoSection {...props} />}
         {section === 'media' && <MediaSection {...props} />}
-        {section === 'analytics' && <Analytics db={db} />}
+        {section === 'analytics' && <Analytics db={db} update={update} notify={notify} />}
         {section === 'appearance' && <AppearanceSection {...props} />}
         {section === 'users' && <UsersSection {...props} />}
         {section === 'settings' && <SettingsSection {...props} />}

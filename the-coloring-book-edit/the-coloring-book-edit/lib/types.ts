@@ -30,6 +30,7 @@ export interface DB {
   /** Capybara Collection products (lib/capybara-products.ts). The old
    *  T-Shirts/Hoodies/Supplies sections were removed 2026-12-12. */
   capybaraProducts: CapybaraProduct[];
+  dashboardPanels: import('./dashboard-panels').PanelConfig[];
   pins: Pin[]; boards: string[]; media: MediaFile[]; subscribers: Subscriber[]; feedback: Feedback[];
   users: AdminUser[]; events: AnalyticsEvent[]; activity: { id: string; text: string; date: string }[];
   settings: Record<string, string>; appearance: Record<string, string>; seo: Record<string, string>;

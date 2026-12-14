@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { DISCLOSURE } from '@/lib/seed';
-import { fetchPublicContent } from '@/lib/data';
+import { fetchPublicContent, segmentDegraded } from '@/lib/data';
 import { hiddenCategorySlugs } from '@/lib/types';
 import { categoryDescription } from '@/lib/seo';
 
@@ -19,8 +19,20 @@ export async function generateMetadata({ params }: { params: { slug: string } })
     openGraph: { title: c.seoTitle, description: categoryDescription(c), type: 'website' } };
 }
 export default async function CategoryPage({ params }: { params: { slug: string } }) {
-  const { books, categories, settings } = await fetchPublicContent();
-  const c = categories.find((x) => x.slug === params.slug);
+  let { books, categories, settings } = await fetchPublicContent();
+  let c = categories.find((x) => x.slug === params.slug);
+  if (!c) {
+    // Same just-published protection as book pages: refetch fresh
+    // once before declaring the category missing.
+    ({ books, categories, settings } = await fetchPublicContent({ fresh: true }));
+    c = categories.find((x) => x.slug === params.slug);
+  }
+  // Last-Good Cache (2026-12-13): while the categories segment is
+  // degraded, a missing category is a timeout artifact, not a
+  // deletion — throw so ISR preserves the previous good category
+  // page instead of caching a 404/empty shelf (QA finding: all 5
+  // category pages stuck empty during DB distress).
+  if (!c && segmentDegraded('categories')) throw new Error('category lookup degraded: categories segment unavailable');
   if (!c || hiddenCategorySlugs(settings).includes(c.slug)) notFound();
   const list = books.filter((b) => b.categorySlug === c.slug && b.status === 'published');
   return (

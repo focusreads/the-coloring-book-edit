@@ -302,7 +302,7 @@ export function seedDB(): DB {
     books: JSON.parse(JSON.stringify(books)),
     categories: JSON.parse(JSON.stringify(categories)),
     articles: JSON.parse(JSON.stringify(articles)),
-    affiliateLinks: [], pins: [], capybaraProducts: [],
+    affiliateLinks: [], pins: [], capybaraProducts: [], dashboardPanels: [],
     boards: [],
     media: [], subscribers: [], feedback: [], users: [], events: [], activity: [],
     settings: {

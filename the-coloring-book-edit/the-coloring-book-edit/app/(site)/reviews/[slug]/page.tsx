@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { DISCLOSURE } from '@/lib/seed';
-import { fetchPublicContent } from '@/lib/data';
+import { fetchPublicContent, segmentDegraded } from '@/lib/data';
 
 export const revalidate = 300; // ISR: CDN-cached HTML, refreshed in background (perf fix 2026-12-12)
 // Empty params + dynamicParams (default) = generate each slug on first
@@ -21,8 +21,17 @@ export async function generateMetadata({ params }: { params: { slug: string } })
     openGraph: { title: a.pinTitle || a.title, description: a.pinDescription || a.excerpt, type: 'article' } };
 }
 export default async function ReviewPage({ params }: { params: { slug: string } }) {
-  const { articles, books } = await fetchPublicContent();
-  const a = articles.filter((x) => x.kind === 'review' && x.status === 'published').find((x) => x.slug === params.slug);
+  let { articles, books } = await fetchPublicContent();
+  let a = articles.filter((x) => x.kind === 'review' && x.status === 'published').find((x) => x.slug === params.slug);
+  if (!a) {
+    ({ articles, books } = await fetchPublicContent({ fresh: true }));
+    a = articles.filter((x) => x.kind === 'review' && x.status === 'published').find((x) => x.slug === params.slug);
+  }
+  // Last-Good Cache (2026-12-13): a reviews-segment timeout must
+  // never 404 an existing review — throw so ISR preserves the
+  // previous good page.
+  if (!a && (segmentDegraded('reviews') || segmentDegraded('articles')))
+    throw new Error('review lookup degraded: reviews segment unavailable');
   if (!a) notFound();
   const book = books.find((b) => b.slug === a.bookSlug);
   return (

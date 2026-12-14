@@ -3,7 +3,7 @@ import { serializeJsonLd } from '@/lib/safe';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { DISCLOSURE } from '@/lib/seed';
-import { fetchArticleContent, fetchPublicContent } from '@/lib/data';
+import { fetchArticleContent, fetchPublicContent, segmentDegraded } from '@/lib/data';
 import { articleSeo, siteBase } from '@/lib/seo';
 
 export const revalidate = 300; // ISR: CDN-cached HTML, refreshed in background (perf fix 2026-12-12)
@@ -91,6 +91,10 @@ export default async function ArticlePage({ params }: { params: { slug: string }
     ({ articles, books, settings } = await fetchPublicContent({ fresh: true }));
     a = articles.filter((x) => x.kind === 'article' && x.status === 'published').find((x) => x.slug === params.slug);
   }
+  // Last-Good Cache (2026-12-13): never 404 an existing article
+  // because the articles segment timed out — throw so ISR keeps
+  // the previous good page (same protection as book pages).
+  if (!a && segmentDegraded('articles')) throw new Error('article lookup degraded: articles segment unavailable');
   if (!a) notFound();
   // The public list fetch is light (no article bodies), so load this
   // article's body with one small query. Seed-only articles already

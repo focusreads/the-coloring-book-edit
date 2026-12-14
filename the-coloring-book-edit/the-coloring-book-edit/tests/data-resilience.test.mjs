@@ -15,6 +15,10 @@ import {
   categorizeError,
   formatQueryFailureLog,
   sanitizeMessage,
+  withRetry,
+  createLastGoodRegistry,
+  segmentWithLastGood,
+  formatSegmentLog,
 } from '../lib/data-resilience.mjs';
 
 const ok = (data) => async () => ({ data, error: null });
@@ -145,4 +149,82 @@ test('sitemap-style segments: one failure keeps the other URL groups', async () 
   const groups = [cats, books, arts].filter((r) => !r.failed).flatMap((r) => r.data);
   assert.deepEqual(groups.map((g) => g.slug), ['floral', 'guide']);
   assert.equal(books.failed, true);
+});
+
+/* ---------------- Last-Good Cache (2026-12-13) ---------------- */
+
+test('AbortError categorizes as timeout', () => {
+  const abort = new Error('The operation was aborted');
+  abort.name = 'AbortError';
+  assert.equal(categorizeError(abort), 'timeout');
+  assert.equal(categorizeError({ message: 'AbortError: signal aborted' }), 'timeout');
+});
+
+test('withRetry passes an AbortSignal and aborts it on timeout', async () => {
+  let seenSignal = null;
+  const hang = (signal) => { seenSignal = signal; return new Promise(() => {}); };
+  const r = await withRetry(hang, 1, 30);
+  assert.equal(categorizeError(r.error), 'timeout');
+  assert.ok(seenSignal instanceof AbortSignal);
+  assert.equal(seenSignal.aborted, true);
+});
+
+test('registry: older fetch start cannot overwrite a newer success', () => {
+  const reg = createLastGoodRegistry();
+  assert.equal(reg.record('books', [{ slug: 'new' }], 2000), true);
+  assert.equal(reg.record('books', [{ slug: 'old' }], 1000), false);
+  assert.deepEqual(reg.get('books').data, [{ slug: 'new' }]);
+  assert.equal(reg.record('books', [{ slug: 'newer' }], 3000), true);
+  assert.deepEqual(reg.get('books').data, [{ slug: 'newer' }]);
+  assert.ok(reg.get('books').seq > 1);
+});
+
+test('asymmetric failure: books down serves last-good, articles refresh', async () => {
+  const reg = createLastGoodRegistry();
+  const warm = await segmentWithLastGood(reg, 'books', 'base', ok([{ slug: 'b1' }]), [], { attempts: 1 });
+  assert.equal(warm.source, 'db');
+  const [books, arts] = await Promise.all([
+    segmentWithLastGood(reg, 'books', 'base', fail(TIMEOUT), [], { attempts: 1 }),
+    segmentWithLastGood(reg, 'articles', 'base', ok([{ slug: 'a2' }]), [], { attempts: 1 }),
+  ]);
+  assert.equal(books.failed, true);
+  assert.equal(books.source, 'last-good');
+  assert.deepEqual(books.data, [{ slug: 'b1' }]);
+  assert.equal(arts.failed, false);
+  assert.deepEqual(arts.data, [{ slug: 'a2' }]);
+});
+
+test('poisoning guard: failed cycle never overwrites the last-good copy', async () => {
+  const reg = createLastGoodRegistry();
+  await segmentWithLastGood(reg, 'books', 'base', ok([{ slug: 'b1' }, { slug: 'b2' }]), [], { attempts: 1 });
+  const before = reg.get('books');
+  await segmentWithLastGood(reg, 'books', 'base', fail(TIMEOUT), [], { attempts: 1 });
+  await segmentWithLastGood(reg, 'books', 'base', fail(TIMEOUT), [], { attempts: 1 });
+  assert.equal(reg.get('books'), before);
+  assert.deepEqual(reg.get('books').data, [{ slug: 'b1' }, { slug: 'b2' }]);
+});
+
+test('failure with no last-good reports source none (render guard input)', async () => {
+  const reg = createLastGoodRegistry();
+  const r = await segmentWithLastGood(reg, 'books', 'base', fail(TIMEOUT), [], { attempts: 1 });
+  assert.equal(r.failed, true);
+  assert.equal(r.source, 'none');
+  assert.equal(r.cacheAgeMs, null);
+});
+
+test('genuine empty success replaces last-good (no fake data substituted)', async () => {
+  const reg = createLastGoodRegistry();
+  await segmentWithLastGood(reg, 'books', 'base', ok([{ slug: 'b1' }]), [], { attempts: 1 });
+  const r = await segmentWithLastGood(reg, 'books', 'base', ok([]), [], { attempts: 1 });
+  assert.equal(r.failed, false);
+  assert.deepEqual(r.data, []);
+  assert.deepEqual(reg.get('books').data, []);
+});
+
+test('segment log line carries status, source and cache age', () => {
+  const line = formatSegmentLog({
+    segment: 'books', status: 'fallback', source: 'last-good', cacheAgeMs: 412_000,
+    route: 'base', ts: '2026-12-13T14:50:00.000Z',
+  });
+  assert.match(line, /^\[data\] segment=books status=fallback source=last-good cache_age_s=412 route=base ts=2026-12-13T14:50:00\.000Z$/);
 });

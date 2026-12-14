@@ -132,6 +132,22 @@ export function useDB(): [DB, (updater: (db: DB) => DB) => void, DBMeta] {
       setMeta((m) => ({ ...m, syncing: true }));
       try {
         await syncDiff(prev, next);
+        // Last-Good Cache (2026-12-13): public pages read books/
+        // articles from the tagged Data Cache (900 s); invalidate
+        // the tags right after a successful save so the edit is
+        // visible on the next visitor request instead of after the
+        // TTL. Fire-and-forget with the admin's own access token —
+        // a failed invalidation never fails the save (TTL fallback).
+        try {
+          await fetch('/api/revalidate', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${data.session.access_token}`,
+            },
+            body: JSON.stringify({ tags: ['books', 'articles', 'settings', 'categories', 'reviews'] }),
+          });
+        } catch { /* TTL invalidation still applies */ }
         remoteCache = null;
         if (version.current === myVersion) {
           const fresh = await loadRemote();

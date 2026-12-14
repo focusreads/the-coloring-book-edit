@@ -5,10 +5,14 @@ import {
   AdminUser, AnalyticsEvent, Feedback,
 } from './types';
 import { parseCapybaraProducts } from './capybara-products';
+import { parseDashboardPanels } from './dashboard-panels';
 // Production-stability primitives (2026-12-13): structured failure
 // logging + safeSegment() per-query isolation. Plain ESM so the same
 // code is exercised by `npm test` (tests/data-resilience.test.mjs).
-import { safeSegment, logQueryFailure } from './data-resilience.mjs';
+// Last-Good Cache (2026-12-13): per-segment last-good registry +
+// segmentWithLastGood() so a failed segment serves its own last
+// successful snapshot and can never poison the fallback.
+import { safeSegment, logQueryFailure, createLastGoodRegistry, segmentWithLastGood, logSegmentStatus } from './data-resilience.mjs';
 
 /**
  * Supabase data layer.
@@ -149,6 +153,8 @@ function applySettings(db: DB, rows: Row[]) {
       productValues[r.key] = r.value;
   }
   db.capybaraProducts = parseCapybaraProducts(productValues);
+  const panelsRow = rows.find((r) => r.key === 'dashboardPanels');
+  db.dashboardPanels = parseDashboardPanels(panelsRow?.value);
 }
 
 /* ---------------- public fetch (server + client) ----------------
@@ -184,7 +190,47 @@ const PRODUCT_SETTING_KEYS = ['capybaraProducts', 'hoodies', 'supplies'];
 type PublicVariant = 'base' | 'products';
 const publicCaches: Record<PublicVariant, { at: number; db: DB } | null> = { base: null, products: null };
 const publicInflight: Record<PublicVariant, Promise<DB> | null> = { base: null, products: null };
-const PUBLIC_TTL_MS = 300_000;
+// Last-Good Cache (2026-12-13): in-module TTL reuse removed
+// (300 s → 0). A page rendered from a TTL hit executes no tagged
+// fetches, so its ISR route entry carries no tags and
+// /api/revalidate cannot refresh it promptly (preview finding:
+// homepage lagged behind category/book pages after recovery, at
+// both 300 s and 60 s TTL, because the regeneration landed
+// inside the TTL window). With no TTL reuse every render runs
+// the segment fetches — absorbed by the 900 s tagged Data Cache
+// (no extra database load; inflight dedupe still collapses
+// parallel metadata+page calls) — so route entries always carry
+// tags and admin edits surface on the next request. The stored
+// copy remains as the stale fallback for degraded cycles.
+const PUBLIC_TTL_MS = 0;
+
+// Last-Good Cache (2026-12-13): one per-segment registry shared by
+// both public variants on this instance. Each segment keeps its own
+// last successful snapshot; failed segments serve that snapshot and
+// never overwrite it. The durable cross-instance layer is the
+// tagged Next.js Data Cache in lib/supabase.ts (books/articles
+// 900 s), which also warms this registry after cold starts.
+const lastGood = createLastGoodRegistry();
+
+/** Segment freshness snapshot for observability (admin card / logs). */
+export function contentFreshness(): Record<string, { startedAt: number; seq: number; ageMs: number | null }> {
+  const snap = lastGood.snapshot();
+  const out: Record<string, { startedAt: number; seq: number; ageMs: number | null }> = {};
+  for (const [name, entry] of Object.entries(snap)) out[name] = { ...entry, ageMs: lastGood.ageMs(name) };
+  return out;
+}
+
+// Last completed cycle's per-segment outcome (Last-Good Cache,
+// 2026-12-13). Detail pages consult this before declaring 404: a
+// missing book/category/article while its segment is degraded
+// (failed this cycle, even if last-good data was served) must
+// throw — preserving the previous good page / a retryable error —
+// never produce or cache a false 404 for existing content.
+const lastCycleStatus: Record<string, { failed: boolean; source: string; at: number }> = {};
+
+export function segmentDegraded(name: string): boolean {
+  return Boolean(lastCycleStatus[name]?.failed);
+}
 
 export async function fetchPublicContent(opts?: { products?: boolean; fresh?: boolean }): Promise<DB> {
   const variant: PublicVariant = opts?.products ? 'products' : 'base';
@@ -195,7 +241,18 @@ export async function fetchPublicContent(opts?: { products?: boolean; fresh?: bo
   if (!opts?.fresh && cached && Date.now() - cached.at < PUBLIC_TTL_MS) return cached.db;
   if (publicInflight[variant]) return publicInflight[variant]!;
   publicInflight[variant] = fetchPublicContentUncached(variant)
-    .then((db) => { publicCaches[variant] = { at: Date.now(), db }; return db; })
+    .then(({ db, complete }) => {
+      // Last-Good Cache quality guard (2026-12-13): only a cycle in
+      // which every segment succeeded earns a fresh TTL timestamp.
+      // A degraded cycle (some segment served from last-good) is
+      // stored with at=0: it remains available as the stale
+      // fallback, but the next request retries the database
+      // immediately instead of serving the degraded copy for
+      // another 300 s. Per-segment copies live in the registry, so
+      // a partial result can no longer poison the fallback.
+      publicCaches[variant] = { at: complete ? Date.now() : 0, db };
+      return db;
+    })
     .catch((e) => {
       // Reliability v2 2026-12-12: a degraded fetch must never replace a
       // good page with an empty/404 one. With stale data, serve stale;
@@ -223,9 +280,9 @@ export async function fetchPublicContent(opts?: { products?: boolean; fresh?: bo
 export async function fetchArticleContent(slug: string): Promise<string | null> {
   const sb = getSupabase();
   if (!sb) return null;
-  const r = await safeSegment('article-content', 'article', () => sb.from('articles')
+  const r = await safeSegment('article-content', 'article', (signal) => sb.from('articles')
     .select('content,featured_image_url')
-    .eq('slug', slug).eq('status', 'published').maybeSingle(), null);
+    .eq('slug', slug).eq('status', 'published').abortSignal(signal).maybeSingle(), null);
   if (r.failed) throw new Error('article content fetch degraded: supabase query timeout');
   if (!r.data) return null;
   const content = s((r.data as Row).content);
@@ -299,7 +356,7 @@ export async function fetchSitemapEntries(): Promise<SitemapEntry[]> {
     : {};
   const segment = async (
     name: string,
-    run: () => PromiseLike<{ data: unknown; error: unknown }>,
+    run: (signal: AbortSignal) => PromiseLike<{ data: unknown; error: unknown }>,
     toPath: (slug: string) => string,
     skipDemo = false,
   ): Promise<SitemapEntry[] | null> => {
@@ -310,10 +367,10 @@ export async function fetchSitemapEntries(): Promise<SitemapEntry[]> {
       .map((row) => ({ path: toPath(s(row.slug)), lastModified: sitemapDate(row) }));
   };
   const [cats, books, arts, revs] = await Promise.all([
-    segment('sitemap:categories', () => sb.from('categories').select('slug,updated_at,created_at'), (slug) => `/category/${slug}`),
-    segment('sitemap:books', () => sb.from('books').select('slug,updated_at,created_at,is_demo').eq('status', 'published'), (slug) => `/books/${slug}`, true),
-    segment('sitemap:articles', () => sb.from('articles').select('slug,updated_at,created_at').eq('status', 'published'), (slug) => `/articles/${slug}`),
-    segment('sitemap:reviews', () => sb.from('book_reviews').select('slug,updated_at,created_at').eq('status', 'published'), (slug) => `/reviews/${slug}`),
+    segment('sitemap:categories', (signal) => sb.from('categories').select('slug,updated_at,created_at').abortSignal(signal), (slug) => `/category/${slug}`),
+    segment('sitemap:books', (signal) => sb.from('books').select('slug,updated_at,created_at,is_demo').eq('status', 'published').abortSignal(signal), (slug) => `/books/${slug}`, true),
+    segment('sitemap:articles', (signal) => sb.from('articles').select('slug,updated_at,created_at').eq('status', 'published').abortSignal(signal), (slug) => `/articles/${slug}`),
+    segment('sitemap:reviews', (signal) => sb.from('book_reviews').select('slug,updated_at,created_at').eq('status', 'published').abortSignal(signal), (slug) => `/reviews/${slug}`),
   ]);
   const parts = [cats, books, arts, revs];
   // Total failure: seed-static entries keep the sitemap valid.
@@ -330,7 +387,7 @@ export async function fetchSitemapEntries(): Promise<SitemapEntry[]> {
  * safeSegment() (lib/data-resilience.mjs) — failures are logged with a
  * category and degrade only their own segment, never the whole page. */
 
-async function fetchPublicContentUncached(variant: PublicVariant): Promise<DB> {
+async function fetchPublicContentUncached(variant: PublicVariant): Promise<{ db: DB; complete: boolean }> {
   const seed = seedDB();
   // Build-time real-data fetch (2026-12-13): the build used to return
   // seed immediately, so every deploy started from empty HTML and
@@ -350,7 +407,7 @@ async function fetchPublicContentUncached(variant: PublicVariant): Promise<DB> {
   if (!sb) {
     if (process.env.NODE_ENV === 'production')
       logQueryFailure({ query: 'supabase-client', route: variant, error: { code: 'CONFIG', message: 'Supabase env vars missing' } });
-    return seed;
+    return { db: seed, complete: false };
   }
   const stale = publicCaches[variant]?.db;
   try {
@@ -358,18 +415,35 @@ async function fetchPublicContentUncached(variant: PublicVariant): Promise<DB> {
     // JSON with base64 artwork) are fetched one key at a time so a single
     // slow row cannot time out the whole settings query and blank the
     // product pages (observed 2026-12-12 on /t-shirts/women).
-    const settingsBaseRun = () => sb.from('site_settings').select(PUBLIC_COLUMNS.settings)
-      .eq('is_secret', false).not('key', 'in', `(${PRODUCT_SETTING_KEYS.join(',')})`);
+    const settingsBaseRun = (signal: AbortSignal) => sb.from('site_settings').select(PUBLIC_COLUMNS.settings)
+      .eq('is_secret', false).not('key', 'in', `(${PRODUCT_SETTING_KEYS.join(',')})`).abortSignal(signal);
+    // Last-Good Cache preview hooks (2026-12-13), OFF unless the
+    // env vars are set (never set in production): simulate a books
+    // segment database failure/slowness so the last-good + render
+    // guard behavior can be proven end-to-end. FAIL returns a
+    // statement-timeout error without touching the network (also
+    // bypasses the Data Cache, exercising the guard); DELAY_MS
+    // stalls the real query past the attempt cap (exercising
+    // abort + Data Cache stale serving).
+    const booksRun = (signal: AbortSignal) => {
+      if (process.env.TCBE_SIMULATE_BOOKS_FAIL === '1')
+        return Promise.resolve({ data: null, error: { code: '57014', message: 'simulated statement timeout (TCBE_SIMULATE_BOOKS_FAIL)' } });
+      const q = sb.from('books').select(PUBLIC_COLUMNS.books).eq('status', 'published')
+        .order('created_at', { ascending: false }).abortSignal(signal);
+      const delayMs = Number(process.env.TCBE_SIMULATE_BOOKS_DELAY_MS || 0);
+      if (delayMs > 0) return (async () => { await new Promise((r) => setTimeout(r, delayMs)); return q; })();
+      return q;
+    };
     const [cats, books, settingsBase] = await Promise.all([
-      safeSegment('categories', variant, () => sb.from('categories').select(PUBLIC_COLUMNS.categories).order('created_at'), [] as Row[], isBuild ? buildOpts : {}),
-      // 3 attempts for the two core content queries (2026-12-13):
-      // first ISR regeneration after a deploy has no stale copy, so
-      // one extra attempt materially raises its success rate. At
-      // build time the tight build caps apply instead.
-      safeSegment('books', variant, () => sb.from('books').select(PUBLIC_COLUMNS.books).eq('status', 'published').order('created_at', { ascending: false }), [] as Row[], isBuild ? buildOpts : { attempts: 3 }),
-      safeSegment('settings-base', variant, settingsBaseRun, [] as Row[], isBuild ? buildOpts : {}),
+      segmentWithLastGood(lastGood, 'categories', variant, (signal) => sb.from('categories').select(PUBLIC_COLUMNS.categories).order('created_at').abortSignal(signal), [] as Row[], isBuild ? buildOpts : {}),
+      // Last-Good Cache (2026-12-13): core attempts 3 → 2 with
+      // abort-on-timeout (no zombie queries) + jittered backoff.
+      // The last-good layers, not extra retries, now carry a
+      // distressed regeneration. Build caps unchanged.
+      segmentWithLastGood(lastGood, 'books', variant, booksRun, [] as Row[], isBuild ? buildOpts : { attempts: 2 }),
+      segmentWithLastGood(lastGood, 'settings-base', variant, settingsBaseRun, [] as Row[], isBuild ? buildOpts : {}),
     ]);
-    let settings: { data: Row[] | null; error: unknown } = { data: settingsBase.data, error: settingsBase.failed ? settingsBase.error : null };
+    let settings: { data: Row[] | null; error: unknown } = { data: settingsBase.data, error: settingsBase.failed && settingsBase.source === 'none' ? settingsBase.error : null };
     let capybaraRowFailed = false;
     let capybaraRowArrived = false;
     if (variant === 'products') {
@@ -380,9 +454,11 @@ async function fetchPublicContentUncached(variant: PublicVariant): Promise<DB> {
       // pressure, 2026-12-12). The capybaraProducts row carries MBs of
       // base64 artwork, so it gets a longer per-attempt cap (10s).
       const productResults = await Promise.all(PRODUCT_SETTING_KEYS.map((key) =>
-        safeSegment(`settings:${key}`, variant, () => sb.from('site_settings').select(PUBLIC_COLUMNS.settings).eq('key', key).maybeSingle(), null as Row | null, isBuild ? buildOpts : { attempts: 3, timeoutMs: 10000 })));
+        segmentWithLastGood(lastGood, `settings:${key}`, variant, (signal) => sb.from('site_settings').select(PUBLIC_COLUMNS.settings).eq('key', key).abortSignal(signal).maybeSingle(), null as Row | null, isBuild ? buildOpts : { attempts: 2, timeoutMs: 10000 })));
       productResults.forEach((r, i) => {
-        if (r.failed) {
+        // A row served from last-good counts as arrived (2026-12-13):
+        // only a failure with no copy anywhere is degradation.
+        if (r.failed && r.source === 'none') {
           productError = r.error;
           if (PRODUCT_SETTING_KEYS[i] === 'capybaraProducts') capybaraRowFailed = true;
         } else if (r.data) productRows.push(r.data as Row);
@@ -402,59 +478,116 @@ async function fetchPublicContentUncached(variant: PublicVariant): Promise<DB> {
       };
     }
     const [arts, revs, bookImgs, artImgs, revImgs] = await Promise.all([
-      safeSegment('articles', variant, () => sb.from('articles').select(PUBLIC_COLUMNS.articles).eq('status', 'published').order('created_at', { ascending: false }), [] as Row[], isBuild ? buildOpts : { attempts: 3 }),
-      safeSegment('reviews', variant, () => sb.from('book_reviews').select(PUBLIC_COLUMNS.reviews).eq('status', 'published').order('created_at', { ascending: false }), [] as Row[], isBuild ? buildOpts : {}),
+      segmentWithLastGood(lastGood, 'articles', variant, (signal) => sb.from('articles').select(PUBLIC_COLUMNS.articles).eq('status', 'published').order('created_at', { ascending: false }).abortSignal(signal), [] as Row[], isBuild ? buildOpts : { attempts: 2 }),
+      segmentWithLastGood(lastGood, 'reviews', variant, (signal) => sb.from('book_reviews').select(PUBLIC_COLUMNS.reviews).eq('status', 'published').order('created_at', { ascending: false }).abortSignal(signal), [] as Row[], isBuild ? buildOpts : {}),
       // Which rows have artwork (slug only — fast, no base64 transfer).
-      safeSegment('book-images', variant, () => sb.from('books').select('slug').eq('status', 'published').not('cover_url', 'is', null).neq('cover_url', ''), [] as Row[], isBuild ? buildOpts : {}),
-      safeSegment('article-images', variant, () => sb.from('articles').select('slug').eq('status', 'published').not('featured_image_url', 'is', null).neq('featured_image_url', ''), [] as Row[], isBuild ? buildOpts : {}),
-      safeSegment('review-images', variant, () => sb.from('book_reviews').select('slug').eq('status', 'published').not('featured_image_url', 'is', null).neq('featured_image_url', ''), [] as Row[], isBuild ? buildOpts : {}),
+      segmentWithLastGood(lastGood, 'book-images', variant, (signal) => sb.from('books').select('slug').eq('status', 'published').not('cover_url', 'is', null).neq('cover_url', '').abortSignal(signal), [] as Row[], isBuild ? buildOpts : {}),
+      segmentWithLastGood(lastGood, 'article-images', variant, (signal) => sb.from('articles').select('slug').eq('status', 'published').not('featured_image_url', 'is', null).neq('featured_image_url', '').abortSignal(signal), [] as Row[], isBuild ? buildOpts : {}),
+      segmentWithLastGood(lastGood, 'review-images', variant, (signal) => sb.from('book_reviews').select('slug').eq('status', 'published').not('featured_image_url', 'is', null).neq('featured_image_url', '').abortSignal(signal), [] as Row[], isBuild ? buildOpts : {}),
     ]);
+    // Record this cycle's segment outcomes for detail-page 404
+    // protection (segmentDegraded) before any return path below.
+    for (const [name, r] of [['books', books], ['articles', arts], ['categories', cats], ['reviews', revs]] as const)
+      lastCycleStatus[name] = { failed: r.failed, source: r.source, at: Date.now() };
     // Partial serving (2026-12-13): build the DB from whatever
     // queries succeeded. The old rule threw whenever categories,
     // books, OR settings errored; on a fresh post-deploy instance
     // (no stale copy) that pinned ISR to the empty build-time seed
     // page for many minutes while regeneration kept failing.
-    // Now the render fails (stale copy, else throw so ISR keeps the
-    // last good page) ONLY when it would be materially empty:
-    // both core content sources (books AND articles) are down, or
-    // the products variant lost its capybaraProducts row (an empty
-    // Capybara shelf must never be cached). Every other failure
-    // degrades per-segment below and refills next ISR cycle.
-    const coreDown = Boolean(books.failed && arts.failed);
-    const productsDown = variant === 'products' && capybaraRowFailed && !capybaraRowArrived;
+    //
+    // Last-Good Cache render guard (2026-12-13): a segment counts
+    // as "down" only when it FAILED and no last-good copy exists in
+    // any layer (registry snapshot, or a stale whole-DB copy that
+    // actually contains that segment). A successful-but-empty
+    // result is NOT down — a genuinely empty catalog renders empty
+    // legitimately and no fake content is substituted.
+    //  - books down → throw: an empty "Latest Coloring Books"
+    //    shelf must never be rendered or ISR-cached while the
+    //    database holds books (the 2026-12-13 empty-shelf bug:
+    //    books timed out, articles succeeded, the partial render
+    //    cached an empty shelf for 300 s).
+    //  - books AND articles both down → throw (materially empty).
+    //  - products variant lost its capybaraProducts row with no
+    //    copy anywhere → throw (empty Capybara shelf protection).
+    // Throwing makes ISR keep serving the previous good page; the
+    // next regeneration retries against a recovering database.
+    const booksHasGood = !books.failed || books.source === 'last-good' || Boolean(stale?.books?.length);
+    const artsHasGood = !arts.failed || arts.source === 'last-good' || Boolean(stale?.articles?.length);
+    const catsHasGood = !cats.failed || cats.source === 'last-good' || Boolean(stale?.categories?.length);
+    const booksDown = books.failed && !booksHasGood;
+    // Categories down with no copy anywhere would make every
+    // category page 404 (QA finding 2026-12-13: all 5 category
+    // pages stuck empty/404-prone during DB distress). Throw so
+    // ISR preserves the previous good category pages instead.
+    const catsDown = cats.failed && !catsHasGood;
+    const coreDown = booksDown || catsDown || (books.failed && arts.failed && !artsHasGood);
+    const productsDown = variant === 'products' && capybaraRowFailed && !capybaraRowArrived
+      && !stale?.capybaraProducts?.length;
     // At build time this never throws (isBuild guard): failed
     // segments fall back to seed below so the build always succeeds.
     if ((coreDown || productsDown) && !isBuild) {
-      if (stale) return stale; // stale beats empty on timeout
-      // No good copy in this instance: fail the render so ISR keeps the
-      // last good page instead of caching blank pages / false 404s.
-      throw new Error('public content degraded: supabase query timeout');
+      // A stale whole-DB copy is usable only if it actually covers
+      // the down segments (never serve a books-empty stale copy).
+      const staleUsable = Boolean(stale
+        && (!booksDown || stale.books?.length)
+        && (!productsDown || stale.capybaraProducts?.length));
+      if (staleUsable) return { db: stale!, complete: false };
+      // No good copy anywhere: fail the render so ISR keeps the
+      // last good page instead of caching an empty shelf / false
+      // 404s. Marked so the catch below rethrows instead of
+      // returning an unusable stale copy.
+      const guardError = new Error('public content degraded: supabase query timeout') as Error & { lastGoodGuard?: boolean };
+      guardError.lastGoodGuard = true;
+      throw guardError;
     }
+    // Shelf observability: which layer supplied the books on this
+    // regeneration, and how old that copy is.
+    logSegmentStatus({
+      segment: 'shelf:books',
+      status: books.failed ? 'fallback' : 'ok',
+      source: books.failed ? (books.source === 'last-good' ? 'last-good' : 'none') : 'db',
+      cacheAgeMs: books.cacheAgeMs,
+      route: variant,
+    });
     // During the Vercel build, a slow database must not fail static page
     // generation (60s/page limit, observed 2026-12-12): build with
     // whatever arrived; ISR revalidates with fresh data within a minute.
     const db = seed;
-    // Per-segment fallback: a failed segment keeps the stale copy's
-    // segment when one exists, else the seed segment already in db.
-    if (!cats.failed && cats.data?.length) db.categories = cats.data.map(mapCategory);
+    // Per-segment fallback (Last-Good Cache, 2026-12-13): segment
+    // data is already the fresh rows on success or the segment's
+    // own last-good rows on failure (segmentWithLastGood). The
+    // stale whole-DB copy remains a final fallback for segments
+    // with no registry copy yet.
+    if ((!cats.failed || cats.source === 'last-good') && cats.data?.length) db.categories = cats.data.map(mapCategory);
     else if (cats.failed && stale) db.categories = stale.categories;
     // Trust the database for books/articles/reviews, even when empty.
     // Safety net: legacy demo-flagged rows never reach public pages.
     const bookImgSlugs = new Set((bookImgs.data || []).map((r: Row) => s(r.slug)));
-    if (!books.failed) {
+    // Comparisons-thumbnails root cause (QA 2026-12-13): coverUrl
+    // is gated on the book-images slug segment; when that segment
+    // failed, every cover blanked to a placeholder box even though
+    // the books segment succeeded. The registry now serves the
+    // last-good slug set; if no copy exists anywhere, fall back to
+    // the optimistic proxy URL — the image route serves the real
+    // cover when one exists and CardImage placeholders only on a
+    // genuine 404, so real covers are never blanked by a timeout.
+    const bookImgUnknown = bookImgs.failed && bookImgs.source === 'none';
+    if (!books.failed || books.source === 'last-good') {
       db.books = (books.data || []).map(mapBook).filter((b) => !b.demo)
-        .map((b) => ({ ...b, coverUrl: bookImgSlugs.has(b.slug) ? `/api/img/book/${b.slug}` : '' }));
+        .map((b) => ({ ...b, coverUrl: bookImgUnknown || bookImgSlugs.has(b.slug) ? `/api/img/book/${b.slug}` : '' }));
     } else if (stale) {
       db.books = stale.books;
     }
     const slugById = new Map(db.books.map((b) => [b.id, b.slug]));
     const artImgSlugs = new Set((artImgs.data || []).map((r: Row) => s(r.slug)));
     const revImgSlugs = new Set((revImgs.data || []).map((r: Row) => s(r.slug)));
+    const artImgUnknown = artImgs.failed && artImgs.source === 'none';
+    const revImgUnknown = revImgs.failed && revImgs.source === 'none';
     const guides = (arts.data || []).map(mapArticle)
-      .map((a) => ({ ...a, featuredImage: artImgSlugs.has(a.slug) ? `/api/img/article/${a.slug}` : '', pinImage: '' }));
+      .map((a) => ({ ...a, featuredImage: artImgUnknown || artImgSlugs.has(a.slug) ? `/api/img/article/${a.slug}` : '', pinImage: '' }));
     const reviews = (revs.data || []).map((r: Row) => mapReview(r, slugById))
       .filter((a) => !a.slug.startsWith('review-demo-'))
-      .map((a) => ({ ...a, featuredImage: revImgSlugs.has(a.slug) ? `/api/img/review/${a.slug}` : '', pinImage: '' }));
+      .map((a) => ({ ...a, featuredImage: revImgUnknown || revImgSlugs.has(a.slug) ? `/api/img/review/${a.slug}` : '', pinImage: '' }));
     // Merge newly added seed articles that are not in Supabase yet, so they
     // are public immediately after deployment with no SQL. Once imported
     // (marker in site_settings), the database row alone governs the article,
@@ -473,9 +606,11 @@ async function fetchPublicContentUncached(variant: PublicVariant): Promise<DB> {
       return seedCopy ? { ...g, content: seedCopy.content } : g;
     });
     db.articles = [...refreshedGuides, ...pendingSeed.map((a) => ({ ...a })), ...reviews];
-    // Articles query failed but books arrived (partial serving): a
+    // Articles failed with no registry copy (partial serving): a
     // stale article list beats an empty blog until the next cycle.
-    if (arts.failed && stale) db.articles = stale.articles;
+    // When the registry supplied last-good rows, guides above
+    // already carry them.
+    if (arts.failed && arts.source === 'none' && stale) db.articles = stale.articles;
     // Settings: applySettings merges arrived rows over the seed
     // settings already in db, so a settingsBase failure serves seed
     // settings plus any product rows that did arrive.
@@ -488,10 +623,19 @@ async function fetchPublicContentUncached(variant: PublicVariant): Promise<DB> {
           : { ...x, imageUrl: normalizeImgUrl(x.imageUrl || '') });
       db.capybaraProducts = proxify(db.capybaraProducts, 'capybaraProducts');
     }
-    return db;
+    // complete = every segment answered fresh this cycle; only a
+    // complete cycle earns the whole-DB TTL timestamp (see
+    // fetchPublicContent quality guard).
+    const complete = [cats, books, settingsBase, arts, revs, bookImgs, artImgs, revImgs]
+      .every((r) => !r.failed) && !capybaraRowFailed;
+    return { db, complete };
   } catch (e) {
-    if (stale) return stale;
-    if (process.env.NEXT_PHASE === 'phase-production-build') return seed;
+    // Render-guard throws must reach ISR (previous good page is
+    // preserved); never mask them with an unusable stale copy.
+    if ((e as { lastGoodGuard?: boolean })?.lastGoodGuard
+      && process.env.NEXT_PHASE !== 'phase-production-build') throw e;
+    if (stale) return { db: stale, complete: false };
+    if (process.env.NEXT_PHASE === 'phase-production-build') return { db: seed, complete: false };
     throw e;
   }
 }
@@ -523,9 +667,9 @@ export async function fetchPublicChrome(): Promise<DB> {
   if (chromeCache && Date.now() - chromeCache.at < PUBLIC_TTL_MS) return chromeCache.db;
   try {
     const [cats, settings] = await Promise.all([
-      safeSegment('categories', 'chrome', () => sb.from('categories').select(PUBLIC_COLUMNS.categories).order('created_at'), [] as Row[]),
-      safeSegment('settings', 'chrome', () => sb.from('site_settings').select(PUBLIC_COLUMNS.settings)
-        .eq('is_secret', false).not('key', 'in', '(capybaraProducts,hoodies,supplies)'), [] as Row[]),
+      safeSegment('categories', 'chrome', (signal) => sb.from('categories').select(PUBLIC_COLUMNS.categories).order('created_at').abortSignal(signal), [] as Row[]),
+      safeSegment('settings', 'chrome', (signal) => sb.from('site_settings').select(PUBLIC_COLUMNS.settings)
+        .eq('is_secret', false).not('key', 'in', '(capybaraProducts,hoodies,supplies,dashboardPanels)').abortSignal(signal), [] as Row[]),
     ]);
     // Settings carry the footer social links: if that query failed,
     // stale chrome beats a seed footer with no links.
@@ -868,6 +1012,9 @@ export async function syncDiff(prev: DB, next: DB): Promise<void> {
     }
     return out;
   };
+  const panelsChanged = JSON.stringify(prev.dashboardPanels) !== JSON.stringify(next.dashboardPanels);
+  if (panelsChanged)
+    settingRows.push({ key: 'dashboardPanels', value: next.dashboardPanels, is_secret: false });
   const capybaraChanged = JSON.stringify(prev.capybaraProducts) !== JSON.stringify(next.capybaraProducts);
   if (capybaraChanged)
     settingRows.push({ key: 'capybaraProducts', value: (await restoreArtwork('capybaraProducts', next.capybaraProducts)).slice(0, 240) /* 30 per kind x 8 kinds */, is_secret: false });

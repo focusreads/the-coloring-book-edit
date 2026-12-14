@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { DISCLOSURE } from '@/lib/seed';
-import { fetchPublicContent } from '@/lib/data';
+import { fetchPublicContent, segmentDegraded } from '@/lib/data';
 
 export const revalidate = 300; // ISR: CDN-cached HTML, refreshed in background (perf fix 2026-12-12)
 // Empty params + dynamicParams (default) = generate each slug on first
@@ -27,6 +27,12 @@ export default async function BookPage({ params }: { params: { slug: string } })
     ({ books, categories, articles } = await fetchPublicContent({ fresh: true }));
     b = books.find((x) => x.slug === params.slug && x.status === 'published');
   }
+  // Last-Good Cache (2026-12-13): a database timeout must never
+  // produce or cache a 404 for an existing book. If the books
+  // segment is degraded, throw instead — ISR keeps serving the
+  // previous good book page, and a first-hit slug gets a retryable
+  // error rather than a cached false 404.
+  if (!b && segmentDegraded('books')) throw new Error('book lookup degraded: books segment unavailable');
   if (!b) notFound();
   const cat = categories.find((c) => c.slug === b.categorySlug);
   const review = articles.find((a) => a.kind === 'review' && a.bookSlug === b.slug);
