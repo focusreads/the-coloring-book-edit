@@ -373,7 +373,56 @@ export async function GET(req: Request, { params }: { params: { path: string[] }
           return staleSlugImage(imgKey) || new Response('Not found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
         }
       }
-      return serveSlugCached(imgKey, stored, origin, reqPath);
+      const primary = await serveSlugCached(imgKey, stored, origin, reqPath);
+      if (primary.status !== 404 || kind !== 'article') return primary;
+      // Article featured image unresolvable (broken/self reference,
+      // found 2026-12-14 on 6 book articles): fall back to the
+      // matching book's cover artwork by slug/title token match, the
+      // same matching the book self-reference branch uses, so book
+      // articles never render a broken image.
+      const { data: bookRows, error: booksError } = await withRetry(() => sb.from('books').select('slug,title,cover_url')
+        .eq('status', 'published'));
+      if (booksError) return staleSlugImage(imgKey) || primary;
+      const want = new Set(a.split('-').filter((w) => w.length > 2));
+      let bestCover = '';
+      let bestScore = 0;
+      for (const bk of (bookRows || []) as Record<string, unknown>[]) {
+        const have = new Set(`${String(bk.slug || '')} ${String(bk.title || '')}`.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean));
+        let score = 0;
+        want.forEach((w) => { if (have.has(w)) score += 1; });
+        if (score >= 2 && score > bestScore) { bestScore = score; bestCover = String(bk.cover_url || ''); }
+      }
+      if (bestCover) {
+        const coverResolved = await resolveMediaRef(sb, bestCover);
+        if (coverResolved instanceof Response) return staleSlugImage(imgKey) || coverResolved;
+        const coverArtSlug = articleRefSlug(coverResolved);
+        if (coverArtSlug && coverArtSlug !== a) {
+          const art = await fetchArticleImage(sb, coverArtSlug);
+          if (art instanceof Response) return staleSlugImage(imgKey) || art;
+          if (art) return serveSlugCached(imgKey, art, origin, reqPath);
+        } else if (!coverArtSlug) {
+          // Book cover stored as its own /api/img/book/<slug>
+          // self-reference: the book branch resolves those (native
+          // JPEG / local artwork), so fetch that endpoint's bytes.
+          const bookSelfRef = coverResolved.match(/\/api\/img\/book\/([a-z0-9][a-z0-9-]{0,200})/i);
+          if (bookSelfRef) {
+            try {
+              const bookRes = await fetch(`${origin}/api/img/book/${bookSelfRef[1].toLowerCase()}`);
+              if (bookRes.ok) {
+                const mime = bookRes.headers.get('Content-Type') || '';
+                if (IMAGE_TYPES.includes(mime)) {
+                  const bytes = new Uint8Array(await bookRes.arrayBuffer());
+                  slugImageCache.set(imgKey, { at: Date.now(), bytes, mime });
+                  return slugImageResponse({ bytes, mime });
+                }
+              }
+            } catch { /* fall through to primary 404 below */ }
+          } else {
+            return serveSlugCached(imgKey, coverResolved, origin, reqPath);
+          }
+        }
+      }
+      return staleSlugImage(imgKey) || primary;
     }
     if (kind === 'media' && a && /^[0-9a-f-]{36}$/i.test(a) && !b) {
       const cached = mediaBytesCache.get(a);

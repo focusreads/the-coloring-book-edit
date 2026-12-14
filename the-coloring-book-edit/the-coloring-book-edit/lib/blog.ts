@@ -1,7 +1,15 @@
 import type { Article } from './types';
 
 /** Articles shown on each /blog page (Page 1, Page 2, …). */
-export const ARTICLES_PER_PAGE = 9;
+export const ARTICLES_PER_PAGE = 10;
+
+/** Display date for cards/article headers: "2026-12-14" -> "Dec 14, 2026". */
+export function formatDisplayDate(date: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(date || '');
+  if (!m) return date || '';
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+}
 
 /** Published blog guides only — draft/hidden articles never reach readers. */
 export const publishedGuides = (articles: Article[]): Article[] =>

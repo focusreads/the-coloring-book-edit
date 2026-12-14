@@ -8,6 +8,7 @@ import { DISCLOSURE } from '@/lib/seed';
 import { track, useDB } from '@/lib/store';
 import { visibleMenu } from '@/lib/menus';
 import { displayArticleCategory } from '@/lib/article-category';
+import { formatDisplayDate } from '@/lib/blog';
 
 export const MOTIFS: Record<string, string> = {
   'adult-coloring-books': '🌿', 'floral-coloring-books': '🌸',
@@ -72,7 +73,7 @@ export function Header() {
             })}
           </nav>
           <form className={'search-form' + (open ? ' open' : '')} action="/search" role="search">
-            <input name="q" type="search" placeholder="Search books, capybara gifts…" aria-label="Search coloring books, capybara gifts, reviews and guides" />
+            <input name="q" type="search" placeholder="Search books & gifts…" aria-label="Search coloring books, capybara gifts, reviews and guides" />
             <button type="submit" aria-label="Search">Search</button>
           </form>
         </div>
@@ -256,7 +257,7 @@ export function ArticleCard({ article }: { article: Article }) {
       <div className="card-body">
         <span className="tag">{displayArticleCategory(article.category)}</span>
         <h3><Link className="card-title-link" href={href}>{article.title}</Link></h3>
-        <p className="meta">{article.date} · {article.author}</p>
+        <p className="meta">{formatDisplayDate(article.date)} · {article.author}</p>
         <p className="desc">{article.excerpt}</p>
         <div className="card-actions"><Link className="btn ghost small card-stretch" href={href}>{article.kind === 'review' ? 'Read Review' : 'Read Article'}</Link></div>
       </div>

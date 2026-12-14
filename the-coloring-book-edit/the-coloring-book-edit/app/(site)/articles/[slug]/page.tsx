@@ -11,7 +11,7 @@ export const revalidate = 300; // ISR: CDN-cached HTML, refreshed in background 
 // visit, then serve it from ISR cache instead of Supabase per visitor.
 export async function generateStaticParams() { return []; }
 import { ArticleCard, BookCard, Breadcrumbs, CardImage, ShareRow, TrackPage } from '@/components/site';
-import { articleNeighbors, publishedGuides, relatedArticles } from '@/lib/blog';
+import { articleNeighbors, formatDisplayDate, publishedGuides, relatedArticles } from '@/lib/blog';
 import { renderContent, parseFaq } from '@/lib/content';
 import { displayArticleCategory } from '@/lib/article-category';
 import { AdSenseArticleAds } from '@/components/adsense';
@@ -162,7 +162,7 @@ export default async function ArticlePage({ params }: { params: { slug: string }
         <article style={{ padding: '30px 0 50px' }}>
           <span className="tag">{displayArticleCategory(a.category)}</span>
           <h1 style={{ fontSize: 42, margin: '14px 0 10px' }}>{a.title}</h1>
-          <p className="meta">{a.date} · {a.author}</p>
+          <p className="meta">{formatDisplayDate(a.date)} · {a.author}</p>
           {a.featuredImage ? (
             <div className="article-img article-hero-img" style={{ borderRadius: 18, margin: '24px 0', overflow: 'hidden' }}>
               <CardImage src={a.featuredImage} alt={`${a.title} — original artwork by The Coloring Book Edit`}
@@ -199,7 +199,7 @@ export default async function ArticlePage({ params }: { params: { slug: string }
           </p>
           <ShareRow title={a.title} pinTitle={a.pinTitle} pinDescription={a.pinDescription} />
           {(previousArticle || nextArticle) && (
-            <nav className="article-nav" aria-label="More blog articles">
+            <nav className={`article-nav${previousArticle && nextArticle ? '' : ' single'}`} aria-label="More blog articles">
               {previousArticle ? (
                 <Link className="article-nav-card" href={`/articles/${previousArticle.slug}`} rel="prev">
                   <span className="article-nav-label">← Previous Article</span>
@@ -222,13 +222,13 @@ export default async function ArticlePage({ params }: { params: { slug: string }
       {moreArticles.length > 0 && (
         <section className="section"><div className="wrap">
           <div className="section-head"><p className="eyebrow">Keep reading</p><h2>Related Articles</h2></div>
-          <div className="grid">{moreArticles.map((x) => <ArticleCard key={x.id} article={x} />)}</div>
+          <div className="grid three">{moreArticles.map((x) => <ArticleCard key={x.id} article={x} />)}</div>
         </div></section>
       )}
       {related.length > 0 && (
         <section className="section alt"><div className="wrap">
           <div className="section-head"><h2>Editor&apos;s Picks</h2></div>
-          <div className="grid">{related.map((b) => <BookCard key={b.id} book={b} />)}</div>
+          <div className="grid three">{related.map((b) => <BookCard key={b.id} book={b} />)}</div>
         </div></section>
       )}
     </>
