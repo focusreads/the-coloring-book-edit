@@ -327,14 +327,15 @@ export async function GET(req: Request, { params }: { params: { path: string[] }
           const NATIVE_COVER: Record<string, string> = {
             'enchanted-forest-postcards-20-postcards': '/images/enchanted-forest-postcards-cover-small.svg',
             'creative-haven-country-gardens-coloring-book': '/images/country-gardens-cover-small.svg',
+            'secret-garden-10th-anniversary-special-edition': '/images/secret-garden-original.svg',
           };
           if (NATIVE_COVER[a]) {
             try {
               const svgRes = await fetch(`${origin}${NATIVE_COVER[a]}`);
               if (svgRes.ok) {
                 const svgText = await svgRes.text();
-                const m = svgText.match(/data:image\/jpeg;base64,([A-Za-z0-9+/=]+)/);
-                if (m) return serveSlugCached(imgKey, `data:image/jpeg;base64,${m[1]}`, origin, reqPath);
+                const m = svgText.match(/data:image\/(jpeg|webp|png);base64,([A-Za-z0-9+/=]+)/);
+                if (m) return serveSlugCached(imgKey, `data:image/${m[1]};base64,${m[2]}`, origin, reqPath);
               }
             } catch { /* fall through to article match below */ }
           }
@@ -353,7 +354,13 @@ export async function GET(req: Request, { params }: { params: { path: string[] }
           if (bestSlug) {
             const art = await fetchArticleImage(sb, bestSlug);
             if (art instanceof Response) return staleSlugImage(imgKey) || art;
-            if (art) return serveSlugCached(imgKey, art, origin, reqPath);
+            if (art) {
+              const artRes = await serveSlugCached(imgKey, art, origin, reqPath);
+              if (artRes.status === 200) return artRes;
+              // Matched article's image is itself unresolvable
+              // (Secret Garden, 2026-12-14): fall through to the
+              // local original cover below instead of 404ing.
+            }
           }
           // Books whose original cover artwork is a locally hosted file
           // (no matching article): serve that original file.
