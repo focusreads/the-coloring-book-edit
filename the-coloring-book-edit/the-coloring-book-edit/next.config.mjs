@@ -64,6 +64,10 @@ const nextConfig = {
       // Short disclosure URL (Fix Bundle A, 2026-12-13): /disclosure
       // 404'd; the canonical page is /affiliate-disclosure.
       { source: '/disclosure', destination: '/affiliate-disclosure', permanent: true },
+      // /books has no index page (books live under /books/<slug>); the
+      // bare URL served a chromeless default 404 (QA 2026-12-14). Send
+      // it to the collections index instead.
+      { source: '/books', destination: '/collections', permanent: true },
       // Removed sections (owner decision 2026-12-12): T-Shirts moved to
       // the owner's external shop; Hoodies/Supplies capybara items live
       // in the Capybara Collection.

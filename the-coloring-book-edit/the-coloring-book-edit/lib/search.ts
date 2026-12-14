@@ -128,7 +128,7 @@ export function matchScore(q: string, title: string, body: string, extra?: Recor
 interface SectionDef { title: string; href: string; description: string; keywords: string; tag: string }
 
 const STATIC_SECTIONS: SectionDef[] = [
-  { title: 'Capybara Collection', href: '/capybara', tag: 'Collection', description: 'Cozy capybara plush, hoodies and wearable blankets, mugs, tote bags, gel pens and gift ideas for capybara lovers.', keywords: 'capybara capybaras cute cozy animal plush hoodie wearable blanket tote bag gel pens mug mugs coffee gifts gift set instagram' },
+  { title: 'Capybara Collection', href: '/capybara', tag: 'Collection', description: 'Cozy capybara plush, hoodies and wearable blankets, mugs and gift ideas for capybara lovers.', keywords: 'capybara capybaras cute cozy animal plush hoodie wearable blanket mug mugs coffee gifts gift set instagram' },
   { title: 'T-Shirts', href: 'https://wildwayprints.com/', tag: 'Our T-Shirt Shop', description: 'Floral, wildflower, cozy book lover and cat lover T-shirts for women and men — on our T-shirt shop, WildWay Prints.', keywords: 't shirt tshirt tee shirts women men wildflower floral cozy book lover cat lover wildway prints shop' },
   { title: 'Blog — Reviews & Guides', href: '/blog', tag: 'Section', description: 'Coloring book guides, reviews and cozy gift articles with honest editorial notes.', keywords: 'blog articles guides reviews' },
   { title: 'Book Reviews', href: '/reviews', tag: 'Section', description: 'Honest editorial reviews of adult, floral, mandala and kids coloring books.', keywords: 'reviews review coloring books adult floral' },
@@ -147,18 +147,32 @@ export function searchSite(db: DB, q: string): SearchResult[] {
   };
 
   // Category pages (Adult, Floral, Mandala, Kids, Animal, …)
+  // Section cards borrow a real cover/product image instead of the 🎨
+  // placeholder (QA 2026-12-14): category → its first published book
+  // cover; static sections → a representative live image.
   const hiddenCats = new Set(hiddenCategorySlugs(db.settings));
+  const publishedBooks = db.books.filter((b) => b.status === 'published' && !b.demo);
+  const firstCover = publishedBooks.find((b) => b.coverUrl)?.coverUrl || '';
+  const firstProductImage = db.capybaraProducts.find((x) => x.status === 'published' && x.imageUrl)?.imageUrl || '';
+  const firstArticleImage = db.articles.find((a) => a.status === 'published' && a.featuredImage)?.featuredImage || '';
+  const sectionImage = (href: string): string => {
+    if (href === '/capybara') return firstProductImage || firstCover;
+    if (href === '/blog' || href === '/reviews') return firstArticleImage || firstCover;
+    if (href.startsWith('http')) return '';
+    return firstCover;
+  };
   for (const c of db.categories) {
     if (hiddenCats.has(c.slug)) continue;
+    const catCover = publishedBooks.find((b) => b.categorySlug === c.slug && b.coverUrl)?.coverUrl || '';
     add(
-      { group: 'Sections & Categories', title: c.name, description: c.description, href: `/category/${c.slug}`, imageUrl: c.imageUrl || '', tag: 'Category' },
+      { group: 'Sections & Categories', title: c.name, description: c.description, href: `/category/${c.slug}`, imageUrl: c.imageUrl || catCover, tag: 'Category' },
       `${c.slug} ${c.description} ${c.seoTitle} ${c.seoDescription}`,
     );
   }
   // Static section pages — returned even when the section has no items yet.
   for (const s of STATIC_SECTIONS) {
     add(
-      { group: 'Sections & Categories', title: s.title, description: s.description, href: s.href, imageUrl: '', tag: s.tag },
+      { group: 'Sections & Categories', title: s.title, description: s.description, href: s.href, imageUrl: sectionImage(s.href), tag: s.tag },
       s.keywords,
     );
   }

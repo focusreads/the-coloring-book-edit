@@ -2,8 +2,8 @@ import type { Metadata } from 'next';
 import { serializeJsonLd } from '@/lib/safe';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { DISCLOSURE } from '@/lib/seed';
-import { fetchArticleContent, fetchPublicContent, segmentDegraded } from '@/lib/data';
+import { DISCLOSURE, seedDB } from '@/lib/seed';
+import { fetchArticleBySlug, fetchArticleContent, fetchPublicContent, segmentDegraded } from '@/lib/data';
 import { articleSeo, siteBase } from '@/lib/seo';
 
 export const revalidate = 300; // ISR: CDN-cached HTML, refreshed in background (perf fix 2026-12-12)
@@ -60,8 +60,7 @@ const RELATED_CATEGORIES: Record<string, [string, string][]> = {
 };
 
 export async function generateMetadata({ params }: { params: { slug: string } }): Promise<Metadata> {
-  const { articles } = await fetchPublicContent();
-  const a = articles.filter((x) => x.kind === 'article').find((x) => x.slug === params.slug);
+  const { article: a } = await fetchArticleBySlug(params.slug);
   if (!a) return {};
   const seo = articleSeo(a);
   return {
@@ -83,24 +82,37 @@ export async function generateMetadata({ params }: { params: { slug: string } })
 }
 
 export default async function ArticlePage({ params }: { params: { slug: string } }) {
-  let { articles, books, settings } = await fetchPublicContent();
-  let a = articles.filter((x) => x.kind === 'article' && x.status === 'published').find((x) => x.slug === params.slug);
+  // Article-page resilience (2026-12-14): load this article with one
+  // light single-row query, in parallel with the shared public
+  // content. The page used to depend on the whole articles list
+  // segment; under database distress that segment timed out and
+  // existing articles 500'd on cold instances. Now the article
+  // itself comes from the fast slug read (same tagged Data Cache,
+  // so a stale copy still serves during distress), while books,
+  // settings and related-article data come from the last-good
+  // public content when available and degrade to seed defaults —
+  // never blocking the article itself.
+  const [direct, pub] = await Promise.all([
+    fetchArticleBySlug(params.slug),
+    fetchPublicContent().catch(() => null),
+  ]);
+  const articles = pub?.articles ?? (direct.article ? [direct.article] : []);
+  const books = pub?.books ?? [];
+  const settings = pub?.settings ?? seedDB().settings;
+  let a = direct.article;
   if (!a) {
-    // A just-published article can be missing from this instance's
-    // cached snapshot; refetch fresh once before declaring 404.
-    ({ articles, books, settings } = await fetchPublicContent({ fresh: true }));
-    a = articles.filter((x) => x.kind === 'article' && x.status === 'published').find((x) => x.slug === params.slug);
+    a = articles.filter((x) => x.kind === 'article' && x.status === 'published').find((x) => x.slug === params.slug) ?? null;
   }
-  // Last-Good Cache (2026-12-13): never 404 an existing article
-  // because the articles segment timed out — throw so ISR keeps
-  // the previous good page (same protection as book pages).
-  if (!a && segmentDegraded('articles')) throw new Error('article lookup degraded: articles segment unavailable');
+  // Never 404 an existing article because the database timed out:
+  // throw so ISR keeps the previous good page (same protection as
+  // book pages). Only a confirmed-absent slug 404s.
+  if (!a && (direct.failed || segmentDegraded('articles'))) throw new Error('article lookup degraded: database unavailable');
   if (!a) notFound();
-  // The public list fetch is light (no article bodies), so load this
-  // article's body with one small query. Seed-only articles already
-  // carry their content from the seed merge and skip the fetch.
+  // The slug read already carries the body; the list copy does not.
+  // Load the body with one small query only when it is missing, and
+  // never let a body-fetch failure blank an otherwise good page.
   if (!a.content) {
-    const body = await fetchArticleContent(a.slug);
+    const body = await fetchArticleContent(a.slug).catch(() => null);
     if (body) a = { ...a, content: body };
   }
   const seo = articleSeo(a);
@@ -162,6 +174,16 @@ export default async function ArticlePage({ params }: { params: { slug: string }
             </div>
           )}
           <div className="prose">{renderContent(a.content)}</div>
+          {/* Capybara product articles carry no direct Amazon link in the
+              body (QA 2026-12-14); give readers one clear path to the
+              featured find's shelf, where its Amazon button lives. */}
+          {a.slug.includes('capybara') && (
+            <div className="cta-box" style={{ margin: '26px 0' }}>
+              <h2 style={{ fontSize: 24, margin: '0 0 8px' }}>Find This Capybara Pick</h2>
+              <p style={{ margin: '0 0 14px' }}>See this capybara find with its current Amazon price and availability in our Capybara Collection.</p>
+              <Link className="btn gold" href="/capybara">Browse the Capybara Collection</Link>
+            </div>
+          )}
           <div className="disclosure"><strong>{DISCLOSURE}</strong> Links to books and capybara gifts on this site go to Amazon; we may earn a commission at no extra cost to you.</div>
           {/* AdSense preparation: renders nothing until a valid ca-pub- ID
               is saved in Admin → Settings. Article pages only. */}

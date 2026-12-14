@@ -13,6 +13,23 @@ import type { ReactNode } from 'react';
  * HTML-injection risk from admin-entered content.
  */
 const INTERNAL_LINK = /\[([^\]\n]+)\]\((\/[a-z0-9\-_/]*[a-z0-9\-_])\)/gi;
+const BOLD = /\*\*([^*\n]+)\*\*/g;
+
+/** Render **bold** spans as <strong> (older articles use them for FAQ
+ *  questions; without this the asterisks showed literally — QA 2026-12-14). */
+function renderBold(text: string, keyBase: number): ReactNode[] {
+  const nodes: ReactNode[] = [];
+  let last = 0;
+  let key = keyBase;
+  for (const match of text.matchAll(BOLD)) {
+    const start = match.index ?? 0;
+    if (start > last) nodes.push(text.slice(last, start));
+    nodes.push(<strong key={key++}>{match[1]}</strong>);
+    last = start + match[0].length;
+  }
+  if (last < text.length) nodes.push(text.slice(last));
+  return nodes;
+}
 
 function renderInline(text: string): ReactNode[] {
   const nodes: ReactNode[] = [];
@@ -21,16 +38,36 @@ function renderInline(text: string): ReactNode[] {
   for (const match of text.matchAll(INTERNAL_LINK)) {
     const [full, label, href] = match;
     const start = match.index ?? 0;
-    if (start > last) nodes.push(text.slice(last, start));
-    nodes.push(<Link key={key++} href={href}>{label}</Link>);
+    if (start > last) nodes.push(...renderBold(text.slice(last, start), key * 100));
+    nodes.push(<Link key={key++} href={href}>{renderBold(label, key * 100)}</Link>);
     last = start + full.length;
   }
-  if (last < text.length) nodes.push(text.slice(last));
+  if (last < text.length) nodes.push(...renderBold(text.slice(last), key * 100));
   return nodes;
 }
 
+/**
+ * Normalize admin-entered content before block splitting:
+ * - A heading line (## / ###) always starts its own block, even when the
+ *   author wrote it directly under the previous paragraph with no blank
+ *   line (QA 2026-12-14: FAQ questions 2+ rendered as literal "###").
+ * - A trailing standalone affiliate-disclosure sentence is dropped: the
+ *   article template and footer already render the disclosure, so keeping
+ *   the in-content copy showed it three times per page.
+ */
+function normalizeContent(content: string): string {
+  const DISCLOSURE_LINE = 'As an Amazon Associate I earn from qualifying purchases.';
+  let text = content.replace(/\r\n/g, '\n');
+  text = text.replace(/([^\n])\n(#{2,3} )/g, '$1\n\n$2');
+  const trimmed = text.trimEnd();
+  if (trimmed.endsWith(DISCLOSURE_LINE)) {
+    text = trimmed.slice(0, trimmed.length - DISCLOSURE_LINE.length).trimEnd();
+  }
+  return text;
+}
+
 export function renderContent(content: string) {
-  return content.split(/\n{2,}/).map((block, i) => {
+  return normalizeContent(content).split(/\n{2,}/).map((block, i) => {
     if (block.startsWith('### ')) {
       const [head, ...rest] = block.split('\n');
       return (<div key={i}><h3>{renderInline(head.slice(4))}</h3>
@@ -59,8 +96,7 @@ export function renderContent(content: string) {
  * readers see. Returns [] when the article has no FAQ section.
  */
 export function parseFaq(content: string): { question: string; answer: string }[] {
-  const blocks = content
-    .replace(/^(##[^\n]*)\n(### )/gm, '$1\n\n$2')
+  const blocks = normalizeContent(content)
     .split(/\n{2,}/).map((b) => b.trim()).filter(Boolean);
   const start = blocks.findIndex((b) => /^##\s+frequently asked questions/i.test(b));
   if (start < 0) return [];

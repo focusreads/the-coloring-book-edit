@@ -34,15 +34,18 @@ export const isBookArticle = (a: Article): boolean =>
   a.kind === 'article' && a.status === 'published' && !isProductArticle(a) && !isGuideArticle(a);
 
 /**
- * Book Reviews shelf: real review entries only (Fix Bundle A,
- * 2026-12-13). The old fallback showed editorial book articles as
- * "reviews" when no review existed, which mixed guides/articles into
- * the review list. With no real reviews the shelf is empty and the
- * page shows its honest empty state plus the Coloring Guides section
- * — never fake reviews, never product articles.
+ * Book Reviews shelf (owner decision 2026-12-14): our published
+ * editorial book guides are the reviews — each one is an original
+ * write-up of a real book with verified details, and the page states
+ * plainly that we never copy Amazon customer reviews, invent ratings,
+ * or claim hands-on testing that did not happen. Real review entries
+ * (kind 'review') are included too; product articles and how-to
+ * guides stay out (isBookArticle already excludes both).
  */
 export const reviewShelf = (articles: Article[]): Article[] =>
-  articles.filter((a) => a.kind === 'review' && a.status === 'published');
+  articles.filter(
+    (a) => (a.kind === 'review' && a.status === 'published') || isBookArticle(a),
+  );
 
 /** Coloring Guides shelf: genuine coloring guides only, no product articles. */
 export const coloringGuidesOnly = (articles: Article[]): Article[] =>

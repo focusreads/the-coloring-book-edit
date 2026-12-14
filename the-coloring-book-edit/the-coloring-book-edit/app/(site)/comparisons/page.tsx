@@ -31,15 +31,69 @@ const NOTES: Record<string, { note: string; features: string }> = {
     note: 'A focused orchid collection featuring more than 20 orchid pictures across 30 pages. A subject-specific option for flower lovers.',
     features: 'More than 20 orchid pictures',
   },
+  '100-flowers-adult-coloring-book-jade-summer': {
+    note: 'One hundred flower designs from Jade Summer, covering a wide range of blooms in one volume. A good choice for colorists who want variety without switching books.',
+    features: '100 flower designs',
+  },
+  'botanica-coloring-book-flowers-herbs-foliage': {
+    note: 'A botanical collection of flowers, herbs and foliage for colorists who enjoy plant studies and garden detail.',
+    features: 'Flowers, herbs and foliage illustrations',
+  },
+  'creative-haven-beautiful-flower-arrangements-coloring-book': {
+    note: 'Floral arrangement scenes from Dover’s Creative Haven line, on perforated one-sided pages that are easy to remove and frame.',
+    features: 'Flower arrangements · perforated, one-sided pages',
+  },
+  'creative-haven-gorgeous-gardens-coloring-book': {
+    note: 'Garden scenes from Dover’s Creative Haven line, on perforated one-sided pages for colorists who like to frame finished work.',
+    features: 'Garden scenes · perforated, one-sided pages',
+  },
+  'creative-haven-midnight-garden-coloring-book': {
+    note: 'Night-garden scenes from Dover’s Creative Haven line, on perforated one-sided pages — a calm, after-dark take on floral coloring.',
+    features: 'Midnight garden scenes · perforated, one-sided pages',
+  },
+  'creative-haven-wildflowers-coloring-book': {
+    note: 'Wildflower designs from Dover’s Creative Haven line, on perforated one-sided pages for easy removal and framing.',
+    features: 'Wildflower designs · perforated, one-sided pages',
+  },
+  'into-gardens-bold-easy-coloring-book-coco-wyo': {
+    note: 'Bold, easy garden scenes from Coco Wyo — simple shapes and cute details for relaxed, low-pressure coloring.',
+    features: 'Bold, easy designs · cute garden scenes',
+  },
+  'large-print-easy-color-frame-stress-free': {
+    note: 'Large-print floral pages designed to be colored and framed, with generous shapes that are gentle on the eyes.',
+    features: 'Large print · easy color & frame pages',
+  },
+  'wonderful-wildflowers-coloring-book-floral-quest': {
+    note: 'A wildflower-themed floral quest for colorists who enjoy meadow flowers and a journey through the designs.',
+    features: 'Wildflower quest theme',
+  },
 };
 
 export default async function Comparisons() {
   const { books, articles } = await fetchPublicContent();
   const list = books.filter((b) => b.status === 'published' && b.categorySlug === 'floral-coloring-books');
   const reviewByBook = new Map(articles.filter((a) => a.kind === 'review' && a.status === 'published').map((a) => [a.bookSlug, a.slug]));
+  // Every published book has a full editorial article that links to its
+  // book page; use it as the honest "our guide" target when no formal
+  // review exists yet (QA 2026-12-14: column read "Not assessed yet"
+  // for all 14 rows despite the guides existing).
+  const guideByBook = new Map<string, string>();
+  for (const a of articles) {
+    if (a.status !== 'published' || a.kind !== 'article') continue;
+    // Light article rows carry related_books (comma-separated book
+    // slugs) but not the body; use both signals.
+    for (const slug of (a.relatedBooks || '').split(/[,\s]+/).filter(Boolean)) {
+      if (!guideByBook.has(slug)) guideByBook.set(slug, a.slug);
+    }
+    for (const m of (a.content || '').matchAll(/\(\/books\/([a-z0-9\-]+)\)/g)) {
+      if (!guideByBook.has(m[1])) guideByBook.set(m[1], a.slug);
+    }
+  }
   const reviewCell = (slug: string) => {
     const review = reviewByBook.get(slug);
-    return review ? <Link href={`/reviews/${review}`}>See our review</Link> : 'Not assessed yet';
+    if (review) return <Link href={`/reviews/${review}`}>See our review</Link>;
+    const guide = guideByBook.get(slug);
+    return guide ? <Link href={`/articles/${guide}`}>Read our guide</Link> : 'Not assessed yet';
   };
   return (
     <div className="wrap">

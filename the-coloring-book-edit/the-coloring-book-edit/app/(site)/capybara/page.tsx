@@ -8,13 +8,13 @@ import { CAPYBARA_KINDS, capybaraKindCta, capybaraKindLabel } from '@/lib/capyba
 
 export const revalidate = 300; // ISR: CDN-cached HTML, refreshed in background (perf fix 2026-12-12)
 export const metadata: Metadata = {
-  title: 'Capybara Collection — Cozy Capybara Plush, Hoodies, Mugs, Gel Pens & Gifts',
-  description: 'Our cozy capybara collection: capybara plush and body pillows, cute capybara T-shirts and hoodies for women and men, tote bags, gel pens, mugs and calm gift ideas for capybara lovers.',
-  keywords: ['capybara', 'capybara plush', 'cute capybara', 'capybara shirt', 'capybara hoodie', 'capybara gel pens', 'capybara supplies', 'capybara mug', 'capybara gifts', 'capybara collection'],
+  title: 'Capybara Collection — Cozy Capybara Plush, Hoodies, Mugs & Gifts',
+  description: 'Our cozy capybara collection: capybara plush and stuffed animals, wearable blanket hoodies, mugs and calm gift ideas for capybara lovers.',
+  keywords: ['capybara', 'capybara plush', 'cute capybara', 'capybara hoodie', 'capybara mug', 'capybara gifts', 'capybara stuffed animal', 'capybara collection'],
   alternates: { canonical: '/capybara' },
   openGraph: {
     title: 'Capybara Collection | The Coloring Book Edit',
-    description: 'Cozy capybara plush, T-shirts, hoodies, tote bags, gel pens and mugs — curated calm for capybara lovers.',
+    description: 'Cozy capybara plush, wearable blanket hoodies, mugs and gifts — curated calm for capybara lovers.',
     url: '/capybara', type: 'website',
   },
 };
@@ -97,7 +97,8 @@ function PickCard({ pick }: { pick: Pick }) {
         <div className="card-actions">
           <a className="btn gold" href={safeExternalUrl(pick.affiliateLink)} target="_blank" rel="nofollow sponsored noopener noreferrer">{pick.cta}</a>
         </div>
-        <p className="meta">{DISCLOSURE}</p>
+        {/* Disclosure lives once in the hero + footer; repeating it under
+            every card showed it 22× on this page (QA 2026-12-14). */}
       </div>
     </article>
   );
@@ -134,7 +135,7 @@ export default async function CapybaraPage() {
 
   const heading = (!settings.capybaraHeading || settings.capybaraHeading === 'Capybara Corner') ? 'Capybara Collection' : settings.capybaraHeading;
   const intro = settings.capybaraIntro
-    || 'Slow down with the world’s calmest animal. Cozy capybara plush, cute T-shirts and hoodies, tote bags, gel pens and mugs for capybara lovers — every capybara pick in one cozy place, curated one careful pick at a time.';
+    || 'Slow down with the world’s calmest animal. Cozy capybara plush, wearable blanket hoodies, mugs and gift sets for capybara lovers — every capybara pick in one cozy place, curated one careful pick at a time.';
   const instagramUrl = settings.capybaraInstagramUrl || settings.instagramUrl || '';
 
   const pickSection = (eyebrow: string, title: string, picks: Pick[], emptyHref: string, emptyLabel: string) => (
@@ -177,7 +178,10 @@ export default async function CapybaraPage() {
           const picks = shelfPicks(kind.slug);
           if (!picks.length) return null;
           if (kind.slug === 'gel-pens' && !gelPensVisible) return null;
-          const title = kind.slug === 'gel-pens' ? gelPensHeading : `Capybara ${kind.label}`;
+          // 'other' label already contains "Capybara" — prefixing it again
+          // read "Capybara More Capybara Finds" (QA 2026-12-14).
+          const title = kind.slug === 'gel-pens' ? gelPensHeading
+            : kind.slug === 'other' ? kind.label : `Capybara ${kind.label}`;
           return <div key={kind.slug}>{pickSection(kind.eyebrow, title, picks, '/capybara', 'the full collection')}</div>;
         })}
         {/* Empty shelves stay hidden (owner lean-pages rule): when no

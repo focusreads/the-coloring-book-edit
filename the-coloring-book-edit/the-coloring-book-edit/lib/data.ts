@@ -742,11 +742,21 @@ export async function fetchAdminDB(): Promise<DB> {
   // small follow-up query. syncDiff guards /api/img values so a proxy
   // URL can never overwrite stored artwork.
   type AdminResult = { data: Row[] | null; error: { message: string } | null };
-  const timed = (run: () => PromiseLike<AdminResult>): Promise<AdminResult> => Promise.race([
+  // 2026-12-14: the 8s cap with no retry made the dashboard show false
+  // zero counts whenever the Nano instance had a slow moment (QA D10).
+  // Admin reads run in the browser, so a 20s cap with one retry on
+  // timeout/error is safe and lands in a fast window almost always.
+  const timedOnce = (run: () => PromiseLike<AdminResult>): Promise<AdminResult> => Promise.race([
     Promise.resolve(run()).catch((e) => ({ data: null, error: { message: String(e) } })),
     new Promise<AdminResult>((resolve) => setTimeout(
-      () => resolve({ data: null, error: { message: 'query timed out after 8s' } }), 8000)),
+      () => resolve({ data: null, error: { message: 'query timed out after 20s' } }), 20000)),
   ]);
+  const timed = async (run: () => PromiseLike<AdminResult>): Promise<AdminResult> => {
+    const first = await timedOnce(run);
+    if (!first.error) return first;
+    await new Promise((r) => setTimeout(r, 600));
+    return timedOnce(run);
+  };
   const q = (t: string, cols = '*') => timed(() => sb.from(t).select(cols).order('created_at', { ascending: false }) as PromiseLike<AdminResult>);
   const ADMIN_BOOK_COLS = `${PUBLIC_COLUMNS.books},interior_images`;
   // Admin keeps the full body: the editor edits `content` and syncDiff

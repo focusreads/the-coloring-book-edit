@@ -118,8 +118,13 @@ export function Footer() {
             {visibleMenu(db.settings, 'footerTrustMenu').map((item) => (
               <Link key={item.id} href={item.href}>{item.label}</Link>
             ))}
-            {db.settings.pinterestUrl && <a href={safeExternalUrl(db.settings.pinterestUrl)} target="_blank" rel="noopener noreferrer">Pinterest</a>}
-            {db.settings.instagramUrl && <a href={safeExternalUrl(db.settings.instagramUrl)} target="_blank" rel="noopener noreferrer">Instagram</a>}
+            {/* Social fallbacks (QA 2026-12-14): when the settings segment
+                degrades, pinterestUrl/instagramUrl arrive undefined and the
+                footer lost both links on the cached homepage. Fall back to
+                the owner's known profiles; an admin-cleared empty string
+                still hides the link. */}
+            {(db.settings.pinterestUrl ?? 'https://www.pinterest.com/FocusReads/') && <a href={safeExternalUrl(db.settings.pinterestUrl ?? 'https://www.pinterest.com/FocusReads/')} target="_blank" rel="noopener noreferrer">Pinterest</a>}
+            {(db.settings.instagramUrl ?? 'https://www.instagram.com/capy_barawow/') && <a href={safeExternalUrl(db.settings.instagramUrl ?? 'https://www.instagram.com/capy_barawow/')} target="_blank" rel="noopener noreferrer">Instagram</a>}
             {db.settings.facebookUrl && <a href={safeExternalUrl(db.settings.facebookUrl)} target="_blank" rel="noopener noreferrer">Facebook</a>}
           </div>
           {((moreName && moreUrl) || (more2Name && more2Url)) && (
