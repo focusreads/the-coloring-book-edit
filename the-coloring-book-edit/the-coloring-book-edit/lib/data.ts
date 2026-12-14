@@ -434,7 +434,11 @@ async function fetchPublicContentUncached(variant: PublicVariant): Promise<{ db:
   // is shared via publicCaches/inflight dedupe across pages in the
   // same build process, keeping generation well under 60s/page.
   const isBuild = process.env.NEXT_PHASE === 'phase-production-build';
-  const buildOpts = { attempts: 1, timeoutMs: 8000 };
+  // Build attempts (2026-12-14): 2×20s so a slow-but-alive database
+  // still prerenders full shelves; segments run in parallel inside
+  // the 60s page budget. If both attempts fail, the build fail-safe
+  // above stops the deploy instead of shipping empty shelves.
+  const buildOpts = { attempts: 2, timeoutMs: 20000 };
   const sb = getSupabase();
   if (!sb) {
     if (process.env.NODE_ENV === 'production')
@@ -495,7 +499,7 @@ async function fetchPublicContentUncached(variant: PublicVariant): Promise<{ db:
       // Durable cure remains slimming the row (media URLs instead of
       // inline base64), tracked separately.
       const productResults = await Promise.all(PRODUCT_SETTING_KEYS.map((key) =>
-        segmentWithLastGood(lastGood, `settings:${key}`, variant, (signal) => sb.from('site_settings').select(PUBLIC_COLUMNS.settings).eq('key', key).abortSignal(signal).maybeSingle(), null as Row | null, isBuild ? { attempts: 1, timeoutMs: 45000 } : { attempts: 2, timeoutMs: 30000 })));
+        segmentWithLastGood(lastGood, `settings:${key}`, variant, (signal) => sb.from('site_settings').select(PUBLIC_COLUMNS.settings).eq('key', key).abortSignal(signal).maybeSingle(), null as Row | null, isBuild ? { attempts: 2, timeoutMs: 30000 } : { attempts: 2, timeoutMs: 30000 })));
       productResults.forEach((r, i) => {
         // A row served from last-good counts as arrived (2026-12-13):
         // only a failure with no copy anywhere is degradation.
@@ -564,15 +568,20 @@ async function fetchPublicContentUncached(variant: PublicVariant): Promise<{ db:
     const coreDown = booksDown || catsDown || (books.failed && arts.failed && !artsHasGood);
     const productsDown = variant === 'products' && capybaraRowFailed && !capybaraRowArrived
       && !stale?.capybaraProducts?.length;
-    // At build time this never throws (isBuild guard): failed
-    // segments fall back to seed below so the build always succeeds.
-    if ((coreDown || productsDown) && !isBuild) {
+    // Build fail-safe (2026-12-14): at build time a down core or
+    // products segment must FAIL the build instead of prerendering
+    // empty shelves from seed — the QA-fix deploy shipped an empty
+    // Capybara page that way while the database was distressed, and
+    // ISR then preserved the empty page. A failed build keeps the
+    // previous good deployment live; redeploy once the database
+    // answers again.
+    if (coreDown || productsDown) {
       // A stale whole-DB copy is usable only if it actually covers
       // the down segments (never serve a books-empty stale copy).
       const staleUsable = Boolean(stale
         && (!booksDown || stale.books?.length)
         && (!productsDown || stale.capybaraProducts?.length));
-      if (staleUsable) return { db: stale!, complete: false };
+      if (staleUsable && !isBuild) return { db: stale!, complete: false };
       // No good copy anywhere: fail the render so ISR keeps the
       // last good page instead of caching an empty shelf / false
       // 404s. Marked so the catch below rethrows instead of
@@ -590,9 +599,10 @@ async function fetchPublicContentUncached(variant: PublicVariant): Promise<{ db:
       cacheAgeMs: books.cacheAgeMs,
       route: variant,
     });
-    // During the Vercel build, a slow database must not fail static page
-    // generation (60s/page limit, observed 2026-12-12): build with
-    // whatever arrived; ISR revalidates with fresh data within a minute.
+    // During the Vercel build, non-core segments build with whatever
+    // arrived (60s/page limit, observed 2026-12-12) and ISR
+    // revalidates with fresh data within a minute; core/products
+    // segments are guarded above and fail the build when down.
     const db = seed;
     // Per-segment fallback (Last-Good Cache, 2026-12-13): segment
     // data is already the fresh rows on success or the segment's
@@ -672,9 +682,10 @@ async function fetchPublicContentUncached(variant: PublicVariant): Promise<{ db:
     return { db, complete };
   } catch (e) {
     // Render-guard throws must reach ISR (previous good page is
-    // preserved); never mask them with an unusable stale copy.
-    if ((e as { lastGoodGuard?: boolean })?.lastGoodGuard
-      && process.env.NEXT_PHASE !== 'phase-production-build') throw e;
+    // preserved) and must fail the build (previous good deployment
+    // is preserved); never mask them with an unusable stale copy
+    // or the seed fallback.
+    if ((e as { lastGoodGuard?: boolean })?.lastGoodGuard) throw e;
     if (stale) return { db: stale, complete: false };
     if (process.env.NEXT_PHASE === 'phase-production-build') return { db: seed, complete: false };
     throw e;
@@ -1043,9 +1054,16 @@ export async function syncDiff(prev: DB, next: DB): Promise<void> {
     const out: T[] = [];
     for (const x of items) {
       if (!x.imageUrl?.startsWith('/api/img/')) { out.push(x); continue; }
-      // A Media Library reference resolves to the real stored artwork:
-      // persist the artwork itself, never the proxy URL (2026-12-12:
-      // six supplies items stored their own proxy URL and 404'd).
+      // A Media Library reference is a durable stored value: persist
+      // the reference itself, never the inline artwork (2026-12-14
+      // slimming: inlining base64 into the settings row made the
+      // row MBs heavy, so fetches timed out under free-tier
+      // distress and the Capybara page rendered empty/slow). The
+      // media row must exist and hold real artwork; a dangling
+      // reference aborts the save instead of persisting a 404.
+      // (The 2026-12-12 supplies loss came from setting-proxy URLs
+      // stored as artwork; those still restore from stored data
+      // below, and /api/img/setting refs are never persisted.)
       const mediaRef = x.imageUrl.match(/^\/api\/img\/media\/([0-9a-f-]{36})$/i);
       if (mediaRef) {
         const { data: m, error: mErr } = await sb.from('media_files').select('url').eq('id', mediaRef[1]).maybeSingle();
@@ -1053,7 +1071,7 @@ export async function syncDiff(prev: DB, next: DB): Promise<void> {
         const mediaUrl = s((m as Row | null)?.url);
         if (!mediaUrl || mediaUrl.startsWith('/api/img/'))
           throw new Error(`artwork restore failed for ${key} item ${x.id}: media artwork missing`);
-        out.push({ ...x, imageUrl: mediaUrl });
+        out.push({ ...x, imageUrl: `/api/img/media/${mediaRef[1]}` });
         continue;
       }
       const restored = stored.get(x.id) || '';
