@@ -37,7 +37,7 @@ img{max-width:100%;height:auto;display:block}
 .nav-drop-btn{background:none;border:none;padding:0;cursor:pointer;font:inherit;font-weight:600;font-size:14px;color:var(--charcoal);white-space:nowrap}
 .nav-drop-btn:hover{color:var(--gold)}
 .nav-drop-menu{display:none;position:absolute;top:calc(100% + 10px);left:50%;transform:translateX(-50%);min-width:240px;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 18px 40px rgba(38,61,50,.16);padding:8px;z-index:60;flex-direction:column}
-.nav-drop:hover .nav-drop-menu,.nav-drop.open .nav-drop-menu{display:flex}
+.nav-drop.open .nav-drop-menu{display:flex}
 .nav-drop-menu a{display:block;padding:9px 12px;border-radius:9px;font-size:14px}
 .nav-drop-menu a:hover{background:var(--cream);color:var(--forest)}
 .search-form{display:flex;gap:6px}
@@ -131,9 +131,17 @@ footer a:hover{color:var(--gold)}
 /* Improvement 06: honeypot field — off-screen, never display:none */
 .hp-field{position:absolute;left:-9999px;top:-9999px;height:0;overflow:hidden}
 .compare-wrap{overflow-x:auto}
-.compare{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);min-width:760px}
+.compare{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);min-width:1120px}
 .compare th,.compare td{padding:16px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
 .compare th{background:var(--cream)}
+/* Audit 2026-12-15: action buttons in narrow table columns wrapped into
+   tall ovals and the guide link broke word-per-line. Give the last three
+   columns real width and keep button labels on one line. */
+.compare th:nth-child(8),.compare td:nth-child(8){min-width:150px}
+.compare th:nth-child(9),.compare td:nth-child(9){min-width:140px}
+.compare th:nth-child(10),.compare td:nth-child(10){min-width:190px}
+.compare td:nth-child(8) a{white-space:nowrap}
+.compare .btn{padding:10px 16px;font-size:13px;line-height:1.25;white-space:nowrap}
 /* Improvement 05: mobile stacked comparison cards (no horizontal scroll) */
 .compare-cards{display:none}
 .compare-card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px;margin:0 0 18px;box-shadow:0 8px 24px rgba(38,61,50,.06)}

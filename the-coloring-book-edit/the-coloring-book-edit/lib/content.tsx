@@ -59,11 +59,22 @@ function normalizeContent(content: string): string {
   const DISCLOSURE_LINE = 'As an Amazon Associate I earn from qualifying purchases.';
   let text = content.replace(/\r\n/g, '\n');
   text = text.replace(/([^\n])\n(#{2,3} )/g, '$1\n\n$2');
-  const trimmed = text.trimEnd();
-  if (trimmed.endsWith(DISCLOSURE_LINE)) {
-    text = trimmed.slice(0, trimmed.length - DISCLOSURE_LINE.length).trimEnd();
-  }
-  return text;
+  // Drop disclosure copy from the content itself (2026-12-15 audit: some
+  // articles end with a disclosure paragraph that has a second generic
+  // sentence after the disclosure line, so the old endsWith check missed
+  // it and the page showed the disclosure twice in the body plus the
+  // footer). The article template renders the disclosure box, so any
+  // content block that is, or starts with, the disclosure sentence goes.
+  const blocks = text.split(/\n{2,}/).map((block) => {
+    const trimmed = block.trim();
+    if (trimmed === DISCLOSURE_LINE) return '';
+    if (trimmed.startsWith(DISCLOSURE_LINE)) return '';
+    if (trimmed.endsWith(DISCLOSURE_LINE)) {
+      return trimmed.slice(0, trimmed.length - DISCLOSURE_LINE.length).trimEnd();
+    }
+    return block;
+  }).filter((block) => block.trim().length > 0);
+  return blocks.join('\n\n');
 }
 
 export function renderContent(content: string) {

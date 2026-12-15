@@ -3,6 +3,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { safeExternalUrl } from '@/lib/safe';
 import { useEffect, useState } from 'react';
+import { usePathname } from 'next/navigation';
 import { Book, Article, Category, hiddenCategorySlugs, animationsEnabled } from '@/lib/types';
 import { DISCLOSURE } from '@/lib/seed';
 import { track, useDB } from '@/lib/store';
@@ -25,6 +26,10 @@ export function Header() {
   const [dropOpen, setDropOpen] = useState<string | null>(null);
   const [scrolled, setScrolled] = useState(false);
   const [db] = useDB();
+  const pathname = usePathname();
+  // Audit 2026-12-15: the dropdown stayed open over the new page after
+  // navigation. Close menu state on every route change.
+  useEffect(() => { setOpen(false); setDropOpen(null); }, [pathname]);
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8);
     onScroll();
@@ -58,7 +63,9 @@ export function Header() {
               }
               const expanded = dropOpen === item.id;
               return (
-                <span key={item.id} className={'nav-drop' + (expanded ? ' open' : '')}>
+                <span key={item.id} className={'nav-drop' + (expanded ? ' open' : '')}
+                  onMouseEnter={() => setDropOpen(item.id)}
+                  onMouseLeave={() => setDropOpen(null)}>
                   <button type="button" className="nav-drop-btn" aria-expanded={expanded}
                     onClick={() => setDropOpen(expanded ? null : item.id)}>
                     {item.label} <span aria-hidden="true">▾</span>
