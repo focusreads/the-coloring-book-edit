@@ -157,6 +157,9 @@ footer a:hover{color:var(--gold)}
 }
 @media(max-width:900px){
   .hero-in{grid-template-columns:1fr;padding:48px 20px}
+  /* Hero art card hugs its artwork when stacked (desktop 420px min-height is for the side-by-side row) */
+  .hero-art{min-height:0;padding:28px 24px}
+  .hero-art .floral{font-size:84px}
   .detail-grid{grid-template-columns:1fr}
   .pros-cons{grid-template-columns:1fr}
   .main-nav,.search-form{display:none;width:100%}
