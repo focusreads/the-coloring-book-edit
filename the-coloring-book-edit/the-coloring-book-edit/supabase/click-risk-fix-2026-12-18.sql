@@ -43,6 +43,15 @@ begin
     v_host := '';
   end if;
   if v_ua ~* '(bot|crawl|spider|slurp|bingpreview|facebookexternalhit|headless|python-requests|curl/|wget/)' then return; end if;
+  if p_type = 'amazon_click' then
+    -- Site-wide click cap: real traffic is far below this; it
+    -- bounds inflation even when visitor IDs rotate or are absent.
+    if (select count(*) from public.analytics_events
+        where event_type = 'amazon_click'
+          and created_at > now() - interval '1 minute') >= 120 then
+      return;
+    end if;
+  end if;
   if p_visitor is not null then
     -- Overall per-visitor cap (kept from the previous definition).
     if (select count(*) from public.analytics_events
