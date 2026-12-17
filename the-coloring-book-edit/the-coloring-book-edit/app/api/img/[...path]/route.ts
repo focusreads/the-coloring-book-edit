@@ -21,7 +21,17 @@ export const runtime = 'nodejs';
 const SLUG = /^[a-z0-9][a-z0-9-]{0,200}$/;
 const ITEM_ID = /^[A-Za-z0-9_-]{1,80}$/;
 const SETTING_KEYS = ['capybaraProducts', 'hoodies', 'supplies'];
-const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/svg+xml', 'image/avif'];
+// Security audit M-2 (2026-12-18): image/svg+xml is deliberately NOT
+// served from stored values. An SVG can carry script; decoding a
+// DB-stored SVG and serving it from this origin would let an
+// uploaded SVG execute in the site origin when opened directly.
+// Post-Storage-migration no live page references /api/img, and the
+// SVG-wrapper book covers are served as their embedded raster
+// (image/jpeg) below, so dropping SVG decode breaks nothing live.
+// Raster responses also carry a CSP sandbox header as defense in
+// depth. Static /images/*.svg assets are separate same-origin
+// files shipped in the repo, not DB-stored uploads.
+const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif'];
 
 function serve(value: string, origin: string, reqPath = ''): Response {
   const v = (value || '').trim();
@@ -81,6 +91,7 @@ function serve(value: string, origin: string, reqPath = ''): Response {
       // revalidating in the background after a day.
       'Cache-Control': 'public, max-age=604800, s-maxage=604800, stale-while-revalidate=2592000',
       'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': 'sandbox',
     },
   });
 }
@@ -119,6 +130,7 @@ function slugImageResponse(entry: { bytes: Uint8Array<ArrayBuffer>; mime: string
       'Content-Length': String(entry.bytes.length),
       'Cache-Control': 'public, max-age=604800, s-maxage=604800, stale-while-revalidate=2592000',
       'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': 'sandbox',
     },
   });
 }
@@ -192,6 +204,7 @@ function cachedSettingImage(imgKey: string): Response | null {
       'Content-Length': String(hit.bytes.length),
       'Cache-Control': 'public, max-age=604800, s-maxage=604800, stale-while-revalidate=2592000',
       'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': 'sandbox',
     },
   });
 }
