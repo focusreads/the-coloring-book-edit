@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { DISCLOSURE } from '@/lib/seed';
+import { DEFAULT_OG_IMAGE, DISCLOSURE } from '@/lib/seed';
 import { fetchPublicContent, segmentDegraded } from '@/lib/data';
 import { hiddenCategorySlugs } from '@/lib/types';
 import { categoryDescription } from '@/lib/seo';
@@ -16,7 +16,8 @@ export async function generateMetadata({ params }: { params: { slug: string } })
   const c = categories.find((x) => x.slug === params.slug);
   if (!c) return {};
   return { title: { absolute: c.seoTitle }, description: categoryDescription(c), alternates: { canonical: `/category/${c.slug}` },
-    openGraph: { title: c.seoTitle, description: categoryDescription(c), type: 'website' } };
+    openGraph: { title: c.seoTitle, description: categoryDescription(c), type: 'website', images: [{ url: DEFAULT_OG_IMAGE, alt: c.seoTitle }] },
+    twitter: { card: 'summary_large_image', title: c.seoTitle, description: categoryDescription(c), images: [DEFAULT_OG_IMAGE] } };
 }
 export default async function CategoryPage({ params }: { params: { slug: string } }) {
   let { books, categories, settings } = await fetchPublicContent();

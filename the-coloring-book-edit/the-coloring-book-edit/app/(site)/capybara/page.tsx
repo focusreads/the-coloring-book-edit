@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { fetchPublicContent } from '@/lib/data';
-import { DISCLOSURE } from '@/lib/seed';
+import { CAPYBARA_OG_IMAGE, DISCLOSURE } from '@/lib/seed';
 import { ArticleCard, Breadcrumbs, CardImage, TrackPage, TrackedAmazonLink } from '@/components/site';
 import { CAPYBARA_KINDS, capybaraKindCta, capybaraKindLabel } from '@/lib/capybara-products';
 
@@ -15,6 +15,13 @@ export const metadata: Metadata = {
     title: 'Capybara Collection | The Coloring Book Edit',
     description: 'Cozy capybara plush, wearable blanket hoodies, mugs and gifts — curated calm for capybara lovers.',
     url: '/capybara', type: 'website',
+    images: [{ url: CAPYBARA_OG_IMAGE, alt: 'Capybara Collection — cozy capybara gifts' }],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Capybara Collection | The Coloring Book Edit',
+    description: 'Cozy capybara plush, wearable blanket hoodies, mugs and gifts — curated calm for capybara lovers.',
+    images: [CAPYBARA_OG_IMAGE],
   },
 };
 

@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { serializeJsonLd } from '@/lib/safe';
 import './globals.css';
-import { DISCLOSURE } from '@/lib/seed';
+import { DEFAULT_OG_IMAGE, DISCLOSURE } from '@/lib/seed';
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000';
 export const metadata: Metadata = {
@@ -9,8 +9,8 @@ export const metadata: Metadata = {
   title: { default: 'The Coloring Book Edit — Beautiful Coloring Books', template: '%s | The Coloring Book Edit' },
   description: 'Discover adult, floral, mandala and kids coloring books with original reviews, comparisons and curated collections.',
   alternates: { canonical: '/' },
-  openGraph: { type: 'website', siteName: 'The Coloring Book Edit', title: 'The Coloring Book Edit', description: 'Discover Beautiful Books. Find Your Next Favorite.' },
-  twitter: { card: 'summary_large_image', title: 'The Coloring Book Edit', description: 'Discover Beautiful Books. Find Your Next Favorite.' },
+  openGraph: { type: 'website', siteName: 'The Coloring Book Edit', title: 'The Coloring Book Edit', description: 'Discover Beautiful Books. Find Your Next Favorite.', images: [{ url: DEFAULT_OG_IMAGE, alt: 'The Coloring Book Edit — beautiful coloring books' }] },
+  twitter: { card: 'summary_large_image', title: 'The Coloring Book Edit', description: 'Discover Beautiful Books. Find Your Next Favorite.', images: [DEFAULT_OG_IMAGE] },
   robots: { index: true, follow: true },
   icons: {
     icon: [

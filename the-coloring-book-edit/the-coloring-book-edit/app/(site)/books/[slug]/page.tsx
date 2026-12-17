@@ -16,7 +16,18 @@ export async function generateMetadata({ params }: { params: { slug: string } })
   if (!b) return {};
   return { title: b.seoTitle || b.title, description: b.metaDescription || b.description,
     alternates: { canonical: `/books/${b.slug}` },
-    openGraph: { title: b.title, description: b.description, type: 'article' } };
+    openGraph: {
+      title: b.title, description: b.description, type: 'article',
+      ...(b.coverUrl && /^https?:\/\//.test(b.coverUrl)
+        ? { images: [{ url: b.coverUrl, alt: b.title }] }
+        : {}),
+    },
+    twitter: {
+      card: 'summary_large_image', title: b.title, description: b.description,
+      ...(b.coverUrl && /^https?:\/\//.test(b.coverUrl)
+        ? { images: [b.coverUrl] }
+        : {}),
+    } };
 }
 export default async function BookPage({ params }: { params: { slug: string } }) {
   let { books, categories, articles } = await fetchPublicContent();

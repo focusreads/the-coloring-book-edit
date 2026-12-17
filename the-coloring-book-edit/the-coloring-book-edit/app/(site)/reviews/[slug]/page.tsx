@@ -18,7 +18,18 @@ export async function generateMetadata({ params }: { params: { slug: string } })
   if (!a) return {};
   return { title: a.seoTitle || a.title, description: a.metaDescription || a.excerpt,
     alternates: { canonical: `/reviews/${a.slug}` },
-    openGraph: { title: a.pinTitle || a.title, description: a.pinDescription || a.excerpt, type: 'article' } };
+    openGraph: {
+      title: a.pinTitle || a.title, description: a.pinDescription || a.excerpt, type: 'article',
+      ...(a.featuredImage && /^https?:\/\//.test(a.featuredImage)
+        ? { images: [{ url: a.featuredImage, alt: a.title }] }
+        : {}),
+    },
+    twitter: {
+      card: 'summary_large_image', title: a.pinTitle || a.title, description: a.pinDescription || a.excerpt,
+      ...(a.featuredImage && /^https?:\/\//.test(a.featuredImage)
+        ? { images: [a.featuredImage] }
+        : {}),
+    } };
 }
 export default async function ReviewPage({ params }: { params: { slug: string } }) {
   let { articles, books } = await fetchPublicContent();

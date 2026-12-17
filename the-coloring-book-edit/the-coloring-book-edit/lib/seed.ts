@@ -2,6 +2,13 @@ import { DB, Book, Article, Category } from './types';
 
 export const DISCLOSURE = 'As an Amazon Associate I earn from qualifying purchases.';
 
+// Social share-preview images (2026-12-17 final completion): Storage-hosted
+// original artwork, verified HTTP 200 image/webp. Book/article/review pages
+// use their own cover/hero; these are only the site-wide and collection
+// defaults so homepage, category and /capybara shares show a picture.
+export const DEFAULT_OG_IMAGE = 'https://ydqbdukxwgohotrbwqyo.supabase.co/storage/v1/object/public/site-media/article-what-makes-a-good-floral-coloring-book.webp';
+export const CAPYBARA_OG_IMAGE = 'https://ydqbdukxwgohotrbwqyo.supabase.co/storage/v1/object/public/site-media/product-capybara-backpack-24pcs-school-set.webp';
+
 export const categories: Category[] = [
   ['Adult Coloring Books', 'adult-coloring-books', 'The best adult coloring books for stress relief and relaxation — detailed, calming designs made for grown-up coloring time.'],
   ['Floral Coloring Books', 'floral-coloring-books', 'Floral and flower coloring books for adults: botanical blooms, wildflowers, bouquets and garden scenes to color.'],
