@@ -320,8 +320,11 @@ export async function fetchArticleBySlug(slug: string): Promise<{ article: Artic
   const row = r.data as Row;
   const mapped = mapArticle(row);
   // Mirror public-list rendering: artwork is served via the image
-  // proxy whenever the row carries an image (see fetchPublicContentUncached).
-  if (s(row.featured_image_url)) mapped.featuredImage = `/api/img/article/${mapped.slug}`;
+  // proxy whenever the row carries a database-served image (see
+  // fetchPublicContentUncached). External URLs (Supabase Storage,
+  // Storage phase 2) are served directly, never proxified.
+  const fiu = s(row.featured_image_url);
+  if (fiu && !/^https?:\/\//i.test(fiu)) mapped.featuredImage = `/api/img/article/${mapped.slug}`;
   // Preserve the versioned seed refresh, as in fetchArticleContent.
   if (isPreviousSeedContent(slug, mapped.content) && seedCopy) mapped.content = seedCopy.content;
   return { article: mapped, failed: false };
@@ -522,13 +525,20 @@ async function fetchPublicContentUncached(variant: PublicVariant): Promise<{ db:
         error: capybaraRowFailed && !capybaraRowArrived ? productError : null,
       };
     }
-    const [arts, revs, bookImgs, artImgs, revImgs] = await Promise.all([
+    const [arts, revs, bookImgs, artImgs, revImgs, bookExt, artExt, revExt] = await Promise.all([
       segmentWithLastGood(lastGood, 'articles', variant, (signal) => sb.from('articles').select(PUBLIC_COLUMNS.articles).eq('status', 'published').order('created_at', { ascending: false }).abortSignal(signal), [] as Row[], isBuild ? buildOpts : { attempts: 2 }),
       segmentWithLastGood(lastGood, 'reviews', variant, (signal) => sb.from('book_reviews').select(PUBLIC_COLUMNS.reviews).eq('status', 'published').order('created_at', { ascending: false }).abortSignal(signal), [] as Row[], isBuild ? buildOpts : {}),
       // Which rows have artwork (slug only — fast, no base64 transfer).
       segmentWithLastGood(lastGood, 'book-images', variant, (signal) => sb.from('books').select('slug').eq('status', 'published').not('cover_url', 'is', null).neq('cover_url', '').abortSignal(signal), [] as Row[], isBuild ? buildOpts : {}),
       segmentWithLastGood(lastGood, 'article-images', variant, (signal) => sb.from('articles').select('slug').eq('status', 'published').not('featured_image_url', 'is', null).neq('featured_image_url', '').abortSignal(signal), [] as Row[], isBuild ? buildOpts : {}),
       segmentWithLastGood(lastGood, 'review-images', variant, (signal) => sb.from('book_reviews').select('slug').eq('status', 'published').not('featured_image_url', 'is', null).neq('featured_image_url', '').abortSignal(signal), [] as Row[], isBuild ? buildOpts : {}),
+      // Storage phase 2: rows whose artwork already lives at an
+      // external URL (Supabase Storage) — slug + URL only, light.
+      // These URLs are served directly; only database-served
+      // artwork goes through the /api/img proxy.
+      segmentWithLastGood(lastGood, 'book-images-external', variant, (signal) => sb.from('books').select('slug,cover_url').eq('status', 'published').like('cover_url', 'http%').abortSignal(signal), [] as Row[], isBuild ? buildOpts : {}),
+      segmentWithLastGood(lastGood, 'article-images-external', variant, (signal) => sb.from('articles').select('slug,featured_image_url').eq('status', 'published').like('featured_image_url', 'http%').abortSignal(signal), [] as Row[], isBuild ? buildOpts : {}),
+      segmentWithLastGood(lastGood, 'review-images-external', variant, (signal) => sb.from('book_reviews').select('slug,featured_image_url').eq('status', 'published').like('featured_image_url', 'http%').abortSignal(signal), [] as Row[], isBuild ? buildOpts : {}),
     ]);
     // Record this cycle's segment outcomes for detail-page 404
     // protection (segmentDegraded) before any return path below.
@@ -623,9 +633,16 @@ async function fetchPublicContentUncached(variant: PublicVariant): Promise<{ db:
     // cover when one exists and CardImage placeholders only on a
     // genuine 404, so real covers are never blanked by a timeout.
     const bookImgUnknown = bookImgs.failed && bookImgs.source === 'none';
+    // External artwork URLs (Storage phase 2) win over the proxy.
+    const extMap = (rows: Row[] | null | undefined, field: string) => new Map((rows || [])
+      .map((r: Row) => [s(r.slug), s(r[field])] as const)
+      .filter(([, u]) => /^https?:\/\//i.test(u)));
+    const bookExtMap = extMap(bookExt.data, 'cover_url');
+    const artExtMap = extMap(artExt.data, 'featured_image_url');
+    const revExtMap = extMap(revExt.data, 'featured_image_url');
     if (!books.failed || books.source === 'last-good') {
       db.books = (books.data || []).map(mapBook).filter((b) => !b.demo)
-        .map((b) => ({ ...b, coverUrl: bookImgUnknown || bookImgSlugs.has(b.slug) ? `/api/img/book/${b.slug}` : '' }));
+        .map((b) => ({ ...b, coverUrl: bookExtMap.get(b.slug) ?? (bookImgUnknown || bookImgSlugs.has(b.slug) ? `/api/img/book/${b.slug}` : '') }));
     } else if (stale) {
       db.books = stale.books;
     }
@@ -635,10 +652,10 @@ async function fetchPublicContentUncached(variant: PublicVariant): Promise<{ db:
     const artImgUnknown = artImgs.failed && artImgs.source === 'none';
     const revImgUnknown = revImgs.failed && revImgs.source === 'none';
     const guides = (arts.data || []).map(mapArticle)
-      .map((a) => ({ ...a, featuredImage: artImgUnknown || artImgSlugs.has(a.slug) ? `/api/img/article/${a.slug}` : '', pinImage: '' }));
+      .map((a) => ({ ...a, featuredImage: artExtMap.get(a.slug) ?? (artImgUnknown || artImgSlugs.has(a.slug) ? `/api/img/article/${a.slug}` : ''), pinImage: '' }));
     const reviews = (revs.data || []).map((r: Row) => mapReview(r, slugById))
       .filter((a) => !a.slug.startsWith('review-demo-'))
-      .map((a) => ({ ...a, featuredImage: revImgUnknown || revImgSlugs.has(a.slug) ? `/api/img/review/${a.slug}` : '', pinImage: '' }));
+      .map((a) => ({ ...a, featuredImage: revExtMap.get(a.slug) ?? (revImgUnknown || revImgSlugs.has(a.slug) ? `/api/img/review/${a.slug}` : ''), pinImage: '' }));
     // Merge newly added seed articles that are not in Supabase yet, so they
     // are public immediately after deployment with no SQL. Once imported
     // (marker in site_settings), the database row alone governs the article,
@@ -677,7 +694,7 @@ async function fetchPublicContentUncached(variant: PublicVariant): Promise<{ db:
     // complete = every segment answered fresh this cycle; only a
     // complete cycle earns the whole-DB TTL timestamp (see
     // fetchPublicContent quality guard).
-    const complete = [cats, books, settingsBase, arts, revs, bookImgs, artImgs, revImgs]
+    const complete = [cats, books, settingsBase, arts, revs, bookImgs, artImgs, revImgs, bookExt, artExt, revExt]
       .every((r) => !r.failed) && !capybaraRowFailed;
     return { db, complete };
   } catch (e) {
@@ -797,9 +814,14 @@ export async function fetchAdminDB(): Promise<DB> {
     error: settingsBase.error || productError,
   };
   // Which rows have artwork (slug only — fast), plus draft artwork itself.
-  const [bookImgs, artImgs, draftBookImgs, draftArtImgs] = await Promise.all([
+  const [bookImgs, artImgs, bookExtImgs, artExtImgs, draftBookImgs, draftArtImgs] = await Promise.all([
     timed(() => sb.from('books').select('slug').not('cover_url', 'is', null).neq('cover_url', '') as PromiseLike<AdminResult>),
     timed(() => sb.from('articles').select('slug').not('featured_image_url', 'is', null).neq('featured_image_url', '') as PromiseLike<AdminResult>),
+    // Storage phase 2: external artwork URLs must survive the admin
+    // load verbatim, or re-opening Edit would show (and a later save
+    // could persist) the /api/img proxy path instead of Storage.
+    timed(() => sb.from('books').select('slug,cover_url').like('cover_url', 'http%') as PromiseLike<AdminResult>),
+    timed(() => sb.from('articles').select('slug,featured_image_url').like('featured_image_url', 'http%') as PromiseLike<AdminResult>),
     timed(() => sb.from('books').select('slug,cover_url').neq('status', 'published') as PromiseLike<AdminResult>),
     timed(() => sb.from('articles').select('slug,featured_image_url,pin_image_url').neq('status', 'published') as PromiseLike<AdminResult>),
   ]);
@@ -817,11 +839,13 @@ export async function fetchAdminDB(): Promise<DB> {
   const db = seed;
   if (cats.data?.length) db.categories = cats.data.map(mapCategory);
   const bookImgSlugs = new Set((bookImgs.data || []).map((r: Row) => s(r.slug)));
+  const bookExtMap = new Map((bookExtImgs.data || []).map((r: Row) => [s(r.slug), s(r.cover_url)] as const).filter(([, u]) => /^https?:\/\//i.test(u)));
+  const artExtMap = new Map((artExtImgs.data || []).map((r: Row) => [s(r.slug), s(r.featured_image_url)] as const).filter(([, u]) => /^https?:\/\//i.test(u)));
   const draftBookCover = new Map((draftBookImgs.data || []).map((r: Row) => [s(r.slug), s(r.cover_url)]));
   db.books = (books.data || []).map(mapBook).map((b) => ({
     ...b,
     coverUrl: b.status === 'published'
-      ? (bookImgSlugs.has(b.slug) ? `/api/img/book/${b.slug}` : '')
+      ? (bookExtMap.get(b.slug) ?? (bookImgSlugs.has(b.slug) ? `/api/img/book/${b.slug}` : ''))
       : (draftBookCover.get(b.slug) || ''),
   }));
   const artImgSlugs = new Set((artImgs.data || []).map((r: Row) => s(r.slug)));
@@ -829,7 +853,7 @@ export async function fetchAdminDB(): Promise<DB> {
   db.articles = (arts.data || []).map(mapArticle).map((a) => ({
     ...a,
     featuredImage: a.status === 'published'
-      ? (artImgSlugs.has(a.slug) ? `/api/img/article/${a.slug}` : '')
+      ? (artExtMap.get(a.slug) ?? (artImgSlugs.has(a.slug) ? `/api/img/article/${a.slug}` : ''))
       : s(draftArtImg.get(a.slug)?.featured_image_url),
     pinImage: a.status === 'published' ? a.pinImage : s(draftArtImg.get(a.slug)?.pin_image_url),
   }));
