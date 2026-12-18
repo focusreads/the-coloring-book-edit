@@ -25,6 +25,8 @@ const BOLD = /\*\*([^*\n]+)\*\*/g;
  */
 const EXTERNAL_HOSTS = [
   'findfreelancer.vercel.app',
+  'teamitcenter.com',
+  'www.teamitcenter.com',
   'wildwayprints.com',
   'www.wildwayprints.com',
   'the-coloring-book-edit.vercel.app',
