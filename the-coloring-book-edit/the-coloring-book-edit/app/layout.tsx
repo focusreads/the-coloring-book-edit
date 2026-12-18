@@ -7,7 +7,8 @@ const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000';
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: { default: 'The Coloring Book Edit — Beautiful Coloring Books', template: '%s | The Coloring Book Edit' },
-  description: 'Discover adult, floral, mandala and kids coloring books with original reviews, comparisons and curated collections.',
+  description: 'Discover adult, floral, mandala and kids coloring books with original reviews, comparisons, curated collections, free coloring game pages and cozy gifts.',
+  keywords: ['coloring books', 'adult coloring books', 'floral coloring books', 'mandala coloring books', 'kids coloring books', 'coloring book reviews', 'free coloring pages', 'capybara gifts'],
   alternates: { canonical: '/' },
   openGraph: { type: 'website', siteName: 'The Coloring Book Edit', title: 'The Coloring Book Edit', description: 'Discover Beautiful Books. Find Your Next Favorite.', images: [{ url: DEFAULT_OG_IMAGE, alt: 'The Coloring Book Edit — beautiful coloring books' }] },
   twitter: { card: 'summary_large_image', title: 'The Coloring Book Edit', description: 'Discover Beautiful Books. Find Your Next Favorite.', images: [DEFAULT_OG_IMAGE] },
@@ -18,6 +19,7 @@ export const metadata: Metadata = {
     ],
     apple: [{ url: '/icon.svg', type: 'image/svg+xml' }],
   },
+  verification: { google: 'Yeuv8NQSKOXafQSwnabVYaCV9JayXYNpt4W7IiPHHYU' },
   other: { 'p:domain_verify': '207fba710aa375847268b7a7ef53f263' },
 };
 

@@ -52,13 +52,32 @@ export const GUIDE_SEO: Record<string, { seoTitle: string; metaDescription: stri
   },
 };
 
+/** Clamp a title so title + " | The Coloring Book Edit" stays within
+ * search-result display limits (~65 chars), cutting at a word boundary. */
+export function clampTitle(t: string, max = 42): string {
+  const s = (t || '').replace(/\s*\|\s*The Coloring Book Edit\s*$/i, '').trim();
+  if (s.length <= max) return s;
+  const cut = s.slice(0, max);
+  const at = cut.lastIndexOf(' ');
+  return (at > 20 ? cut.slice(0, at) : cut).replace(/[\s|–—-]+$/, '');
+}
+
+/** Clamp a meta description to ~155 chars at a word boundary. */
+export function clampDescription(d: string, max = 155): string {
+  const s = (d || '').replace(/\s+/g, ' ').trim();
+  if (s.length <= max) return s;
+  const cut = s.slice(0, max);
+  const at = cut.lastIndexOf(' ');
+  return (at > 80 ? cut.slice(0, at) : cut).replace(/[\s,;:–—-]+$/, '') + '…';
+}
+
 export function articleSeo(a: Article) {
   const fallback = GUIDE_SEO[a.slug];
   return {
-    seoTitle: a.seoTitle || fallback?.seoTitle || a.title,
-    metaDescription: a.metaDescription && a.metaDescription !== a.excerpt
+    seoTitle: clampTitle(a.seoTitle || fallback?.seoTitle || a.title),
+    metaDescription: clampDescription(a.metaDescription && a.metaDescription !== a.excerpt
       ? a.metaDescription
-      : fallback?.metaDescription || a.metaDescription || a.excerpt,
+      : fallback?.metaDescription || a.metaDescription || a.excerpt),
     focusKeyword: fallback?.focusKeyword || a.focusKeyword || '',
     keywords: fallback?.keywords || (a.focusKeyword ? [a.focusKeyword] : []),
   };

@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { DISCLOSURE } from '@/lib/seed';
 import { Breadcrumbs, TrackPage } from '@/components/site';
-export const metadata: Metadata = { title: 'Terms & Conditions', description: 'Terms and Conditions for using The Coloring Book Edit.', alternates: { canonical: '/terms' } };
+export const metadata: Metadata = { title: 'Terms & Conditions', description: 'Terms and Conditions for using The Coloring Book Edit, including original editorial content, Amazon affiliate links and acceptable use.', alternates: { canonical: '/terms' } };
 export default function Terms() {
   return (
     <div className="narrow"><TrackPage label="Terms & Conditions" /><Breadcrumbs items={[{ label: 'Terms & Conditions' }]} />

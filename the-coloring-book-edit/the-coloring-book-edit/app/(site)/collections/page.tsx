@@ -6,7 +6,7 @@ import { hiddenCategorySlugs } from '@/lib/types';
 
 export const revalidate = 300; // ISR: CDN-cached HTML, refreshed in background (perf fix 2026-12-12)
 import { BookCard, Breadcrumbs, TrackPage } from '@/components/site';
-export const metadata: Metadata = { title: 'Best Book Collections', description: 'Curated coloring book collections: adult, floral, mandala, animal, kids and more.', alternates: { canonical: '/collections' } };
+export const metadata: Metadata = { title: 'Best Coloring Book Collections', description: 'Browse curated coloring book collections for adults and kids: floral, mandala, animal, stress-relief and beginner-friendly picks with honest notes.', keywords: ['coloring books', 'best coloring books', 'adult coloring books', 'floral coloring books', 'kids coloring books'], alternates: { canonical: '/collections' } };
 export default async function Collections() {
   const { books, categories, settings } = await fetchPublicContent();
   // One shelf per category slug (duplicate category rows must not

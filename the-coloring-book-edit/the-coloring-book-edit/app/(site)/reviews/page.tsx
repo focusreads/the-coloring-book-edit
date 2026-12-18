@@ -5,7 +5,7 @@ import { coloringGuidesOnly, reviewShelf } from '@/lib/blog';
 
 export const revalidate = 300; // ISR: CDN-cached HTML, refreshed in background (perf fix 2026-12-12)
 import { ArticleCard, Breadcrumbs, EmptyState, TrackPage } from '@/components/site';
-export const metadata: Metadata = { title: 'Book Reviews', description: 'Original coloring book reviews and honest editorial notes from The Coloring Book Edit.', alternates: { canonical: '/reviews' } };
+export const metadata: Metadata = { title: 'Coloring Book Reviews', description: 'Read original coloring book reviews and honest editorial notes for adult, floral, mandala and kids coloring books — verified details only, no copied ratings.', keywords: ['coloring book reviews', 'best coloring books', 'adult coloring book reviews', 'floral coloring book reviews'], alternates: { canonical: '/reviews' } };
 export default async function Reviews() {
   const { articles } = await fetchPublicContent();
   const list = reviewShelf(articles);

@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { DISCLOSURE } from '@/lib/seed';
+import { DEFAULT_OG_IMAGE, DISCLOSURE } from '@/lib/seed';
+import { articleSeo, clampDescription, clampTitle } from '@/lib/seo';
 import { fetchPublicContent, segmentDegraded } from '@/lib/data';
 
 export const revalidate = 300; // ISR: CDN-cached HTML, refreshed in background (perf fix 2026-12-12)
@@ -16,19 +17,20 @@ export async function generateMetadata({ params }: { params: { slug: string } })
   const { articles } = await fetchPublicContent();
   const a = articles.filter((x) => x.kind === 'review').find((x) => x.slug === params.slug);
   if (!a) return {};
-  return { title: a.seoTitle || a.title, description: a.metaDescription || a.excerpt,
+  const seo = articleSeo(a);
+  const ogTitle = clampTitle(a.pinTitle || seo.seoTitle || a.title, 65);
+  const ogDescription = clampDescription(a.pinDescription || seo.metaDescription || a.excerpt);
+  const ogImage = a.featuredImage && /^https?:\/\//.test(a.featuredImage) ? a.featuredImage : DEFAULT_OG_IMAGE;
+  return { title: seo.seoTitle, description: seo.metaDescription,
+    keywords: seo.keywords.length ? seo.keywords : undefined,
     alternates: { canonical: `/reviews/${a.slug}` },
     openGraph: {
-      title: a.pinTitle || a.title, description: a.pinDescription || a.excerpt, type: 'article',
-      ...(a.featuredImage && /^https?:\/\//.test(a.featuredImage)
-        ? { images: [{ url: a.featuredImage, alt: a.title }] }
-        : {}),
+      title: ogTitle, description: ogDescription, type: 'article', url: `/reviews/${a.slug}`,
+      images: [{ url: ogImage, alt: a.title }],
     },
     twitter: {
-      card: 'summary_large_image', title: a.pinTitle || a.title, description: a.pinDescription || a.excerpt,
-      ...(a.featuredImage && /^https?:\/\//.test(a.featuredImage)
-        ? { images: [a.featuredImage] }
-        : {}),
+      card: 'summary_large_image', title: ogTitle, description: ogDescription,
+      images: [ogImage],
     } };
 }
 export default async function ReviewPage({ params }: { params: { slug: string } }) {

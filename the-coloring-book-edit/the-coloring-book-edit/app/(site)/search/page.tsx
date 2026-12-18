@@ -6,8 +6,8 @@ import { Breadcrumbs, CardImage, TrackPage } from '@/components/site';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
-  title: 'Search Coloring Books & Capybara Gifts',
-  description: 'Search coloring books, capybara gifts, reviews and guides on The Coloring Book Edit.',
+  title: 'Search Coloring Books & Gifts',
+  description: 'Search coloring books, capybara gifts, reviews, guides and free kids coloring game pages on The Coloring Book Edit.',
   robots: { index: false, follow: true },
 };
 

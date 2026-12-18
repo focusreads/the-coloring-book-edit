@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { serializeJsonLd } from '@/lib/safe';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { DISCLOSURE, seedDB } from '@/lib/seed';
+import { DEFAULT_OG_IMAGE, DISCLOSURE, seedDB } from '@/lib/seed';
 import { fetchArticleBySlug, fetchArticleContent, fetchPublicContent, segmentDegraded } from '@/lib/data';
 import { articleSeo, siteBase } from '@/lib/seo';
 
@@ -72,11 +72,11 @@ export async function generateMetadata({ params }: { params: { slug: string } })
       title: { absolute: `${seo.seoTitle} | The Coloring Book Edit` }, description: seo.metaDescription, type: 'article',
       url: `/articles/${a.slug}`, publishedTime: a.date || undefined,
       authors: [a.author || 'The Coloring Book Edit'],
-      ...(a.featuredImage && !a.featuredImage.startsWith('data:') ? { images: [{ url: a.featuredImage, alt: a.title }] } : {}),
+      images: [{ url: a.featuredImage && !a.featuredImage.startsWith('data:') ? a.featuredImage : DEFAULT_OG_IMAGE, alt: a.title }],
     },
     twitter: {
       card: 'summary_large_image', title: seo.seoTitle, description: seo.metaDescription,
-      ...(a.featuredImage && !a.featuredImage.startsWith('data:') ? { images: [a.featuredImage] } : {}),
+      images: [a.featuredImage && !a.featuredImage.startsWith('data:') ? a.featuredImage : DEFAULT_OG_IMAGE],
     },
   };
 }

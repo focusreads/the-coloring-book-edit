@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import ContactForm from '@/components/contact-form';
 import { Breadcrumbs, TrackPage } from '@/components/site';
-export const metadata: Metadata = { title: 'Contact Us', description: 'Contact The Coloring Book Edit with book suggestions, corrections and questions.', alternates: { canonical: '/contact' } };
+export const metadata: Metadata = { title: 'Contact Our Coloring Book Team', description: 'Contact The Coloring Book Edit with coloring book suggestions, corrections, review questions and ideas for adult, floral, mandala or kids books.', keywords: ['coloring books', 'coloring book suggestions', 'coloring book reviews'], alternates: { canonical: '/contact' } };
 export default function Contact() {
   return (
     <div className="wrap"><TrackPage label="Contact Us" /><Breadcrumbs items={[{ label: 'Contact Us' }]} />

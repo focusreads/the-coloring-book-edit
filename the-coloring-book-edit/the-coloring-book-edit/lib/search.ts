@@ -19,6 +19,7 @@ export type SearchGroup =
   | 'Sections & Categories'
   | 'Books'
   | 'Capybara Collection'
+  | 'Coloring Game'
   | 'Reviews & Guides';
 
 export interface SearchResult {
@@ -193,6 +194,23 @@ export function searchSite(db: DB, q: string): SearchResult[] {
       `${x.description} ${x.searchKeywords || ''} capybara ${x.kind} ${capybaraKindLabel(x.kind)}`,
     );
   }
+  // Coloring game pictures (Play & Color, 2026-12-18): published
+  // pictures in published categories, linking to the game page.
+  if (db.gameSettings?.enabled !== false) {
+    const gameCatName = (slug: string) => db.gameCategories.find((c) => c.slug === slug)?.name || slug.replace(/-/g, ' ');
+    const liveCats = new Set(db.gameCategories.filter((c) => c.status === 'published').map((c) => c.slug));
+    add(
+      { group: 'Coloring Game', title: 'Play & Color — Free Kids Coloring Game', description: 'Tap-to-color game for kids: capybaras, animals, flowers, Christmas, letters and numbers. No downloads, no sign-up.', href: '/play', imageUrl: '', tag: 'Kids Game' },
+      'coloring game kids coloring pages play color free online game children capybara coloring',
+    );
+    for (const p of db.gamePages) {
+      if (p.status !== 'published' || !liveCats.has(p.categorySlug)) continue;
+      add(
+        { group: 'Coloring Game', title: `${p.title} — Coloring Page`, description: `Color “${p.title}” in our free kids coloring game. Ages ${p.ageBand}, ${p.regionCount} parts to color.`, href: '/play', imageUrl: p.thumbUrl || '', tag: gameCatName(p.categorySlug) },
+        `${gameCatName(p.categorySlug)} coloring page kids game ages ${p.ageBand} ${p.focusKeyword} ${p.seoTitle} ${p.metaDescription}`,
+      );
+    }
+  }
   // Articles & reviews
   for (const a of db.articles) {
     if (a.status !== 'published') continue;
@@ -202,11 +220,11 @@ export function searchSite(db: DB, q: string): SearchResult[] {
     );
   }
 
-  const groupOrder: SearchGroup[] = ['Sections & Categories', 'Books', 'Capybara Collection', 'Reviews & Guides'];
+  const groupOrder: SearchGroup[] = ['Sections & Categories', 'Books', 'Capybara Collection', 'Coloring Game', 'Reviews & Guides'];
   return results.sort((a, b) =>
     groupOrder.indexOf(a.group) - groupOrder.indexOf(b.group) || b.score - a.score || a.title.localeCompare(b.title));
 }
 
 export const SEARCH_GROUPS: SearchGroup[] = [
-  'Sections & Categories', 'Books', 'Capybara Collection', 'Reviews & Guides',
+  'Sections & Categories', 'Books', 'Capybara Collection', 'Coloring Game', 'Reviews & Guides',
 ];

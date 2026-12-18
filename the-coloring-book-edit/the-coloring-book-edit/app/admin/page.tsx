@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import {
   LayoutDashboard, BookOpen, FolderOpen, FileText, SearchCheck, Image as ImageIcon,
   BarChart3, Palette, Users, Settings as SettingsIcon, DatabaseBackup, Mail,
-  Eye, EyeOff, LogOut, PanelLeftClose, PanelLeftOpen, Plus, PenLine, Globe, ShoppingBag,
+  Eye, EyeOff, LogOut, PanelLeftClose, PanelLeftOpen, Plus, PenLine, Globe, ShoppingBag, Gamepad2,
 } from 'lucide-react';
 import { DB } from '@/lib/types';
 import { sha256, useDB, logActivity, reloadRemote, analyticsExcluded, setAnalyticsExcluded } from '@/lib/store';
@@ -16,12 +16,14 @@ import {
   PanelConfig, PanelGroup, defaultPanelConfig, groupPanels, panelDef, panelTitle, parseDashboardPanels,
 } from '@/lib/dashboard-panels';
 import { BooksSection, CategoriesSection, ArticlesSection, CapybaraSection } from '@/components/admin-content';
+import { GameSection } from '@/components/admin-game';
 import { SeoSection, MediaSection, AppearanceSection, UsersSection, SettingsSection, BackupSection, FeedbackSection } from '@/components/admin-system';
 
 const SECTIONS = [
   ['dashboard', 'Dashboard', LayoutDashboard], ['books', 'Books Management', BookOpen],
   ['categories', 'Categories', FolderOpen],
   ['articles', 'Articles / Blog', FileText], ['capybara', 'Capybara Collection', ShoppingBag],
+  ['game', 'Coloring Game', Gamepad2],
   ['seo', 'SEO Manager', SearchCheck],
   ['media', 'Media Library', ImageIcon], ['analytics', 'Analytics & Reports', BarChart3],
   ['appearance', 'Website Appearance', Palette], ['users', 'User Management', Users],
@@ -285,6 +287,7 @@ function Dashboard({ db, go, update, notify }: { db: DB; go: (s: SectionId) => v
                 <button className="a-btn" onClick={() => go('books')}><Plus size={16} /> Add New Book</button>
                 <button className="a-btn" onClick={() => go('articles')}><PenLine size={16} /> Write New Article</button>
                 <button className="a-btn" onClick={() => go('capybara')}><ShoppingBag size={16} /> Add Capybara Product</button>
+                <button className="a-btn" onClick={() => go('game')}><Gamepad2 size={16} /> Manage Coloring Game</button>
               </div>
               <h3 style={{ margin: '24px 0 10px' }}>Top Book Recommendations</h3>
               {!db.books.some((b) => b.featured) && <p className="hint">No featured books yet. Mark a real book as Featured in Books Management and it will appear here.</p>}
@@ -520,7 +523,8 @@ export default function AdminPage() {
     if (db.books.some((b) => b.title.toLowerCase().includes(q))) setSection('books');
     else if (db.articles.some((a) => a.title.toLowerCase().includes(q))) setSection('articles');
     else if (db.categories.some((c) => c.name.toLowerCase().includes(q))) setSection('categories');
-    else notify(`No book, article or category matches “${query}”.`);
+    else if (db.gamePages.some((p) => p.title.toLowerCase().includes(q)) || 'coloring game play'.includes(q)) setSection('game');
+    else notify(`No book, article, category or game picture matches “${query}”.`);
   };
   return (
     <ConfirmProvider>
@@ -568,6 +572,7 @@ export default function AdminPage() {
         {section === 'categories' && <CategoriesSection {...props} />}
         {section === 'articles' && <ArticlesSection {...props} />}
         {section === 'capybara' && <CapybaraSection {...props} />}
+        {section === 'game' && <GameSection {...props} />}
         {section === 'seo' && <SeoSection {...props} />}
         {section === 'media' && <MediaSection {...props} />}
         {section === 'analytics' && <Analytics db={db} update={update} notify={notify} />}

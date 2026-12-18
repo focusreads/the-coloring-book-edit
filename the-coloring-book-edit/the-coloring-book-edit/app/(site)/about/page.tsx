@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { DISCLOSURE } from '@/lib/seed';
 import { Breadcrumbs, TrackPage } from '@/components/site';
-export const metadata: Metadata = { title: 'About Us', description: 'About The Coloring Book Edit, a premium editorial guide to beautiful coloring books.', alternates: { canonical: '/about' } };
+export const metadata: Metadata = { title: 'About Our Coloring Book Guides', description: 'About The Coloring Book Edit: original reviews, guides and curated collections for adult, floral, mandala and kids coloring books, with verified details only.', keywords: ['coloring books', 'coloring book reviews', 'adult coloring books', 'floral coloring books'], alternates: { canonical: '/about' } };
 export default function About() {
   return (
     <div className="narrow"><TrackPage label="About Us" /><Breadcrumbs items={[{ label: 'About Us' }]} />

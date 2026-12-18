@@ -47,6 +47,7 @@ export function getSupabase(): SupabaseClient | null {
         else if (u.includes('/rest/v1/site_settings')) nextOpts = { revalidate: 300, tags: ['settings'] };
         else if (u.includes('/rest/v1/categories')) nextOpts = { revalidate: 300, tags: ['categories'] };
         else if (u.includes('/rest/v1/book_reviews')) nextOpts = { revalidate: 300, tags: ['reviews'] };
+        else if (u.includes('/rest/v1/game_')) nextOpts = { revalidate: 300, tags: ['game'] };
       }
       return fetch(input, { ...init, next: nextOpts });
     };

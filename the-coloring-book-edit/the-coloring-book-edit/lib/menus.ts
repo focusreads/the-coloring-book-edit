@@ -37,11 +37,12 @@ export const DEFAULT_MENUS: Record<MenuKey, MenuItem[]> = {
     { id: 'header-books', label: 'Coloring Books', href: '/collections', builtin: true, children: BOOK_MENU_CHILDREN },
     { id: 'header-5', label: 'Book Reviews', href: '/reviews', builtin: true },
     { id: 'header-6', label: 'Capybara Collection', href: '/capybara', builtin: true },
+    { id: 'header-play', label: 'Play & Color', href: '/play', builtin: true },
     { id: 'header-10', label: 'Blog', href: '/blog', builtin: true },
   ],
   footerExploreMenu: [
     ['Home', '/'], ['Book Reviews', '/reviews'], ['Book Comparisons', '/comparisons'],
-    ['Best Book Collections', '/collections'], ['Blog', '/blog'],
+    ['Best Book Collections', '/collections'], ['Blog', '/blog'], ['Play & Color', '/play'],
     ['About Us', '/about'], ['Contact Us', '/contact'],
   ].map(([label, href], i) => ({ id: `explore-${i}`, label, href, builtin: true })),
   footerTrustMenu: [
@@ -90,6 +91,18 @@ export function parseMenu(settings: Record<string, string>, key: MenuKey): MenuI
         // footer "Our More Websites" block — stored menu copies disappear.
         && it.id !== 'header-7' && it.href !== 'https://wildwayprints.com/');
     if (!migrated.length) return DEFAULT_MENUS[key];
+    // Play & Color game (2026-12-18): stored menus from before the game
+    // get the built-in item once (header: before Blog; footer: appended).
+    // Sir can rename/hide/reorder it in Admin like any built-in item.
+    const withPlayItem = (list: MenuItem[]): MenuItem[] => {
+      if (key === 'footerTrustMenu' || list.some((x) => x.href === '/play')) return list;
+      const item: MenuItem = { id: `${key}-play`, label: 'Play & Color', href: '/play', builtin: true };
+      if (key === 'headerMenu') {
+        const blogIdx = list.findIndex((x) => x.href === '/blog');
+        if (blogIdx >= 0) return [...list.slice(0, blogIdx), item, ...list.slice(blogIdx)];
+      }
+      return [...list, item];
+    };
     // One-menu migration (2026-12-12): a stored header menu from before the
     // grouping still lists book niches as separate top-level items. Group
     // every /category/*-coloring-books item under one "Coloring Books" menu
@@ -112,10 +125,10 @@ export function parseMenu(settings: Record<string, string>, key: MenuKey): MenuI
             if (!placed) { out.push(grouped); placed = true; }
           } else out.push(item);
         }
-        return out;
+        return withPlayItem(out);
       }
     }
-    return migrated;
+    return withPlayItem(migrated);
   } catch {
     return DEFAULT_MENUS[key];
   }

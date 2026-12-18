@@ -1,10 +1,28 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
-import { DISCLOSURE } from '@/lib/seed';
+import { DEFAULT_OG_IMAGE, DISCLOSURE } from '@/lib/seed';
 import { fetchPublicContent } from '@/lib/data';
 import { hiddenCategorySlugs } from '@/lib/types';
 import { coloringGuidesOnly, reviewShelf } from '@/lib/blog';
 
 export const revalidate = 300; // ISR: CDN-cached HTML, refreshed in background (perf fix 2026-12-12)
+export const metadata: Metadata = {
+  title: { absolute: 'Coloring Books for Adults & Kids | The Coloring Book Edit' },
+  description: 'Find adult, floral, mandala, animal and kids coloring books with honest reviews, comparisons, free coloring game pages and cozy capybara gifts.',
+  keywords: ['coloring books', 'adult coloring books', 'floral coloring books', 'mandala coloring books', 'kids coloring books', 'coloring book reviews', 'free coloring pages'],
+  alternates: { canonical: '/' },
+  openGraph: {
+    title: 'Coloring Books for Adults & Kids | The Coloring Book Edit',
+    description: 'Beautiful coloring books, honest reviews, comparisons, a free kids coloring game and cozy capybara gifts.',
+    url: '/', type: 'website', images: [{ url: DEFAULT_OG_IMAGE, alt: 'The Coloring Book Edit — coloring books for adults and kids' }],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Coloring Books for Adults & Kids | The Coloring Book Edit',
+    description: 'Beautiful coloring books, honest reviews, comparisons, a free kids coloring game and cozy capybara gifts.',
+    images: [DEFAULT_OG_IMAGE],
+  },
+};
 import { BookCard, ArticleCard, CategoryCard, EmptyState, TrackPage } from '@/components/site';
 
 export default async function Home() {

@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { DISCLOSURE } from '@/lib/seed';
 import { fetchPublicContent, segmentDegraded } from '@/lib/data';
+import { clampDescription, clampTitle } from '@/lib/seo';
 
 export const revalidate = 300; // ISR: CDN-cached HTML, refreshed in background (perf fix 2026-12-12)
 // Empty params + dynamicParams (default) = generate each slug on first
@@ -14,16 +15,16 @@ export async function generateMetadata({ params }: { params: { slug: string } })
   const { books } = await fetchPublicContent();
   const b = books.find((x) => x.slug === params.slug);
   if (!b) return {};
-  return { title: b.seoTitle || b.title, description: b.metaDescription || b.description,
+  return { title: clampTitle(b.seoTitle || b.title), description: clampDescription(b.metaDescription || b.description),
     alternates: { canonical: `/books/${b.slug}` },
     openGraph: {
-      title: b.title, description: b.description, type: 'article',
+      title: clampTitle(b.title), description: clampDescription(b.description), type: 'article',
       ...(b.coverUrl && /^https?:\/\//.test(b.coverUrl)
         ? { images: [{ url: b.coverUrl, alt: b.title }] }
         : {}),
     },
     twitter: {
-      card: 'summary_large_image', title: b.title, description: b.description,
+      card: 'summary_large_image', title: clampTitle(b.title), description: clampDescription(b.description),
       ...(b.coverUrl && /^https?:\/\//.test(b.coverUrl)
         ? { images: [b.coverUrl] }
         : {}),

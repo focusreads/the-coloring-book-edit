@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { serializeJsonLd } from '@/lib/safe';
-import { DISCLOSURE } from '@/lib/seed';
+import { DEFAULT_OG_IMAGE, DISCLOSURE } from '@/lib/seed';
 import { siteBase } from '@/lib/seo';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -14,19 +14,21 @@ export function generateMetadata({ searchParams }: { searchParams: { page?: stri
   const page = parseBlogPage(searchParams.page) ?? 1;
   const canonical = blogPageHref(page);
   return {
-  title: { absolute: `Adult Coloring Book Guides${page > 1 ? ` — Page ${page}` : ''} — Floral & Mandala Coloring Books | The Coloring Book Edit` },
-  description: 'Adult coloring book guides from The Coloring Book Edit: how to choose adult, floral and mandala coloring books, colored pencils vs markers, beginner tips, and cozy wildflower, book lover and cat lover t-shirts.',
+  title: { absolute: `Adult Coloring Book Guides${page > 1 ? ` — Page ${page}` : ''} | The Coloring Book Edit` },
+  description: 'Adult coloring book guides: how to choose adult, floral and mandala coloring books, colored pencils vs markers, beginner tips and cozy gift ideas.',
   keywords: ['adult coloring books', 'floral coloring books', 'mandala coloring books', 'coloring books for beginners', 'coloring books for kids', 'adult coloring books for stress relief', 'coloring book gift for women', 'wildflower shirt', 'book lover shirt', 'cat lover shirt'],
   alternates: { canonical },
   openGraph: {
     title: 'Adult Coloring Book Guides | The Coloring Book Edit Blog',
     description: 'How to choose adult, floral and mandala coloring books — original guides, pencils vs markers, and beginner tips.',
     type: 'website', url: canonical,
+    images: [{ url: DEFAULT_OG_IMAGE, alt: 'The Coloring Book Edit — adult coloring book guides' }],
   },
   twitter: {
     card: 'summary_large_image',
     title: 'Adult Coloring Book Guides | The Coloring Book Edit Blog',
     description: 'How to choose adult, floral and mandala coloring books — original guides and beginner tips.',
+    images: [DEFAULT_OG_IMAGE],
   },
   };
 }

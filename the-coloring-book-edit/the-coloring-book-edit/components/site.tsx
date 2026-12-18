@@ -41,9 +41,9 @@ export function Header() {
       {db.maintenance && <div className="maintenance">{db.settings.maintenanceMessage}</div>}
       <header className={'site-header' + (scrolled ? ' scrolled' : '')}>
         <div className="header-in">
-          <Link className="logo" href="/" onClick={() => setOpen(false)}>The Coloring Book <em>Edit</em></Link>
+          <Link className="logo" href="/" aria-label="The Coloring Book Edit — coloring books for adults and kids" title="The Coloring Book Edit — coloring books for adults and kids" onClick={() => setOpen(false)}>The Coloring Book <em>Edit</em></Link>
           <button className="burger" aria-label="Open menu" onClick={() => setOpen(!open)}>☰</button>
-          <nav className={'main-nav' + (open ? ' open' : '')} aria-label="Main navigation">
+          <nav className={'main-nav' + (open ? ' open' : '')} aria-label="Coloring books, reviews, capybara gifts, free coloring game and blog">
             {visibleMenu(db.settings, 'headerMenu').map((item) => {
               // Category dropdown entries follow the live DB categories:
               // a deleted/hidden category vanishes from the header too.
@@ -106,23 +106,24 @@ export function Footer() {
           <div>
             <h3>The Coloring Book Edit</h3>
             <p>{db.appearance.footerText}</p>
+            <p style={{ marginTop: 8 }}>Adult, floral, mandala, animal and kids coloring books — plus honest reviews, comparisons, a free coloring game and cozy capybara gifts.</p>
             <p style={{ marginTop: 12 }}><strong>{DISCLOSURE}</strong></p>
             <p style={{ marginTop: 6 }}>We do Amazon affiliate marketing. Links to books and capybara gifts go to Amazon; we may earn a commission at no extra cost to you. <Link href="/affiliate-disclosure">Affiliate Disclosure</Link></p>
           </div>
           <div>
-            <h3>Explore</h3>
+            <h3>Explore Coloring Books &amp; Gifts</h3>
             {visibleMenu(db.settings, 'footerExploreMenu').map((item) => (
               <Link key={item.id} href={item.href}>{item.label}</Link>
             ))}
           </div>
           <div>
-            <h3>Categories</h3>
+            <h3>Coloring Book Categories</h3>
             {db.categories.filter((c) => !hiddenCategorySlugs(db.settings).includes(c.slug)).slice(0, 6).map((c) => (
               <Link key={c.id} href={`/category/${c.slug}`}>{c.name}</Link>
             ))}
           </div>
           <div>
-            <h3>Trust &amp; Legal</h3>
+            <h3>Trust, Legal &amp; Social</h3>
             {visibleMenu(db.settings, 'footerTrustMenu').map((item) => (
               <Link key={item.id} href={item.href}>{item.label}</Link>
             ))}

@@ -1,4 +1,5 @@
 import { DB, Book, Article, Category } from './types';
+import { DEFAULT_GAME_SETTINGS, STARTER_GAME_CATEGORIES, STARTER_GAME_PAGES, STARTER_PARENT_LINKS } from './coloring-game/game';
 
 export const DISCLOSURE = 'As an Amazon Associate I earn from qualifying purchases.';
 
@@ -310,6 +311,13 @@ export function seedDB(): DB {
     categories: JSON.parse(JSON.stringify(categories)),
     articles: JSON.parse(JSON.stringify(articles)),
     affiliateLinks: [], pins: [], capybaraProducts: [], dashboardPanels: [],
+    // Kids coloring game starter set (bundled last-known-good; the
+    // live game tables + Storage files take over after the game SQL
+    // and seed run — see lib/coloring-game/data.ts).
+    gamePages: JSON.parse(JSON.stringify(STARTER_GAME_PAGES)),
+    gameCategories: JSON.parse(JSON.stringify(STARTER_GAME_CATEGORIES)),
+    gameParentLinks: JSON.parse(JSON.stringify(STARTER_PARENT_LINKS)),
+    gameSettings: { ...DEFAULT_GAME_SETTINGS },
     boards: [],
     media: [], subscribers: [], feedback: [], users: [], events: [], activity: [],
     settings: {

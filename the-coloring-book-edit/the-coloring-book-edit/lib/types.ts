@@ -1,5 +1,7 @@
 import type { CapybaraProduct } from './capybara-products';
 export type { CapybaraProduct } from './capybara-products';
+import type { GameCategory, GamePage, GameParentLink, GameSettings } from './coloring-game/game';
+export type { GameCategory, GamePage, GameParentLink, GameSettings } from './coloring-game/game';
 export type Status = 'draft' | 'published';
 export interface Category { id: string; name: string; slug: string; description: string; imageUrl: string; seoTitle: string; seoDescription: string; }
 export interface Book {
@@ -30,6 +32,14 @@ export interface DB {
   /** Capybara Collection products (lib/capybara-products.ts). The old
    *  T-Shirts/Hoodies/Supplies sections were removed 2026-12-12. */
   capybaraProducts: CapybaraProduct[];
+  /** Kids coloring game (Play & Color) — Admin → Coloring Game.
+   *  SVG files live in Supabase Storage; rows hold URLs only. */
+  gamePages: GamePage[];
+  gameCategories: GameCategory[];
+  gameParentLinks: GameParentLink[];
+  gameSettings: GameSettings;
+  /** True when the game tables could not be read (SQL not run yet). */
+  gameSqlMissing?: boolean;
   dashboardPanels: import('./dashboard-panels').PanelConfig[];
   pins: Pin[]; boards: string[]; media: MediaFile[]; subscribers: Subscriber[]; feedback: Feedback[];
   users: AdminUser[]; events: AnalyticsEvent[]; activity: { id: string; text: string; date: string }[];

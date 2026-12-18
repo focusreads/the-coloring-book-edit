@@ -145,7 +145,7 @@ export function useDB(): [DB, (updater: (db: DB) => DB) => void, DBMeta] {
               'Content-Type': 'application/json',
               Authorization: `Bearer ${data.session.access_token}`,
             },
-            body: JSON.stringify({ tags: ['books', 'articles', 'settings', 'categories', 'reviews'] }),
+            body: JSON.stringify({ tags: ['books', 'articles', 'settings', 'categories', 'reviews', 'game'] }),
           });
         } catch { /* TTL invalidation still applies */ }
         remoteCache = null;

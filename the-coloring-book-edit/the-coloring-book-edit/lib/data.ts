@@ -6,6 +6,7 @@ import {
 } from './types';
 import { parseCapybaraProducts } from './capybara-products';
 import { parseDashboardPanels } from './dashboard-panels';
+import { fetchAdminGame, fetchGameContent, gameSliceChanged, syncGameDiff } from './coloring-game/data';
 // Production-stability primitives (2026-12-13): structured failure
 // logging + safeSegment() per-query isolation. Plain ESM so the same
 // code is exercised by `npm test` (tests/data-resilience.test.mjs).
@@ -683,6 +684,15 @@ async function fetchPublicContentUncached(variant: PublicVariant): Promise<{ db:
     // settings already in db, so a settingsBase failure serves seed
     // settings plus any product rows that did arrive.
     if (settings.data?.length) applySettings(db, settings.data);
+    // Coloring game (Play & Color, 2026-12-18): light tables, own
+    // last-good + bundled starter fallback — a game-table failure
+    // (including "SQL not run yet") never degrades the rest of the
+    // site, and the game never renders blank (lib/coloring-game/data.ts).
+    const game = await fetchGameContent();
+    db.gamePages = game.pages;
+    db.gameCategories = game.categories;
+    db.gameParentLinks = game.parentLinks;
+    db.gameSettings = game.settings;
     if (variant === 'products') {
       // Replace base64 artwork with CDN-cached proxy URLs in HTML.
       const proxify = <T extends { id: string; imageUrl: string }>(items: T[], key: string): T[] =>
@@ -871,6 +881,15 @@ export async function fetchAdminDB(): Promise<DB> {
       ? { ...x, imageUrl: `/api/img/setting/${key}/${encodeURIComponent(x.id)}` }
       : { ...x, imageUrl: normalizeImgUrl(x.imageUrl || '') });
   db.capybaraProducts = proxify(db.capybaraProducts, 'capybaraProducts');
+  // Coloring game admin data (2026-12-18): tolerant load — when the
+  // game SQL has not been run yet, Admin shows the starter set with
+  // an honest "SQL not run" notice instead of failing the panel.
+  const game = await fetchAdminGame();
+  db.gamePages = game.pages;
+  db.gameCategories = game.categories;
+  db.gameParentLinks = game.parentLinks;
+  db.gameSettings = game.settings;
+  db.gameSqlMissing = game.sqlMissing;
   return db;
 }
 
@@ -1124,6 +1143,12 @@ export async function syncDiff(prev: DB, next: DB): Promise<void> {
   if (capybaraChanged && !errors.length) {
     await sb.from('site_settings').delete().in('key', ['tshirts', 'hoodies', 'supplies']);
   }
+
+  // Coloring game (2026-12-18): sync only when a game slice changed,
+  // so ordinary book/article saves never touch the game tables (and
+  // pre-SQL saves stay clean). Game SVG files live in Storage; rows
+  // carry URLs only (lib/coloring-game/data.ts).
+  if (gameSliceChanged(prev, next)) await syncGameDiff(prev, next, errors);
 
   // New activity entries only.
   const prevActivity = new Set(prev.activity.map((a) => a.id));

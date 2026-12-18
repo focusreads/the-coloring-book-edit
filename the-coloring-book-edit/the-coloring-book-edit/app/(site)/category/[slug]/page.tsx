@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { DEFAULT_OG_IMAGE, DISCLOSURE } from '@/lib/seed';
 import { fetchPublicContent, segmentDegraded } from '@/lib/data';
 import { hiddenCategorySlugs } from '@/lib/types';
-import { categoryDescription } from '@/lib/seo';
+import { categoryDescription, clampDescription, clampTitle } from '@/lib/seo';
 
 export const revalidate = 300; // ISR: CDN-cached HTML, refreshed in background (perf fix 2026-12-12)
 // Empty params + dynamicParams (default) = generate each slug on first
@@ -15,9 +15,13 @@ export async function generateMetadata({ params }: { params: { slug: string } })
   const { categories } = await fetchPublicContent();
   const c = categories.find((x) => x.slug === params.slug);
   if (!c) return {};
-  return { title: { absolute: c.seoTitle }, description: categoryDescription(c), alternates: { canonical: `/category/${c.slug}` },
-    openGraph: { title: c.seoTitle, description: categoryDescription(c), type: 'website', images: [{ url: DEFAULT_OG_IMAGE, alt: c.seoTitle }] },
-    twitter: { card: 'summary_large_image', title: c.seoTitle, description: categoryDescription(c), images: [DEFAULT_OG_IMAGE] } };
+  const seoTitle = `${clampTitle(c.seoTitle || c.name)} | The Coloring Book Edit`;
+  const seoDescription = clampDescription(c.seoDescription || categoryDescription(c));
+  return { title: { absolute: seoTitle }, description: seoDescription,
+    keywords: [c.name.toLowerCase(), 'coloring books', 'best coloring books', 'coloring books for adults', 'coloring books for kids'],
+    alternates: { canonical: `/category/${c.slug}` },
+    openGraph: { title: seoTitle, description: seoDescription, type: 'website', url: `/category/${c.slug}`, images: [{ url: DEFAULT_OG_IMAGE, alt: seoTitle }] },
+    twitter: { card: 'summary_large_image', title: seoTitle, description: seoDescription, images: [DEFAULT_OG_IMAGE] } };
 }
 export default async function CategoryPage({ params }: { params: { slug: string } }) {
   let { books, categories, settings } = await fetchPublicContent();

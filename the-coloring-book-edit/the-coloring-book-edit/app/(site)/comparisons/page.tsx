@@ -6,7 +6,7 @@ import { isBookArticle, isProductArticle } from '@/lib/blog';
 
 export const revalidate = 300; // ISR: CDN-cached HTML, refreshed in background (perf fix 2026-12-12)
 import { AmazonButton, BookCover, Breadcrumbs, EmptyState, TrackPage } from '@/components/site';
-export const metadata: Metadata = { title: 'Book Comparisons — Best Floral Coloring Books for Adults', description: 'Compare floral coloring books side by side by format, page count, trim size and verified features, with honest editorial notes.', alternates: { canonical: '/comparisons' } };
+export const metadata: Metadata = { title: 'Floral Coloring Book Comparisons', description: 'Compare the best floral coloring books for adults side by side by format, page count, trim size and verified features, with honest editorial notes.', keywords: ['floral coloring books', 'best floral coloring books', 'flower coloring books for adults', 'coloring book comparisons'], alternates: { canonical: '/comparisons' } };
 
 // Short editorial notes + verified features (Improvement 05, 2026-12-13).
 // Claims limited to the verified bibliographic research; specs (ISBN, pages,

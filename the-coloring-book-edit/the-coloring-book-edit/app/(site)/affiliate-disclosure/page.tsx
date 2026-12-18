@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { DISCLOSURE } from '@/lib/seed';
 import { Breadcrumbs, TrackPage } from '@/components/site';
-export const metadata: Metadata = { title: 'Affiliate Disclosure', description: 'Affiliate Disclosure for The Coloring Book Edit.', alternates: { canonical: '/affiliate-disclosure' } };
+export const metadata: Metadata = { title: 'Affiliate Disclosure', description: 'Affiliate Disclosure for The Coloring Book Edit: how Amazon Associates links work, what commissions mean for readers, and our editorial promise.', alternates: { canonical: '/affiliate-disclosure' } };
 export default function Disclosure() {
   return (
     <div className="narrow"><TrackPage label="Affiliate Disclosure" /><Breadcrumbs items={[{ label: 'Affiliate Disclosure' }]} />

@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { Breadcrumbs, TrackPage } from '@/components/site';
-export const metadata: Metadata = { title: 'Privacy Policy', description: 'Privacy Policy for The Coloring Book Edit.', alternates: { canonical: '/privacy' } };
+export const metadata: Metadata = { title: 'Privacy Policy', description: 'Privacy Policy for The Coloring Book Edit: what we collect, how first-party analytics works, affiliate-link cookies, and your choices.', alternates: { canonical: '/privacy' } };
 export default function Privacy() {
   return (
     <div className="narrow"><TrackPage label="Privacy Policy" /><Breadcrumbs items={[{ label: 'Privacy Policy' }]} />
