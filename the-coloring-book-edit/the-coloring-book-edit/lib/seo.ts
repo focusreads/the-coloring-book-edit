@@ -54,7 +54,7 @@ export const GUIDE_SEO: Record<string, { seoTitle: string; metaDescription: stri
 
 /** Clamp a title so title + " | The Coloring Book Edit" stays within
  * search-result display limits (~65 chars), cutting at a word boundary. */
-export function clampTitle(t: string, max = 42): string {
+export function clampTitle(t: string, max = 40): string {
   const s = (t || '').replace(/\s*\|\s*The Coloring Book Edit\s*$/i, '').trim();
   if (s.length <= max) return s;
   const cut = s.slice(0, max);

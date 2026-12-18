@@ -7,7 +7,7 @@ import { CAPYBARA_KINDS, capybaraKindCta, capybaraKindLabel } from '@/lib/capyba
 
 export const revalidate = 300; // ISR: CDN-cached HTML, refreshed in background (perf fix 2026-12-12)
 export const metadata: Metadata = {
-  title: 'Capybara Gifts — Plush, Hoodies & Mugs',
+  title: 'Capybara Gifts — Plush & Hoodies',
   description: 'Our cozy capybara collection: capybara plush and stuffed animals, wearable blanket hoodies, mugs and calm gift ideas for capybara lovers.',
   keywords: ['capybara', 'capybara plush', 'cute capybara', 'capybara hoodie', 'capybara mug', 'capybara gifts', 'capybara stuffed animal', 'capybara collection'],
   alternates: { canonical: '/capybara' },
