@@ -30,6 +30,7 @@ const EXTERNAL_HOSTS = [
   'wildwayprints.com',
   'www.wildwayprints.com',
   'the-coloring-book-edit.vercel.app',
+  'ydqbdukxwgohotrbwqyo.supabase.co',
   'amazon.com',
   'www.amazon.com',
   'amzn.to',
@@ -108,8 +109,9 @@ function renderInlineText(text: string, nextKey: () => number): ReactNode[] {
   for (const m of text.matchAll(EXTERNAL_LINK)) {
     const [full, label, href] = m;
     if (!isAllowedExternal(href)) continue;
+    const sponsored = /(^|\.)amazon\.com$/.test(new URL(href).hostname) || new URL(href).hostname === 'amzn.to';
     matches.push({ start: m.index ?? 0, full, node: (
-      <a key={`el-${nextKey()}`} href={href} target="_blank" rel="noopener noreferrer sponsored">{renderBold(label, nextKey() * 100)}</a>) });
+      <a key={`el-${nextKey()}`} href={href} target="_blank" rel={sponsored ? 'noopener noreferrer sponsored' : 'noopener noreferrer'}>{renderBold(label, nextKey() * 100)}</a>) });
   }
   for (const m of text.matchAll(INTERNAL_LINK)) {
     const [full, label, href] = m;
