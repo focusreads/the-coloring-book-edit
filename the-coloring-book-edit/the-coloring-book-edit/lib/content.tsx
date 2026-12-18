@@ -15,6 +15,39 @@ import type { ReactNode } from 'react';
 const INTERNAL_LINK = /\[([^\]\n]+)\]\((\/[a-z0-9\-_/]*[a-z0-9\-_])\)/gi;
 const BOLD = /\*\*([^*\n]+)\*\*/g;
 
+/**
+ * External links and inline images (owner-directed 2026-12-18): article
+ * bodies may link to the owner's sister sites and Amazon, and embed
+ * banner/design images that click through to those sites. Safety rules:
+ * - External links: https only, host must be on the allowlist below.
+ * - Images: src must be site-internal (/api/img/…) or an allowlisted
+ *   https host; alt text is plain text. No raw HTML is ever rendered.
+ */
+const EXTERNAL_HOSTS = [
+  'findfreelancer.vercel.app',
+  'wildwayprints.com',
+  'www.wildwayprints.com',
+  'the-coloring-book-edit.vercel.app',
+  'amazon.com',
+  'www.amazon.com',
+  'amzn.to',
+];
+const LINKED_IMAGE = /\[!\[([^\]\n]*)\]\(([^)\s]+)\)\]\(([^)\s]+)\)/g;
+const INLINE_IMAGE = /!\[([^\]\n]*)\]\(([^)\s]+)\)/g;
+const EXTERNAL_LINK = /\[([^\]\n]+)\]\((https:\/\/[^)\s]+)\)/g;
+
+function isAllowedExternal(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return u.protocol === 'https:' && EXTERNAL_HOSTS.includes(u.hostname);
+  } catch { return false; }
+}
+function isAllowedImageSrc(src: string): boolean {
+  if (/^\/api\/img\/[a-z0-9\-_/]+$/i.test(src)) return true;
+  if (/^\/[a-z0-9\-_/]+\.(png|jpe?g|webp|svg)$/i.test(src)) return true;
+  return isAllowedExternal(src);
+}
+
 /** Render **bold** spans as <strong> (older articles use them for FAQ
  *  questions; without this the asterisks showed literally — QA 2026-12-14). */
 function renderBold(text: string, keyBase: number): ReactNode[] {
@@ -33,16 +66,63 @@ function renderBold(text: string, keyBase: number): ReactNode[] {
 
 function renderInline(text: string): ReactNode[] {
   const nodes: ReactNode[] = [];
-  let last = 0;
   let key = 0;
-  for (const match of text.matchAll(INTERNAL_LINK)) {
-    const [full, label, href] = match;
+  // Pass 1: linked images [![alt](src)](href) — clickable designs/banners.
+  const segments: { text: string; node?: ReactNode }[] = [];
+  let last = 0;
+  for (const match of text.matchAll(LINKED_IMAGE)) {
+    const [full, alt, src, href] = match;
     const start = match.index ?? 0;
-    if (start > last) nodes.push(...renderBold(text.slice(last, start), key * 100));
-    nodes.push(<Link key={key++} href={href}>{renderBold(label, key * 100)}</Link>);
+    if (!isAllowedImageSrc(src) || !isAllowedExternal(href)) continue;
+    if (start > last) segments.push({ text: text.slice(last, start) });
+    segments.push({ text: '', node: (
+      <a key={`li-${key++}`} href={href} target="_blank" rel="noopener noreferrer sponsored">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={src} alt={alt} loading="lazy" style={{ maxWidth: '100%', height: 'auto', borderRadius: 12 }} />
+      </a>) });
     last = start + full.length;
   }
-  if (last < text.length) nodes.push(...renderBold(text.slice(last), key * 100));
+  if (last < text.length) segments.push({ text: text.slice(last) });
+  // Pass 2 per text segment: images, external links, internal links.
+  for (const seg of segments) {
+    if (seg.node) { nodes.push(seg.node); continue; }
+    nodes.push(...renderInlineText(seg.text, () => key++));
+  }
+  return nodes;
+}
+
+function renderInlineText(text: string, nextKey: () => number): ReactNode[] {
+  const nodes: ReactNode[] = [];
+  // Collect candidate matches from all three patterns, earliest first.
+  type M = { start: number; full: string; node: ReactNode };
+  const matches: M[] = [];
+  for (const m of text.matchAll(INLINE_IMAGE)) {
+    const [full, alt, src] = m;
+    if (!isAllowedImageSrc(src)) continue;
+    matches.push({ start: m.index ?? 0, full, node: (
+      /* eslint-disable-next-line @next/next/no-img-element */
+      <img key={`im-${nextKey()}`} src={src} alt={alt} loading="lazy" style={{ maxWidth: '100%', height: 'auto', borderRadius: 12 }} />) });
+  }
+  for (const m of text.matchAll(EXTERNAL_LINK)) {
+    const [full, label, href] = m;
+    if (!isAllowedExternal(href)) continue;
+    matches.push({ start: m.index ?? 0, full, node: (
+      <a key={`el-${nextKey()}`} href={href} target="_blank" rel="noopener noreferrer sponsored">{renderBold(label, nextKey() * 100)}</a>) });
+  }
+  for (const m of text.matchAll(INTERNAL_LINK)) {
+    const [full, label, href] = m;
+    matches.push({ start: m.index ?? 0, full, node: (
+      <Link key={`il-${nextKey()}`} href={href}>{renderBold(label, nextKey() * 100)}</Link>) });
+  }
+  matches.sort((a, b) => a.start - b.start);
+  let last = 0;
+  for (const m of matches) {
+    if (m.start < last) continue; // overlap — earlier match wins
+    if (m.start > last) nodes.push(...renderBold(text.slice(last, m.start), nextKey() * 100));
+    nodes.push(m.node);
+    last = m.start + m.full.length;
+  }
+  if (last < text.length) nodes.push(...renderBold(text.slice(last), nextKey() * 100));
   return nodes;
 }
 
