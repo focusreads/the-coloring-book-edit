@@ -63,3 +63,14 @@ test('download sets the post-download card and closes the celebration; openPage 
   const openPageBody = src.slice(src.indexOf('const openPage'), src.indexOf('const undo'));
   assert.match(openPageBody, /setDownloadDone\(null\)/);
 });
+
+test('header menu carries a built-in Color Twin item after Play & Color', () => {
+  const src = readFileSync(new URL('../lib/menus.ts', import.meta.url), 'utf8');
+  assert.match(src, /\{ id: 'header-color-twin', label: 'Color Twin', href: '\/play\/color-twin', builtin: true \}/);
+  const playIdx = src.indexOf("id: 'header-play'");
+  const twinIdx = src.indexOf("id: 'header-color-twin'");
+  const blogIdx = src.indexOf("id: 'header-10'");
+  assert.ok(playIdx >= 0 && twinIdx > playIdx && blogIdx > twinIdx, 'Color Twin sits between Play & Color and Blog');
+  assert.match(src, /const withTwinItem/);
+  assert.match(src, /withTwinItem\(withPlayItem\(migrated\)\)/);
+});

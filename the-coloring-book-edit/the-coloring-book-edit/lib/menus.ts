@@ -38,6 +38,7 @@ export const DEFAULT_MENUS: Record<MenuKey, MenuItem[]> = {
     { id: 'header-5', label: 'Book Reviews', href: '/reviews', builtin: true },
     { id: 'header-6', label: 'Capybara Collection', href: '/capybara', builtin: true },
     { id: 'header-play', label: 'Play & Color', href: '/play', builtin: true },
+    { id: 'header-color-twin', label: 'Color Twin', href: '/play/color-twin', builtin: true },
     { id: 'header-10', label: 'Blog', href: '/blog', builtin: true },
   ],
   footerExploreMenu: [
@@ -103,6 +104,18 @@ export function parseMenu(settings: Record<string, string>, key: MenuKey): MenuI
       }
       return [...list, item];
     };
+    // Color Twin (2026-12-19): stored header menus from before Color
+    // Twin get the built-in item once, right after Play & Color (else
+    // before Blog). Sir can rename/hide/reorder it in Admin.
+    const withTwinItem = (list: MenuItem[]): MenuItem[] => {
+      if (key !== 'headerMenu' || list.some((x) => x.href === '/play/color-twin')) return list;
+      const item: MenuItem = { id: 'header-color-twin', label: 'Color Twin', href: '/play/color-twin', builtin: true };
+      const playIdx = list.findIndex((x) => x.href === '/play');
+      if (playIdx >= 0) return [...list.slice(0, playIdx + 1), item, ...list.slice(playIdx + 1)];
+      const blogIdx = list.findIndex((x) => x.href === '/blog');
+      if (blogIdx >= 0) return [...list.slice(0, blogIdx), item, ...list.slice(blogIdx)];
+      return [...list, item];
+    };
     // One-menu migration (2026-12-12): a stored header menu from before the
     // grouping still lists book niches as separate top-level items. Group
     // every /category/*-coloring-books item under one "Coloring Books" menu
@@ -125,10 +138,10 @@ export function parseMenu(settings: Record<string, string>, key: MenuKey): MenuI
             if (!placed) { out.push(grouped); placed = true; }
           } else out.push(item);
         }
-        return withPlayItem(out);
+        return withTwinItem(withPlayItem(out));
       }
     }
-    return withPlayItem(migrated);
+    return withTwinItem(withPlayItem(migrated));
   } catch {
     return DEFAULT_MENUS[key];
   }
