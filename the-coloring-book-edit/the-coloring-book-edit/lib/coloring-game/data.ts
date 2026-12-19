@@ -64,6 +64,15 @@ export function parseGameSettings(value: unknown): GameSettings {
     seoKeywords: s(v.seoKeywords) || DEFAULT_GAME_SETTINGS.seoKeywords,
     parentsHeading: s(v.parentsHeading) || DEFAULT_GAME_SETTINGS.parentsHeading,
     parentsIntro: s(v.parentsIntro) || DEFAULT_GAME_SETTINGS.parentsIntro,
+    colorTwinEnabled: v.colorTwinEnabled !== false,
+    colorTwinDisabledSlugs: Array.isArray(v.colorTwinDisabledSlugs)
+      ? v.colorTwinDisabledSlugs.filter((x): x is string => typeof x === 'string')
+      : [],
+    colorTwinVariants: v.colorTwinVariants && typeof v.colorTwinVariants === 'object'
+      ? Object.fromEntries(Object.entries(v.colorTwinVariants as Row)
+        .filter(([, val]) => Array.isArray(val))
+        .map(([k, val]) => [k, (val as unknown[]).filter((n): n is number => Number.isInteger(n))]))
+      : {},
   };
 }
 

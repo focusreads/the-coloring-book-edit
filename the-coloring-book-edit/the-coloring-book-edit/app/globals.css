@@ -395,7 +395,26 @@ html.anim-on .service-motif,html.anim-on .service-cta span{transition:transform 
 .cg-patterns{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:2px 0 6px}
 .cg-patterns .cg-tool{min-height:42px;padding:7px 14px;font-size:14px}
 .cg-hint{text-align:center;color:var(--muted);font-size:14px;margin:4px 0 0}
-@media (max-width:640px){.cg-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}}
+/* Color Twin — side-by-side US Letter sheet (2026-12-19) */
+.ct-sheet-wrap{max-width:900px;margin:0 auto}
+.ct-sheet{position:relative;background:#fff;border:1px solid var(--line);border-radius:18px;padding:14px;box-shadow:0 8px 24px rgba(38,61,50,.12);display:grid;gap:12px}
+.ct-landscape{grid-template-columns:1fr 1fr;aspect-ratio:11/8.5}
+.ct-portrait{grid-template-columns:1fr;max-width:640px;margin:0 auto}
+.ct-panel{margin:0;border:2px solid var(--forest);border-radius:12px;padding:8px;display:flex;flex-direction:column;justify-content:center;background:#fff;min-height:0}
+.ct-panel figcaption{text-align:center;font-weight:800;color:var(--forest);font-size:15px;padding:6px 0 2px}
+.ct-panel .cg-art{flex:none}
+.ct-art-fixed{pointer-events:none}
+.ct-art-fixed .region{fill:#fff;cursor:default}
+.ct-art-fixed .region:hover{opacity:1}
+.ct-generate{background:linear-gradient(90deg,#ffd93d,#ff8c42);border-color:#E07B2A;color:#4A2C00}
+.ct-generate:disabled{opacity:.45}
+@media (max-width:640px){
+  .cg-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+  .ct-sheet{padding:8px;gap:8px}
+  .ct-panel{padding:5px}
+  .ct-panel figcaption{font-size:13px}
+  .ct-landscape{aspect-ratio:auto}
+}
 @media (orientation:landscape) and (max-height:500px){
   .cg-stage-wrap{max-width:960px;display:grid;grid-template-columns:1fr 240px;gap:14px;align-items:start}
   .cg-progress{grid-column:1}

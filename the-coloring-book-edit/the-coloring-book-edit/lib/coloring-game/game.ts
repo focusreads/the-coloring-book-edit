@@ -76,6 +76,12 @@ export interface GameSettings {
   seoKeywords: string;
   parentsHeading: string;
   parentsIntro: string;
+  /** Color Twin mode switch (Admin → Coloring Game → Color Twin). */
+  colorTwinEnabled: boolean;
+  /** Picture slugs the owner switched off in Color Twin. */
+  colorTwinDisabledSlugs: string[];
+  /** Per-picture Generate variations left on (slug -> variant indices; missing = all). */
+  colorTwinVariants: Record<string, number[]>;
 }
 
 export const DEFAULT_GAME_SETTINGS: GameSettings = {
@@ -88,6 +94,9 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   seoKeywords: 'coloring game, kids coloring, coloring pages, capybara coloring, coloring game kids, free coloring, animal coloring, christmas coloring',
   parentsHeading: 'For parents',
   parentsIntro: 'Keep the coloring going offline with real books and supplies.',
+  colorTwinEnabled: true,
+  colorTwinDisabledSlugs: [],
+  colorTwinVariants: {},
 };
 
 /** Public Storage URL pattern for game SVG files (bucket site-media). */

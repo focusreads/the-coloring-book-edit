@@ -84,6 +84,13 @@ export default async function PlayPage() {
           </div>
         )}
         <div className="narrow" style={{ marginTop: 48 }}>
+          <h2>Try Color Twin</h2>
+          <p>
+            Want a sheet you can print? <a href="/play/color-twin">Color Twin</a> puts two
+            copies of one picture on a single US Letter page — a black-and-white panel to
+            keep and a twin panel to color online or with one-tap Generate colors — then
+            downloads as a print-ready JPG.
+          </p>
           <h2>How to play</h2>
           <p>
             Pick a picture, choose a color, then tap any part of the picture to fill it.

@@ -8,6 +8,9 @@ import {
   AGE_BANDS, gameSvgStorageUrl, sanitizeSvg, sortGameCategories, sortGamePages,
   sortParentLinks, validateColoringSvg, validateParentLink,
 } from '@/lib/coloring-game/game';
+import {
+  TWIN_VARIANT_NAMES, twinPaletteSlugs, twinVariantFills,
+} from '@/lib/coloring-game/color-twin';
 
 /**
  * Admin → Coloring Game (2026-12-18, sir: "আগে Admin panel যোগ করো,
@@ -22,7 +25,7 @@ import {
 
 interface SectionProps { db: DB; update: (fn: (d: DB) => DB) => void; notify: (m: string) => void }
 
-type GameTab = 'pictures' | 'categories' | 'parents' | 'settings';
+type GameTab = 'pictures' | 'categories' | 'parents' | 'twin' | 'settings';
 
 export function GameSection({ db, update, notify }: SectionProps) {
   const [tab, setTab] = useState<GameTab>('pictures');
@@ -49,13 +52,14 @@ export function GameSection({ db, update, notify }: SectionProps) {
         </p>
       )}
       <div className="a-row" style={{ marginBottom: 16, flexWrap: 'wrap' }}>
-        {([['pictures', 'Pictures'], ['categories', 'Categories'], ['parents', 'Parent Shelf'], ['settings', 'Game Settings']] as [GameTab, string][]).map(([id, label]) => (
+        {([['pictures', 'Pictures'], ['categories', 'Categories'], ['parents', 'Parent Shelf'], ['twin', 'Color Twin'], ['settings', 'Game Settings']] as [GameTab, string][]).map(([id, label]) => (
           <button key={id} className={'a-btn ' + (tab === id ? '' : 'dark')} onClick={() => setTab(id)}>{label}</button>
         ))}
       </div>
       {tab === 'pictures' && <GamePictures db={db} update={update} notify={notify} />}
       {tab === 'categories' && <GameCategories db={db} update={update} notify={notify} />}
       {tab === 'parents' && <GameParentShelf db={db} update={update} notify={notify} />}
+      {tab === 'twin' && <ColorTwinAdmin db={db} update={update} notify={notify} />}
       {tab === 'settings' && <GameSettingsForm db={db} update={update} notify={notify} />}
     </div>
   );
@@ -519,6 +523,97 @@ function GameParentShelf({ db, update, notify }: SectionProps) {
           </tr>))}
         </tbody></table></div>
       {!list.length && <p style={{ color: '#A0A6B2', marginTop: 14 }}>No parent-shelf links yet. Add your kids books and art supplies for parents.</p>}
+    </div>
+  );
+}
+
+/* ---------------- Color Twin ---------------- */
+
+function ColorTwinAdmin({ db, update, notify }: SectionProps) {
+  const [enabled, setEnabled] = useState(db.gameSettings.colorTwinEnabled !== false);
+  const [disabled, setDisabled] = useState<string[]>(db.gameSettings.colorTwinDisabledSlugs || []);
+  const [variants, setVariants] = useState<Record<string, number[]>>(db.gameSettings.colorTwinVariants || {});
+  const paletteSlugs = useMemo(() => new Set(twinPaletteSlugs()), []);
+  const twinPages = useMemo(
+    () => sortGamePages(db.gamePages.filter((p) => p.status === 'published')),
+    [db.gamePages],
+  );
+  const withPalettes = twinPages.filter((p) => paletteSlugs.has(p.slug));
+  const withoutPalettes = twinPages.filter((p) => !paletteSlugs.has(p.slug));
+
+  const togglePicture = (slug: string, on: boolean) =>
+    setDisabled((d) => (on ? d.filter((s) => s !== slug) : [...new Set([...d, slug])]));
+  const toggleVariant = (slug: string, idx: number, on: boolean) =>
+    setVariants((v) => {
+      const current = v[slug] || TWIN_VARIANT_NAMES.map((_, i) => i);
+      const next = on ? [...new Set([...current, idx])].sort((a, b) => a - b) : current.filter((i) => i !== idx);
+      return { ...v, [slug]: next.length ? next : [idx] };
+    });
+  const swatches = (slug: string, idx: number) => {
+    const fills = Object.values(twinVariantFills(slug, idx));
+    return [...new Set(fills)].slice(0, 8);
+  };
+
+  return (
+    <div>
+      <p className="hint">
+        Color Twin puts two copies of one picture on a US Letter sheet at <strong>/play/color-twin</strong>:
+        a fixed black-and-white panel and an editable twin. The Generate button applies curated,
+        subject-appropriate colors (hand-prepared and visually verified — no AI artwork); each press
+        moves to a different variation. {withPalettes.length} of {twinPages.length} published pictures
+        have curated color variations ready.
+      </p>
+      <label className="toggle" style={{ display: 'block', margin: '14px 0' }}>
+        <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
+        Color Twin is ON (uncheck to pause the Color Twin page)
+      </label>
+      {withPalettes.map((p) => {
+        const included = !disabled.includes(p.slug);
+        const chosen = variants[p.slug] || TWIN_VARIANT_NAMES.map((_, i) => i);
+        return (
+          <div key={p.slug} style={{ border: '1px solid #ddd', borderRadius: 10, padding: 12, marginBottom: 10 }}>
+            <label className="toggle" style={{ fontWeight: 700 }}>
+              <input type="checkbox" checked={included} onChange={(e) => togglePicture(p.slug, e.target.checked)} />
+              {p.title} <span className="hint">({p.slug})</span>
+            </label>
+            {included && (
+              <div style={{ marginTop: 8, display: 'grid', gap: 6 }}>
+                {TWIN_VARIANT_NAMES.map((name, idx) => (
+                  <label key={name} className="toggle" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <input type="checkbox" checked={chosen.includes(idx)} onChange={(e) => toggleVariant(p.slug, idx, e.target.checked)} />
+                    <span style={{ minWidth: 110 }}>{name}</span>
+                    <span style={{ display: 'inline-flex', gap: 3 }}>
+                      {swatches(p.slug, idx).map((hex) => (
+                        <span key={hex} title={hex} style={{ width: 16, height: 16, borderRadius: 4, background: hex, border: '1px solid #ccc', display: 'inline-block' }} />
+                      ))}
+                    </span>
+                  </label>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })}
+      {withoutPalettes.length > 0 && (
+        <p className="hint">
+          Not in Color Twin yet (no curated colors prepared): {withoutPalettes.map((p) => p.title).join(', ')}.
+          New pictures get their color variations prepared and verified before they join Color Twin.
+        </p>
+      )}
+      <div className="a-row" style={{ marginTop: 16 }}>
+        <button className="a-btn" type="button" onClick={() => {
+          update((d) => logActivity({
+            ...d,
+            gameSettings: {
+              ...d.gameSettings,
+              colorTwinEnabled: enabled,
+              colorTwinDisabledSlugs: disabled,
+              colorTwinVariants: variants,
+            },
+          }, 'Color Twin settings updated'));
+          notify(enabled ? 'Color Twin settings saved. Color Twin is on.' : 'Color Twin settings saved. The Color Twin page now shows a friendly “coming soon” note.');
+        }}>Save Color Twin Settings</button>
+      </div>
     </div>
   );
 }
