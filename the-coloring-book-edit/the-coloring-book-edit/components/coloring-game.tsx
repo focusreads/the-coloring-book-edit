@@ -137,6 +137,8 @@ export default function ColoringGame({ pages, categories, parentLinks, settings,
   const [usedSurprise, setUsedSurprise] = useState(false);
   const [soundOn, setSoundOn] = useState(true);
   const [cheer, setCheer] = useState<{ stars: number; newSticker: boolean } | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [downloading, setDownloading] = useState(false);
   const [progress, setProgress] = useState<ProgressState>(emptyProgress);
   const [gateOpen, setGateOpen] = useState(false);
   const [gate, setGate] = useState<{ a: number; b: number } | null>(null);
@@ -145,12 +147,14 @@ export default function ColoringGame({ pages, categories, parentLinks, settings,
   const [parentsOpen, setParentsOpen] = useState(false);
   const svgRef = useRef<SVGSVGElement | null>(null);
   const paintingRef = useRef(false);
+  const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const finishedRef = useRef(false);
   const rainbowStep = useRef(0);
   const pop = usePop(soundOn);
   const pageSvg = usePageSvg(page);
 
   useEffect(() => { setProgress(loadProgress()); }, []);
+  useEffect(() => () => { if (resetTimerRef.current) clearTimeout(resetTimerRef.current); }, []);
 
   const stickers = stickerCount(progress);
   const stars = totalStars(progress);
@@ -248,6 +252,9 @@ export default function ColoringGame({ pages, categories, parentLinks, settings,
   }, [mode, numberColor, color, pattern, rainbow, rainbowUnlocked]);
 
   const fillRegion = useCallback((idx: number) => {
+    // Coloring again cancels a pending reset confirmation.
+    if (resetTimerRef.current) { clearTimeout(resetTimerRef.current); resetTimerRef.current = null; }
+    setConfirmReset(false);
     const value = currentFillValue();
     setFills((prev) => {
       if ((prev[idx] || BLANK_FILL) === value) return prev;
@@ -293,6 +300,8 @@ export default function ColoringGame({ pages, categories, parentLinks, settings,
     setHistory([]);
     setUsedSurprise(false);
     setCheer(null);
+    if (resetTimerRef.current) { clearTimeout(resetTimerRef.current); resetTimerRef.current = null; }
+    setConfirmReset(false);
     // Reopening an already-finished picture (Color again) must not
     // re-celebrate; clearing it re-arms the finish celebration.
     finishedRef.current = !!restore && Object.keys(restore).length >= p.regionCount;
@@ -308,7 +317,38 @@ export default function ColoringGame({ pages, categories, parentLinks, settings,
     });
     pop(440);
   };
-  const clearAll = () => { pushHistory(fills); setFills({}); finishedRef.current = false; pop(380); };
+  /* Reset colors: clears every fill on the current picture back to
+   * the blank outline AND removes this picture's saved My Gallery
+   * entry, so reopening it starts blank. Stars and stickers already
+   * earned are kept (they are achievements, not progress), and other
+   * pictures are untouched. Two-tap protection: the first tap arms
+   * the button ("Tap again to clear all") for a few seconds; only
+   * the second tap clears. The reset is undoable — Undo restores the
+   * colors, and finishing the picture again re-saves it to My
+   * Gallery through the normal finish flow. */
+  const resetColors = () => {
+    if (!page) return;
+    if (!confirmReset) {
+      setConfirmReset(true);
+      if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
+      resetTimerRef.current = setTimeout(() => { setConfirmReset(false); resetTimerRef.current = null; }, 3500);
+      pop(500);
+      return;
+    }
+    if (resetTimerRef.current) { clearTimeout(resetTimerRef.current); resetTimerRef.current = null; }
+    setConfirmReset(false);
+    pushHistory(fills);
+    setFills({});
+    finishedRef.current = false;
+    setCheer(null);
+    setProgress((prev) => {
+      if (!prev.gallery.some((g) => g.slug === page.slug)) return prev;
+      const next = { ...prev, gallery: prev.gallery.filter((g) => g.slug !== page.slug) };
+      saveProgress(next);
+      return next;
+    });
+    pop(380);
+  };
   const surprise = () => {
     if (!page) return;
     pushHistory(fills);
@@ -322,9 +362,13 @@ export default function ColoringGame({ pages, categories, parentLinks, settings,
     pop(720);
   };
 
-  const renderPng = useCallback((w: number, h: number): Promise<string> => new Promise((resolve) => {
+  /* Render the live SVG (fills + pattern defs already applied to the
+   * DOM by applyArtwork) onto a white canvas. The color-by-number
+   * guide numbers are stripped so the saved picture is clean art.
+   * Everything happens on the child's device: no upload, no server. */
+  const renderCanvas = useCallback((w: number, h: number): Promise<HTMLCanvasElement | null> => new Promise((resolve) => {
     const svg = svgRef.current;
-    if (!svg) { resolve(''); return; }
+    if (!svg) { resolve(null); return; }
     const clone = svg.cloneNode(true) as SVGSVGElement;
     clone.querySelectorAll('g[data-cg-numbers]').forEach((g) => g.remove());
     clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
@@ -336,25 +380,56 @@ export default function ColoringGame({ pages, categories, parentLinks, settings,
       const canvas = document.createElement('canvas');
       canvas.width = w; canvas.height = h;
       const ctx = canvas.getContext('2d');
-      if (!ctx) { resolve(''); return; }
+      if (!ctx) { resolve(null); return; }
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, w, h);
       ctx.drawImage(img, 0, 0, w, h);
-      resolve(canvas.toDataURL('image/png'));
+      resolve(canvas);
     };
-    img.onerror = () => resolve('');
+    img.onerror = () => resolve(null);
     img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(xml);
   }), []);
 
-  const savePng = async () => {
-    if (!page) return;
-    const url = await renderPng(1600, 1200);
-    if (!url) return;
-    const a = document.createElement('a');
-    a.download = `${page.slug}-coloring.png`;
-    a.href = url;
-    a.click();
-    pop(760);
+  const renderPng = useCallback(async (w: number, h: number): Promise<string> => {
+    const canvas = await renderCanvas(w, h);
+    return canvas ? canvas.toDataURL('image/png') : '';
+  }, [renderCanvas]);
+
+  /* Download: save the current picture (finished or in progress, in
+   * any mode) as a 1600×1200 PNG the family can keep or print.
+   * Standard route: canvas → Blob → object URL → <a download>.
+   * iOS Safari ignores the download attribute and popup-blockers
+   * reject window.open after an await, so on iOS we open a blank
+   * tab synchronously inside the tap, then point it at the image —
+   * parents can long-press → Save Image. The same new-tab route is
+   * the fallback wherever <a download> is unsupported. */
+  const downloadPng = async () => {
+    if (!page || downloading) return;
+    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent)
+      || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const canDownload = 'download' in document.createElement('a');
+    const iosTab = (isIOS || !canDownload) ? window.open('', '_blank') : null;
+    setDownloading(true);
+    try {
+      const canvas = await renderCanvas(1600, 1200);
+      const blob = canvas ? await new Promise<Blob | null>((res) => canvas.toBlob(res, 'image/png')) : null;
+      if (!blob) { iosTab?.close(); return; }
+      const url = URL.createObjectURL(blob);
+      if (iosTab) {
+        iosTab.location.href = url;
+      } else {
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${page.slug}-colored.png`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      }
+      window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+      pop(760);
+    } finally {
+      setDownloading(false);
+    }
   };
 
   /* Finish: stars + sticker + gallery save (once per completion). */
@@ -529,13 +604,19 @@ export default function ColoringGame({ pages, categories, parentLinks, settings,
             <div className="cg-loading" role="status">Loading your picture…</div>
           )}
           {cheer && (
-            <button type="button" className="cg-cheer" onClick={() => setCheer(null)}>
+            <div className="cg-cheer" role="dialog" aria-label="Picture finished">
               <span className="cg-stars" aria-hidden="true">{'★'.repeat(cheer.stars)}{'☆'.repeat(3 - cheer.stars)}</span>
               Great job! You colored everything!
               <span className="cg-cheer-sub">
-                {cheer.newSticker ? 'You earned a new sticker! ' : ''}Your picture is saved in My Gallery. Tap “Save picture” to keep a copy.
+                {cheer.newSticker ? 'You earned a new sticker! ' : ''}Your picture is saved in My Gallery. Download it to keep or print a copy.
               </span>
-            </button>
+              <span className="cg-cheer-actions">
+                <button type="button" className="cg-tool cg-tool-download" onClick={downloadPng} disabled={downloading}>
+                  {downloading ? 'Preparing…' : '⬇ Download picture'}
+                </button>
+                <button type="button" className="cg-tool" onClick={() => setCheer(null)}>Keep coloring</button>
+              </span>
+            </div>
           )}
         </div>
         <div className="cg-progress" aria-live="polite">
@@ -584,9 +665,17 @@ export default function ColoringGame({ pages, categories, parentLinks, settings,
             <button type="button" className={'cg-tool' + (mode === 'numbers' ? ' active' : '')} onClick={() => setMode('numbers')}>Numbers</button>
           )}
           <button type="button" className="cg-tool" onClick={undo} disabled={!history.length}>Undo</button>
-          <button type="button" className="cg-tool" onClick={clearAll}>Clear</button>
+          <button type="button" className={'cg-tool' + (confirmReset ? ' cg-tool-confirm' : '')}
+            onClick={resetColors} disabled={colored === 0 && !confirmReset}
+            aria-label={confirmReset ? 'Tap again to clear all colors on this picture' : 'Reset colors — clear all coloring on this picture'}>
+            {confirmReset ? 'Tap again to clear all' : '↺ Reset colors'}
+          </button>
+          <button type="button" className="cg-tool cg-tool-download" onClick={downloadPng}
+            disabled={downloading || !pageSvg}
+            aria-label="Download your picture as a PNG image">
+            {downloading ? 'Preparing…' : '⬇ Download'}
+          </button>
           <button type="button" className="cg-tool" onClick={surprise}>Surprise colors</button>
-          <button type="button" className="cg-tool" onClick={savePng}>Save picture</button>
           <button type="button" className="cg-tool" onClick={() => setSoundOn((s) => !s)} aria-pressed={soundOn}>
             {soundOn ? 'Sound on' : 'Sound off'}
           </button>

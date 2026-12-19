@@ -87,8 +87,10 @@ export default async function PlayPage() {
           <h2>How to play</h2>
           <p>
             Pick a picture, choose a color, then tap any part of the picture to fill it.
-            Use Paint-drag to color many parts at once, Undo to fix a tap, and Surprise colors
-            when you want a happy surprise. Pictures marked “Numbers” teach color matching:
+            Use Paint-drag to color many parts at once, Undo to fix a tap, Reset colors to
+            start the picture over (tap it twice so little fingers cannot clear by accident),
+            and Surprise colors when you want a happy surprise. Tap Download at any time to
+            save your picture as an image you can keep or print — even before you finish. Pictures marked “Numbers” teach color matching:
             find the number on each part and tap the same number color. Finish a picture to
             earn stars and a sticker — stickers unlock bonus colors, and every finished
             picture is saved in My Gallery on your device.
