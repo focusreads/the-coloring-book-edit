@@ -117,6 +117,7 @@ export default function ColorTwin({ pages, categories, parentLinks, settings, bo
   const [cheer, setCheer] = useState<{ stars: number; newSticker: boolean } | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const [downloadDone, setDownloadDone] = useState<{ blank: boolean; fileName: string } | null>(null);
   const [progress, setProgress] = useState<ProgressState>(emptyProgress);
   const [gateOpen, setGateOpen] = useState(false);
   const [gate, setGate] = useState<{ a: number; b: number } | null>(null);
@@ -167,6 +168,22 @@ export default function ColorTwin({ pages, categories, parentLinks, settings, bo
     () => (page ? twinEnabledVariants(page.slug, settings) : []),
     [page, settings],
   );
+  const orderedPages = useMemo(() => {
+    if (!page) return visiblePages;
+    return visiblePages.some((p) => p.slug === page.slug) ? visiblePages : twinPages;
+  }, [page, visiblePages, twinPages]);
+  const adjacentPage = (direction: 1 | -1): GamePage | null => {
+    if (!page || orderedPages.length < 2) return null;
+    const idx = orderedPages.findIndex((p) => p.slug === page.slug);
+    if (idx < 0) return null;
+    for (let step = 1; step < orderedPages.length; step++) {
+      const candidate = orderedPages[((idx + direction * step) % orderedPages.length + orderedPages.length) % orderedPages.length];
+      if (pageUnlocked(candidate, stickers)) return candidate;
+    }
+    return null;
+  };
+  const previousPage = adjacentPage(-1);
+  const nextPage = adjacentPage(1);
 
   const total = page ? page.regionCount : 0;
   const colored = useMemo(
@@ -251,10 +268,21 @@ export default function ColorTwin({ pages, categories, parentLinks, settings, bo
     setVariant(-1);
     setUsedGenerate(false);
     setCheer(null);
+    setDownloadDone(null);
     finishedRef.current = false;
     if (resetTimerRef.current) { clearTimeout(resetTimerRef.current); resetTimerRef.current = null; }
     setConfirmReset(false);
     pop(660);
+  };
+
+  const goToAdjacent = (direction: 1 | -1) => {
+    const target = adjacentPage(direction);
+    if (target) openPage(target);
+  };
+
+  const closeDownloadDone = () => {
+    setDownloadDone(null);
+    pop(440);
   };
 
   /* Generate: curated subject colors, a different variation on
@@ -339,17 +367,20 @@ export default function ColorTwin({ pages, categories, parentLinks, settings, bo
       const blob = canvas ? await new Promise<Blob | null>((res) => canvas.toBlob(res, 'image/jpeg', 0.98)) : null;
       if (!blob) { iosTab?.close(); return; }
       const url = URL.createObjectURL(blob);
+      const fileName = `color-twin-${page.slug}-${orientation}${blank ? '-blank' : ''}.jpg`;
       if (iosTab) {
         iosTab.location.href = url;
       } else {
         const a = document.createElement('a');
         a.href = url;
-        a.download = `color-twin-${page.slug}-${orientation}${blank ? '-blank' : ''}.jpg`;
+        a.download = fileName;
         document.body.appendChild(a);
         a.click();
         a.remove();
       }
       window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+      setCheer(null);
+      setDownloadDone({ blank, fileName });
       pop(760);
     } finally {
       setDownloading(false);
@@ -554,7 +585,10 @@ export default function ColorTwin({ pages, categories, parentLinks, settings, bo
             <figcaption>My colors</figcaption>
           </figure>
           {cheer && (
-            <div className="cg-cheer" role="dialog" aria-label="Sheet finished">
+            <div className="cg-cheer ct-cheer" role="dialog" aria-label="Sheet finished">
+              <button type="button" className="cg-close" data-testid="ct-cheer-close" aria-label="Close" onClick={() => setCheer(null)}>
+                <span aria-hidden="true">×</span>
+              </button>
               <span className="cg-stars" aria-hidden="true">{'★'.repeat(cheer.stars)}{'☆'.repeat(3 - cheer.stars)}</span>
               Great job! Your twin sheet is finished!
               <span className="cg-cheer-sub">
@@ -569,6 +603,30 @@ export default function ColorTwin({ pages, categories, parentLinks, settings, bo
             </div>
           )}
         </div>
+        {downloadDone && (
+          <div className="ct-download-done" role="status" aria-live="polite" data-testid="ct-download-done">
+            <button type="button" className="cg-close" data-testid="ct-download-close" aria-label="Close" onClick={closeDownloadDone}>
+              <span aria-hidden="true">×</span>
+            </button>
+            <p className="ct-download-title">✓ Sheet downloaded</p>
+            <p className="ct-download-sub">
+              {downloadDone.blank
+                ? 'Your blank sheet is ready to print and color by hand.'
+                : 'Your colored sheet is ready to print or keep.'}{' '}
+              Keep coloring this picture, or move to another one.
+            </p>
+            <div className="ct-nav-pair ct-nav-pair-inline" aria-label="Picture navigation after download">
+              <button type="button" className="cg-tool ct-nav-btn" data-testid="ct-download-prev" onClick={() => goToAdjacent(-1)} disabled={!previousPage}
+                aria-label="Previous picture" title={previousPage ? `Previous picture: ${previousPage.title}` : 'Previous picture'}>
+                ‹ Previous picture
+              </button>
+              <button type="button" className="cg-tool ct-nav-btn" data-testid="ct-download-next" onClick={() => goToAdjacent(1)} disabled={!nextPage}
+                aria-label="Next picture" title={nextPage ? `Next picture: ${nextPage.title}` : 'Next picture'}>
+                Next picture ›
+              </button>
+            </div>
+          </div>
+        )}
         <div className="cg-progress" aria-live="polite">
           <div className="cg-progress-bar"><div style={{ width: `${total ? (colored / total) * 100 : 0}%` }} /></div>
           <div className="cg-progress-text">
@@ -576,6 +634,18 @@ export default function ColorTwin({ pages, categories, parentLinks, settings, bo
             {variant >= 0 ? ` · ${TWIN_VARIANT_NAMES[variant]} colors` : ''}
           </div>
         </div>
+        {!downloadDone && (
+          <div className="ct-nav-pair" aria-label="Picture navigation">
+            <button type="button" className="cg-tool ct-nav-btn" data-testid="ct-prev" onClick={() => goToAdjacent(-1)} disabled={!previousPage}
+              aria-label="Previous picture" title={previousPage ? `Previous picture: ${previousPage.title}` : 'Previous picture'}>
+              ‹ Previous picture
+            </button>
+            <button type="button" className="cg-tool ct-nav-btn" data-testid="ct-next" onClick={() => goToAdjacent(1)} disabled={!nextPage}
+              aria-label="Next picture" title={nextPage ? `Next picture: ${nextPage.title}` : 'Next picture'}>
+              Next picture ›
+            </button>
+          </div>
+        )}
         <div className="cg-palette" aria-label="Color palette">
           {paletteColors.map((c) => (
             <button key={c.hex} type="button" aria-label={c.name} title={c.name}
@@ -624,7 +694,7 @@ export default function ColorTwin({ pages, categories, parentLinks, settings, bo
           <button type="button" className="cg-tool" onClick={() => setSoundOn((s) => !s)} aria-pressed={soundOn}>
             {soundOn ? 'Sound on' : 'Sound off'}
           </button>
-          <button type="button" className="cg-tool" onClick={() => setPage(null)}>All pictures</button>
+          <button type="button" className="cg-tool" onClick={() => { setDownloadDone(null); setPage(null); }}>All pictures</button>
         </div>
         <p className="cg-hint">
           The left picture stays black and white. Color the right picture yourself, or tap

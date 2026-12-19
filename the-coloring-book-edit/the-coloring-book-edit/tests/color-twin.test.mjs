@@ -72,3 +72,28 @@ test('sheet sizes are US Letter at 600 DPI in both orientations', () => {
   assert.match(src, /portrait: \{ width: 5100, height: 6600 \}/);
   assert.match(src, /landscape: \{ width: 6600, height: 5100 \}/);
 });
+
+test('post-download state has a close cross and previous/next controls', () => {
+  const src = readFileSync(new URL('../components/color-twin.tsx', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../app/globals.css', import.meta.url), 'utf8');
+  assert.match(src, /data-testid="ct-download-done"/);
+  assert.match(src, /data-testid="ct-download-close" aria-label="Close"/);
+  assert.match(src, /data-testid="ct-cheer-close" aria-label="Close"/);
+  assert.match(src, /data-testid="ct-download-prev"/);
+  assert.match(src, /data-testid="ct-download-next"/);
+  assert.match(src, /data-testid="ct-prev"/);
+  assert.match(src, /data-testid="ct-next"/);
+  assert.match(src, /setDownloadDone\(\{ blank, fileName \}\)/);
+  assert.match(css, /\.cg-close\{[^}]*width:48px;height:48px/);
+});
+
+test('previous/next navigation wraps in picker order and keeps orientation state untouched', () => {
+  const src = readFileSync(new URL('../components/color-twin.tsx', import.meta.url), 'utf8');
+  assert.match(src, /const orderedPages = useMemo/);
+  assert.match(src, /visiblePages\.some\(\(p\) => p\.slug === page\.slug\) \? visiblePages : twinPages/);
+  assert.match(src, /\(idx \+ direction \* step\) % orderedPages\.length/);
+  assert.match(src, /const goToAdjacent = \(direction: 1 \| -1\)/);
+  const openPageBody = src.slice(src.indexOf('const openPage'), src.indexOf('const goToAdjacent'));
+  assert.match(openPageBody, /setDownloadDone\(null\)/);
+  assert.doesNotMatch(openPageBody, /setOrientation/);
+});

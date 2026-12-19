@@ -408,12 +408,32 @@ html.anim-on .service-motif,html.anim-on .service-cta span{transition:transform 
 .ct-art-fixed .region:hover{opacity:1}
 .ct-generate{background:linear-gradient(90deg,#ffd93d,#ff8c42);border-color:#E07B2A;color:#4A2C00}
 .ct-generate:disabled{opacity:.45}
+.ct-cheer{padding-top:64px}
+.cg-cheer{padding-top:24px}
+.cg-close{position:absolute;top:10px;right:10px;width:48px;height:48px;min-width:48px;min-height:48px;border-radius:50%;border:2px solid var(--forest);background:#fff;color:var(--forest);font-size:32px;line-height:1;font-weight:800;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 3px 10px rgba(38,61,50,.22);z-index:4;padding:0}
+.cg-close:hover{background:#FFF8E1}
+.cg-close:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.ct-download-done,.cg-download-done{position:relative;margin-top:12px;background:#EAF7EF;border:2px solid var(--forest);border-radius:16px;padding:16px;box-shadow:0 6px 18px rgba(38,61,50,.12);text-align:left}
+.ct-download-title,.cg-download-title{margin:0;padding-right:56px;color:var(--forest);font-size:20px;font-weight:900}
+.ct-download-sub,.cg-download-sub{margin:4px 0 0;padding-right:56px;color:var(--muted);font-size:15px;font-weight:600}
+.ct-nav-pair{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:10px 0}
+.ct-nav-pair-inline{justify-content:flex-start;margin:12px 0 0}
+.ct-nav-btn{flex:1 1 160px;max-width:260px}
 @media (max-width:640px){
   .cg-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
   .ct-sheet{padding:8px;gap:8px}
   .ct-panel{padding:5px}
   .ct-panel figcaption{font-size:13px}
   .ct-landscape{aspect-ratio:auto}
+  .cg-cheer{gap:2px;padding:10px;font-size:20px}
+  .cg-stars{font-size:24px}
+  .cg-cheer-sub{font-size:13px}
+  .cg-cheer-actions{margin-top:4px}
+  .cg-cheer .cg-tool{min-height:44px;padding:8px 12px;font-size:14px}
+  .ct-download-done,.cg-download-done{padding:14px}
+  .ct-download-title,.ct-download-sub,.cg-download-title,.cg-download-sub{padding-right:54px}
+  .ct-nav-pair-inline{justify-content:center}
+  .ct-nav-btn{flex-basis:140px;padding-left:8px;padding-right:8px;font-size:14px}
 }
 @media (orientation:landscape) and (max-height:500px){
   .cg-stage-wrap{max-width:960px;display:grid;grid-template-columns:1fr 240px;gap:14px;align-items:start}

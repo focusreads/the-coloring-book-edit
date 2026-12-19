@@ -139,6 +139,7 @@ export default function ColoringGame({ pages, categories, parentLinks, settings,
   const [cheer, setCheer] = useState<{ stars: number; newSticker: boolean } | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const [downloadDone, setDownloadDone] = useState<string | null>(null);
   const [progress, setProgress] = useState<ProgressState>(emptyProgress);
   const [gateOpen, setGateOpen] = useState(false);
   const [gate, setGate] = useState<{ a: number; b: number } | null>(null);
@@ -300,6 +301,7 @@ export default function ColoringGame({ pages, categories, parentLinks, settings,
     setHistory([]);
     setUsedSurprise(false);
     setCheer(null);
+    setDownloadDone(null);
     if (resetTimerRef.current) { clearTimeout(resetTimerRef.current); resetTimerRef.current = null; }
     setConfirmReset(false);
     // Reopening an already-finished picture (Color again) must not
@@ -427,6 +429,11 @@ export default function ColoringGame({ pages, categories, parentLinks, settings,
       }
       window.setTimeout(() => URL.revokeObjectURL(url), 60000);
       pop(760);
+      /* Post-download confirmation (same pattern as Color Twin):
+       * show the "Picture downloaded" card with a × close button;
+       * a download from the finish overlay closes the celebration. */
+      setDownloadDone(`${page.slug}-colored.png`);
+      setCheer(null);
     } finally {
       setDownloading(false);
     }
@@ -605,6 +612,9 @@ export default function ColoringGame({ pages, categories, parentLinks, settings,
           )}
           {cheer && (
             <div className="cg-cheer" role="dialog" aria-label="Picture finished">
+              <button type="button" className="cg-close" data-testid="cg-cheer-close" aria-label="Close" onClick={() => setCheer(null)}>
+                <span aria-hidden="true">×</span>
+              </button>
               <span className="cg-stars" aria-hidden="true">{'★'.repeat(cheer.stars)}{'☆'.repeat(3 - cheer.stars)}</span>
               Great job! You colored everything!
               <span className="cg-cheer-sub">
@@ -619,6 +629,15 @@ export default function ColoringGame({ pages, categories, parentLinks, settings,
             </div>
           )}
         </div>
+        {downloadDone && (
+          <div className="cg-download-done" role="status" aria-live="polite" data-testid="cg-download-done">
+            <button type="button" className="cg-close" data-testid="cg-download-close" aria-label="Close" onClick={() => setDownloadDone(null)}>
+              <span aria-hidden="true">×</span>
+            </button>
+            <p className="cg-download-title">✓ Picture downloaded</p>
+            <p className="cg-download-sub">Your picture is ready to keep or print. Keep coloring this picture, or pick another one.</p>
+          </div>
+        )}
         <div className="cg-progress" aria-live="polite">
           <div className="cg-progress-bar"><div style={{ width: `${total ? (colored / total) * 100 : 0}%` }} /></div>
           <div className="cg-progress-text">
