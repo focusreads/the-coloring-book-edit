@@ -10,12 +10,12 @@ import { readFileSync } from 'node:fs';
 const data = JSON.parse(readFileSync(new URL('../lib/coloring-game/pages.json', import.meta.url), 'utf8'));
 const pages = data.pages;
 
-test('exactly 91 pages with the planned category split', () => {
-  assert.equal(pages.length, 91);
+test('exactly 178 pages with the planned category split', () => {
+  assert.equal(pages.length, 178);
   const byCat = {};
   for (const p of pages) byCat[p.category] = (byCat[p.category] || 0) + 1;
-  assert.deepEqual(byCat, { Capybara: 13, Animals: 53, Flowers: 9, Christmas: 7, 'Letters & Numbers': 9 });
-  assert.deepEqual(data.categories, ['Capybara', 'Animals', 'Flowers', 'Christmas', 'Letters & Numbers']);
+  assert.deepEqual(byCat, { Capybara: 13, Animals: 53, Flowers: 9, Christmas: 7, 'Letters & Numbers': 44, Dinosaurs: 5, Space: 8, Vehicles: 15, Fantasy: 10, Birthday: 2, Professions: 5, Food: 7 });
+  assert.deepEqual(data.categories, ['Capybara', 'Animals', 'Flowers', 'Christmas', 'Letters & Numbers', 'Dinosaurs', 'Vehicles', 'Space', 'Fantasy', 'Professions', 'Food', 'Birthday']);
 });
 
 test('slugs are unique and URL-safe', () => {

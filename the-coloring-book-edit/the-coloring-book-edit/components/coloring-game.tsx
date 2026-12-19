@@ -4,11 +4,15 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import Link from 'next/link';
 import {
   AGE_BANDS, BLANK_FILL, FILL_PATTERNS, GAME_COLORS, NUMBER_COLORS, STARTER_SVG_BY_SLUG,
-  emptyProgress, nextUnlock, numberMapFor, pageUnlocked, sanitizeSvg, starsForFinish,
+  emptyProgress, emptyReveal, nextUnlock, numberMapFor, pageUnlocked, sanitizeSvg, starsForFinish,
   stickerCount, totalStars, unlockedPalettes,
   type AgeBand, type FillPattern, type GalleryItem, type GameCategory, type GamePage,
   type GameParentLink, type GameSettings, type ProgressState,
 } from '@/lib/coloring-game/game';
+import {
+  bandPages, completeReveal, completedSlugs, hiddenCountFor,
+  isRevealed, migrateReveal, parseRevealState, revealedPagesFor,
+} from '@/lib/coloring-game/reveal';
 import { TrackedAmazonLink } from '@/components/site';
 import { DISCLOSURE } from '@/lib/seed';
 
@@ -46,6 +50,7 @@ function loadProgress(): ProgressState {
       stars: p.stars && typeof p.stars === 'object' ? p.stars : {},
       stickers: p.stickers && typeof p.stickers === 'object' ? p.stickers : {},
       gallery: Array.isArray(p.gallery) ? p.gallery.slice(0, 60) : [],
+      reveal: parseRevealState(p.reveal) ?? emptyReveal(),
     };
   } catch { return emptyProgress(); }
 }
@@ -136,7 +141,10 @@ export default function ColoringGame({ pages, categories, parentLinks, settings,
   const [history, setHistory] = useState<Record<number, string>[]>([]);
   const [usedSurprise, setUsedSurprise] = useState(false);
   const [soundOn, setSoundOn] = useState(true);
-  const [cheer, setCheer] = useState<{ stars: number; newSticker: boolean } | null>(null);
+  const [cheer, setCheer] = useState<{ stars: number; newSticker: boolean; unlockedTitle?: string } | null>(null);
+  const [ageBand, setAgeBand] = useState<AgeBand>('6-8');
+  const [progressReady, setProgressReady] = useState(false);
+  const [justUnlocked, setJustUnlocked] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [downloadDone, setDownloadDone] = useState<string | null>(null);
@@ -154,7 +162,17 @@ export default function ColoringGame({ pages, categories, parentLinks, settings,
   const pop = usePop(soundOn);
   const pageSvg = usePageSvg(page);
 
-  useEffect(() => { setProgress(loadProgress()); }, []);
+  useEffect(() => {
+    const loaded = loadProgress();
+    // Legacy visitors (progress saved before progressive reveal):
+    // everything they already finished stays revealed.
+    const migrated = loaded.reveal.counted.length || !Object.keys(loaded.stickers).length
+      ? loaded
+      : { ...loaded, reveal: migrateReveal(loaded) };
+    setProgress(migrated);
+    setAgeBand(migrated.reveal.lastBand);
+    setProgressReady(true);
+  }, []);
   useEffect(() => () => { if (resetTimerRef.current) clearTimeout(resetTimerRef.current); }, []);
 
   const stickers = stickerCount(progress);
@@ -167,9 +185,40 @@ export default function ColoringGame({ pages, categories, parentLinks, settings,
     [palettes],
   );
 
-  const visiblePages = useMemo(() => pages.filter((p) =>
-    (category === 'All' || p.categorySlug === category)
-    && (ageFilter === 'all' || p.ageBand === ageFilter)), [pages, category, ageFilter]);
+  /* Progressive reveal (2026-12-19): age-first picker; finishing a
+   * picture reveals the next surprise. Reveal applies only after
+   * the child's saved progress loads, so the server-rendered page
+   * (and search engines) still see the full library exactly as
+   * before — reveal is a client-side visual state. */
+  const revealOn = settings.revealEnabled && progressReady;
+  const completed = useMemo(() => completedSlugs(progress), [progress]);
+  const bandList = useMemo(() => bandPages(pages, ageBand), [pages, ageBand]);
+  const revealedList = useMemo(
+    () => (revealOn ? revealedPagesFor(pages, ageBand, progress.reveal, settings, completed) : bandList),
+    [revealOn, pages, ageBand, progress.reveal, settings, completed, bandList],
+  );
+  const hiddenCount = revealOn ? hiddenCountFor(pages, ageBand, progress.reveal, settings, completed) : 0;
+  const bandCategories = useMemo(
+    () => categories.filter((c) => revealedList.some((p) => p.categorySlug === c.slug)),
+    [categories, revealedList],
+  );
+  const effectiveCategory = category !== 'All' && bandCategories.some((c) => c.slug === category) ? category : 'All';
+  const visiblePages = useMemo(() => (revealOn
+    ? revealedList.filter((p) => effectiveCategory === 'All' || p.categorySlug === effectiveCategory)
+    : pages.filter((p) => (category === 'All' || p.categorySlug === category)
+      && (ageFilter === 'all' || p.ageBand === ageFilter))),
+  [revealOn, revealedList, effectiveCategory, pages, category, ageFilter]);
+
+  const chooseBand = (band: AgeBand) => {
+    setAgeBand(band);
+    setCategory('All');
+    setProgress((prev) => {
+      const next = { ...prev, reveal: { ...prev.reveal, lastBand: band } };
+      saveProgress(next);
+      return next;
+    });
+    pop(600);
+  };
 
   const total = page ? page.regionCount : 0;
   const colored = useMemo(
@@ -296,6 +345,9 @@ export default function ColoringGame({ pages, categories, parentLinks, settings,
 
   const openPage = (p: GamePage, restore?: Record<number, string>) => {
     if (!pageUnlocked(p, stickers)) return;
+    if (revealOn && !isRevealed(pages, p, progress.reveal, settings, completed)) return;
+    if (justUnlocked === p.slug) setJustUnlocked(null);
+    if (revealOn) setAgeBand(p.ageBand);
     setPage(p);
     setFills(restore ? { ...restore } : {});
     setHistory([]);
@@ -451,15 +503,18 @@ export default function ColoringGame({ pages, categories, parentLinks, settings,
       ageBand: page.ageBand,
     });
     const newSticker = !progress.stickers[page.slug];
+    const completion = completeReveal(pages, progress.reveal, settings, page.slug, completedSlugs(progress));
     setProgress((prev) => {
       const next: ProgressState = {
+        ...prev,
         stars: { ...prev.stars, [page.slug]: Math.max(prev.stars[page.slug] || 0, earned) },
         stickers: { ...prev.stickers, [page.slug]: true },
-        gallery: prev.gallery,
+        reveal: completion.reveal,
       };
       saveProgress(next);
       return next;
     });
+    if (completion.unlocked) setJustUnlocked(completion.unlocked.slug);
     renderPng(480, 360).then((thumb) => {
       setProgress((prev) => {
         const item: GalleryItem = {
@@ -472,7 +527,7 @@ export default function ColoringGame({ pages, categories, parentLinks, settings,
         return next;
       });
     });
-    setCheer({ stars: earned, newSticker });
+    setCheer({ stars: earned, newSticker, unlockedTitle: completion.unlocked?.title });
     pop(880);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [colored, total, page]);
@@ -547,32 +602,50 @@ export default function ColoringGame({ pages, categories, parentLinks, settings,
         ) : (
           <>
             <div className="cg-tabs" role="tablist" aria-label="Picture categories">
-              <button type="button" role="tab" aria-selected={category === 'All'}
-                className={'cg-tab' + (category === 'All' ? ' active' : '')} onClick={() => setCategory('All')}>All</button>
-              {categories.map((c) => (
-                <button key={c.slug} type="button" role="tab" aria-selected={category === c.slug}
-                  className={'cg-tab' + (category === c.slug ? ' active' : '')} onClick={() => setCategory(c.slug)}>
+              <button type="button" role="tab" aria-selected={(revealOn ? effectiveCategory : category) === 'All'}
+                className={'cg-tab' + ((revealOn ? effectiveCategory : category) === 'All' ? ' active' : '')} onClick={() => setCategory('All')}>All</button>
+              {(revealOn ? bandCategories : categories).map((c) => (
+                <button key={c.slug} type="button" role="tab" aria-selected={(revealOn ? effectiveCategory : category) === c.slug}
+                  className={'cg-tab' + ((revealOn ? effectiveCategory : category) === c.slug ? ' active' : '')} onClick={() => setCategory(c.slug)}>
                   {c.name}
                 </button>
               ))}
             </div>
-            <div className="cg-tabs" role="tablist" aria-label="Age groups">
-              <button type="button" role="tab" aria-selected={ageFilter === 'all'}
-                className={'cg-tab cg-tab-age' + (ageFilter === 'all' ? ' active' : '')} onClick={() => setAgeFilter('all')}>All ages</button>
-              {AGE_BANDS.map((a) => (
-                <button key={a.id} type="button" role="tab" aria-selected={ageFilter === a.id}
-                  className={'cg-tab cg-tab-age' + (ageFilter === a.id ? ' active' : '')} onClick={() => setAgeFilter(a.id)}>
-                  {a.label}
-                </button>
-              ))}
-            </div>
+            {revealOn ? (
+              <div className="cg-age-picker" role="tablist" aria-label="Choose your age">
+                {AGE_BANDS.map((a) => {
+                  const bandTotal = bandPages(pages, a.id).length;
+                  const bandRevealed = revealedPagesFor(pages, a.id, progress.reveal, settings, completed).length;
+                  return (
+                    <button key={a.id} type="button" role="tab" aria-selected={ageBand === a.id}
+                      data-testid={`cg-age-${a.id}`}
+                      className={'cg-age-btn' + (ageBand === a.id ? ' active' : '')}
+                      onClick={() => chooseBand(a.id)}>
+                      {a.label}
+                      <span className="cg-age-btn-sub">{bandRevealed} open{bandTotal - bandRevealed > 0 ? ` · ${bandTotal - bandRevealed} surprises` : ''}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="cg-tabs" role="tablist" aria-label="Age groups">
+                <button type="button" role="tab" aria-selected={ageFilter === 'all'}
+                  className={'cg-tab cg-tab-age' + (ageFilter === 'all' ? ' active' : '')} onClick={() => setAgeFilter('all')}>All ages</button>
+                {AGE_BANDS.map((a) => (
+                  <button key={a.id} type="button" role="tab" aria-selected={ageFilter === a.id}
+                    className={'cg-tab cg-tab-age' + (ageFilter === a.id ? ' active' : '')} onClick={() => setAgeFilter(a.id)}>
+                    {a.label}
+                  </button>
+                ))}
+              </div>
+            )}
             {visiblePages.length ? (
               <div className="cg-grid">
                 {visiblePages.map((p) => {
                   const locked = !pageUnlocked(p, stickers);
                   const earned = progress.stars[p.slug] || 0;
                   return (
-                    <button key={p.slug} type="button" className={'cg-card' + (locked ? ' cg-locked' : '')}
+                    <button key={p.slug} type="button" className={'cg-card' + (locked ? ' cg-locked' : '') + (justUnlocked === p.slug ? ' cg-card-new' : '')}
                       onClick={() => openPage(p)} disabled={locked}
                       aria-label={locked ? `${p.title} — earn ${p.unlockStickers} stickers to unlock` : `Color ${p.title}`}>
                       <PageThumb page={p} />
@@ -583,12 +656,18 @@ export default function ColoringGame({ pages, categories, parentLinks, settings,
                         {earned ? ` · ${'★'.repeat(earned)}` : ''}
                       </span>
                       {locked && <span className="cg-lock-badge">🔒 Earn {p.unlockStickers} stickers to unlock</span>}
+                      {justUnlocked === p.slug && <span className="cg-new-badge">🎉 New picture!</span>}
                     </button>
                   );
                 })}
               </div>
             ) : (
               <p className="cg-empty">No pictures in this group yet — new pictures are added every week.</p>
+            )}
+            {revealOn && hiddenCount > 0 && (
+              <p className="cg-teaser" data-testid="cg-reveal-teaser" role="status">
+                🎁 {hiddenCount} more surprise{hiddenCount === 1 ? '' : 's'} waiting — finish a picture to reveal the next one!
+              </p>
             )}
           </>
         )}
@@ -620,10 +699,14 @@ export default function ColoringGame({ pages, categories, parentLinks, settings,
               <span className="cg-cheer-sub">
                 {cheer.newSticker ? 'You earned a new sticker! ' : ''}Your picture is saved in My Gallery. Download it to keep or print a copy.
               </span>
+              {cheer.unlockedTitle && <span className="cg-unlock-line" data-testid="cg-unlock-line">🎉 New picture unlocked!</span>}
               <span className="cg-cheer-actions">
                 <button type="button" className="cg-tool cg-tool-download" onClick={downloadPng} disabled={downloading}>
                   {downloading ? 'Preparing…' : '⬇ Download picture'}
                 </button>
+                {cheer.unlockedTitle && (
+                  <button type="button" className="cg-tool" data-testid="cg-see-unlocked" onClick={() => { setCheer(null); setPage(null); }}>See my new picture</button>
+                )}
                 <button type="button" className="cg-tool" onClick={() => setCheer(null)}>Keep coloring</button>
               </span>
             </div>

@@ -623,6 +623,14 @@ function ColorTwinAdmin({ db, update, notify }: SectionProps) {
 function GameSettingsForm({ db, update, notify }: SectionProps) {
   const [form, setForm] = useState<GameSettings>({ ...db.gameSettings });
   const set = (k: keyof GameSettings, v: string | boolean) => setForm((f) => ({ ...f, [k]: v }));
+  const setCount = (band: '3-5' | '6-8' | '9-12', v: string) =>
+    setForm((f) => ({
+      ...f,
+      revealStartCounts: {
+        ...(f.revealStartCounts || { '3-5': 3, '6-8': 4, '9-12': 6 }),
+        [band]: Math.min(50, Math.max(1, parseInt(v, 10) || 1)),
+      },
+    }));
   const field = (label: string, k: keyof GameSettings, opts?: { rows?: number; hint?: string }) => (
     <div className={opts?.rows ? 'full' : ''}>
       <label htmlFor={`gs-${k}`}>{label}</label>
@@ -653,6 +661,35 @@ function GameSettingsForm({ db, update, notify }: SectionProps) {
       {field('SEO Keywords (comma separated, short keywords)', 'seoKeywords', { rows: 2 })}
       {field('Parent Shelf Heading', 'parentsHeading')}
       {field('Parent Shelf Intro', 'parentsIntro', { rows: 2 })}
+      <div className="full">
+        <label className="toggle">
+          <input type="checkbox" checked={form.revealEnabled !== false} onChange={(e) => set('revealEnabled', e.target.checked)} />
+          Progressive reveal is ON (kids pick an age first; finishing a picture reveals the next surprise)
+        </label>
+        <p className="hint" style={{ marginTop: 4 }}>
+          When ON, each age band starts with only a few pictures open and the rest stay hidden as
+          surprises — kids see a count, never the hidden pictures. Finishing a picture reveals the
+          next one. Research-backed starting counts: ages 3-5 → 3, ages 6-8 → 4, ages 9-12 → 6
+          (younger children are overwhelmed by many choices; older children enjoy more).
+          Colors and tools are never locked, and there are no streaks or countdowns.
+          Turn OFF to show the full picture picker again. Applies to Play &amp; Color and Color Twin.
+        </p>
+      </div>
+      <div>
+        <label htmlFor="gs-reveal-3-5">Pictures open at start — Ages 3-5</label>
+        <input id="gs-reveal-3-5" type="number" min={1} max={50}
+          value={form.revealStartCounts?.['3-5'] ?? 3} onChange={(e) => setCount('3-5', e.target.value)} />
+      </div>
+      <div>
+        <label htmlFor="gs-reveal-6-8">Pictures open at start — Ages 6-8</label>
+        <input id="gs-reveal-6-8" type="number" min={1} max={50}
+          value={form.revealStartCounts?.['6-8'] ?? 4} onChange={(e) => setCount('6-8', e.target.value)} />
+      </div>
+      <div>
+        <label htmlFor="gs-reveal-9-12">Pictures open at start — Ages 9-12</label>
+        <input id="gs-reveal-9-12" type="number" min={1} max={50}
+          value={form.revealStartCounts?.['9-12'] ?? 6} onChange={(e) => setCount('9-12', e.target.value)} />
+      </div>
       <div className="a-row full" style={{ marginTop: 20 }}>
         <button className="a-btn" type="submit">Save Game Settings</button>
       </div>

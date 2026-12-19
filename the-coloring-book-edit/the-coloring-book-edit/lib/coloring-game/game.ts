@@ -82,6 +82,10 @@ export interface GameSettings {
   colorTwinDisabledSlugs: string[];
   /** Per-picture Generate variations left on (slug -> variant indices; missing = all). */
   colorTwinVariants: Record<string, number[]>;
+  /** Age-based progressive reveal switch (Admin → Coloring Game → Game Settings). */
+  revealEnabled: boolean;
+  /** How many pictures start open in each age band when reveal is on. */
+  revealStartCounts: Record<AgeBand, number>;
 }
 
 export const DEFAULT_GAME_SETTINGS: GameSettings = {
@@ -97,6 +101,8 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   colorTwinEnabled: true,
   colorTwinDisabledSlugs: [],
   colorTwinVariants: {},
+  revealEnabled: true,
+  revealStartCounts: { '3-5': 3, '6-8': 4, '9-12': 6 },
 };
 
 /** Public Storage URL pattern for game SVG files (bucket site-media). */
@@ -326,15 +332,38 @@ export interface GalleryItem {
   fills: Record<number, string>;
 }
 
+/**
+ * Progressive-reveal progress (shared by Play & Color and Color
+ * Twin): how many pictures of each age band are revealed so far,
+ * which finished pictures already advanced the reveal, and the age
+ * band the child last picked. Logic lives in reveal.ts.
+ */
+export interface RevealState {
+  /** Age band -> revealed prefix length (0 = use the Admin start count). */
+  revealed: Record<AgeBand, number>;
+  /** Slugs whose first finish already advanced the reveal. */
+  counted: string[];
+  /** Age band shown first on the next visit. */
+  lastBand: AgeBand;
+}
+
+export const emptyReveal = (): RevealState => ({
+  revealed: { '3-5': 0, '6-8': 0, '9-12': 0 },
+  counted: [],
+  lastBand: '6-8',
+});
+
 export interface ProgressState {
   /** slug -> best stars earned (1-3). */
   stars: Record<string, number>;
   /** slug -> sticker earned (finished at least once). */
   stickers: Record<string, boolean>;
   gallery: GalleryItem[];
+  /** Age-based progressive reveal progress (reveal.ts). */
+  reveal: RevealState;
 }
 
-export const emptyProgress = (): ProgressState => ({ stars: {}, stickers: {}, gallery: [] });
+export const emptyProgress = (): ProgressState => ({ stars: {}, stickers: {}, gallery: [], reveal: emptyReveal() });
 
 export const stickerCount = (p: ProgressState): number =>
   Object.values(p.stickers).filter(Boolean).length;

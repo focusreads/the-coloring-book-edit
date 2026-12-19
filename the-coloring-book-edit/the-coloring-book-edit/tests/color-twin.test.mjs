@@ -13,7 +13,7 @@ import { readFileSync } from 'node:fs';
 const pages = JSON.parse(readFileSync(new URL('../lib/coloring-game/pages.json', import.meta.url), 'utf8')).pages;
 const palettes = JSON.parse(readFileSync(new URL('../lib/coloring-game/color-twin-palettes.json', import.meta.url), 'utf8'));
 
-test('all 91 pictures have Color Twin palettes, no extras', () => {
+test('all 178 pictures have Color Twin palettes, no extras', () => {
   const pageSlugs = pages.map((p) => p.slug).sort();
   assert.deepEqual(Object.keys(palettes).sort(), pageSlugs);
 });
@@ -87,11 +87,15 @@ test('post-download state has a close cross and previous/next controls', () => {
   assert.match(css, /\.cg-close\{[^}]*width:48px;height:48px/);
 });
 
-test('previous/next navigation wraps in picker order and keeps orientation state untouched', () => {
+test('previous/next navigation wraps within the revealed band set and keeps orientation untouched', () => {
+  // Progressive reveal (2026-12-19): navigation wraps inside the
+  // revealed pictures of the current picture's age band, never into
+  // hidden surprises; with reveal OFF it falls back to picker order.
   const src = readFileSync(new URL('../components/color-twin.tsx', import.meta.url), 'utf8');
-  assert.match(src, /const orderedPages = useMemo/);
+  assert.match(src, /const navList = useMemo/);
+  assert.match(src, /revealedPagesFor\(pages, page\.ageBand, progress\.reveal, settings, completed\)/);
   assert.match(src, /visiblePages\.some\(\(p\) => p\.slug === page\.slug\) \? visiblePages : twinPages/);
-  assert.match(src, /\(idx \+ direction \* step\) % orderedPages\.length/);
+  assert.match(src, /\(idx \+ direction \* step\) % navList\.length/);
   assert.match(src, /const goToAdjacent = \(direction: 1 \| -1\)/);
   const openPageBody = src.slice(src.indexOf('const openPage'), src.indexOf('const goToAdjacent'));
   assert.match(openPageBody, /setDownloadDone\(null\)/);

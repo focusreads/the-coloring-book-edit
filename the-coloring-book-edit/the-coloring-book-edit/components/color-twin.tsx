@@ -3,15 +3,19 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
-  BLANK_FILL, FILL_PATTERNS, GAME_COLORS, STARTER_SVG_BY_SLUG, emptyProgress, nextUnlock,
+  AGE_BANDS, BLANK_FILL, FILL_PATTERNS, GAME_COLORS, STARTER_SVG_BY_SLUG, emptyProgress, emptyReveal, nextUnlock,
   pageUnlocked, sanitizeSvg, starsForFinish, stickerCount, totalStars, unlockedPalettes,
-  type FillPattern, type GalleryItem, type GameCategory, type GamePage, type GameParentLink,
+  type AgeBand, type FillPattern, type GalleryItem, type GameCategory, type GamePage, type GameParentLink,
   type GameSettings, type ProgressState,
 } from '@/lib/coloring-game/game';
 import {
   LETTER_JPG_SIZE, TWIN_VARIANT_NAMES, buildTwinSheetSvg, nextTwinVariant,
   twinEnabledVariants, twinPictureIncluded, twinVariantFills, type TwinOrientation,
 } from '@/lib/coloring-game/color-twin';
+import {
+  bandPages, completeReveal, completedSlugs, isRevealed, migrateReveal,
+  parseRevealState, revealedPagesFor,
+} from '@/lib/coloring-game/reveal';
 import { TrackedAmazonLink } from '@/components/site';
 import { DISCLOSURE } from '@/lib/seed';
 
@@ -47,6 +51,7 @@ function loadProgress(): ProgressState {
       stars: p.stars && typeof p.stars === 'object' ? p.stars : {},
       stickers: p.stickers && typeof p.stickers === 'object' ? p.stickers : {},
       gallery: Array.isArray(p.gallery) ? p.gallery.slice(0, 60) : [],
+      reveal: parseRevealState(p.reveal) ?? emptyReveal(),
     };
   } catch { return emptyProgress(); }
 }
@@ -114,7 +119,11 @@ export default function ColorTwin({ pages, categories, parentLinks, settings, bo
   const [variant, setVariant] = useState(-1);
   const [usedGenerate, setUsedGenerate] = useState(false);
   const [soundOn, setSoundOn] = useState(true);
-  const [cheer, setCheer] = useState<{ stars: number; newSticker: boolean } | null>(null);
+  const [cheer, setCheer] = useState<{ stars: number; newSticker: boolean; unlockedTitle?: string } | null>(null);
+  const [ageBand, setAgeBand] = useState<AgeBand>('6-8');
+  const [progressReady, setProgressReady] = useState(false);
+  const [justUnlocked, setJustUnlocked] = useState<string | null>(null);
+  const [unlockNote, setUnlockNote] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [downloadDone, setDownloadDone] = useState<{ blank: boolean; fileName: string } | null>(null);
@@ -148,7 +157,15 @@ export default function ColorTwin({ pages, categories, parentLinks, settings, bo
     } catch { /* sound is optional */ }
   }, [soundOn]);
 
-  useEffect(() => { setProgress(loadProgress()); }, []);
+  useEffect(() => {
+    const loaded = loadProgress();
+    const migrated = loaded.reveal.counted.length || !Object.keys(loaded.stickers).length
+      ? loaded
+      : { ...loaded, reveal: migrateReveal(loaded) };
+    setProgress(migrated);
+    setAgeBand(migrated.reveal.lastBand);
+    setProgressReady(true);
+  }, []);
   useEffect(() => () => { if (resetTimerRef.current) clearTimeout(resetTimerRef.current); }, []);
 
   const stickers = stickerCount(progress);
@@ -160,24 +177,70 @@ export default function ColorTwin({ pages, categories, parentLinks, settings, bo
     () => [...GAME_COLORS, ...palettes.flatMap((p) => p.colors)],
     [palettes],
   );
-  const visiblePages = useMemo(
-    () => twinPages.filter((p) => category === 'All' || p.categorySlug === category),
-    [twinPages, category],
+  /* Progressive reveal (2026-12-19), shared with Play & Color:
+   * age-first picker, finishing a sheet reveals the next surprise,
+   * Previous/Next stay inside the revealed set. Reveal applies
+   * only after saved progress loads, so the server-rendered page
+   * keeps the full library for search engines. Reveal math runs
+   * over the full picture list (same counts as Play & Color); the
+   * twin picker then shows the revealed pictures that have Color
+   * Twin color ideas. */
+  const revealOn = settings.revealEnabled && progressReady;
+  const completed = useMemo(() => completedSlugs(progress), [progress]);
+  const twinBandList = useMemo(() => bandPages(twinPages, ageBand), [twinPages, ageBand]);
+  const revealedTwinList = useMemo(
+    () => (revealOn
+      ? revealedPagesFor(pages, ageBand, progress.reveal, settings, completed)
+        .filter((p) => twinPages.some((x) => x.slug === p.slug))
+      : twinBandList),
+    [revealOn, pages, ageBand, progress.reveal, settings, completed, twinPages, twinBandList],
   );
+  const hiddenCount = revealOn ? twinBandList.length - revealedTwinList.length : 0;
+  const bandCategories = useMemo(
+    () => categories.filter((c) => revealedTwinList.some((p) => p.categorySlug === c.slug)),
+    [categories, revealedTwinList],
+  );
+  const effectiveCategory = category !== 'All' && bandCategories.some((c) => c.slug === category) ? category : 'All';
+  const visiblePages = useMemo(() => (revealOn
+    ? revealedTwinList.filter((p) => effectiveCategory === 'All' || p.categorySlug === effectiveCategory)
+    : twinPages.filter((p) => category === 'All' || p.categorySlug === category)),
+  [revealOn, revealedTwinList, effectiveCategory, twinPages, category]);
+
+  const chooseBand = (band: AgeBand) => {
+    setAgeBand(band);
+    setCategory('All');
+    setProgress((prev) => {
+      const next = { ...prev, reveal: { ...prev.reveal, lastBand: band } };
+      saveProgress(next);
+      return next;
+    });
+    pop(600);
+  };
   const enabledVariants = useMemo(
     () => (page ? twinEnabledVariants(page.slug, settings) : []),
     [page, settings],
   );
-  const orderedPages = useMemo(() => {
+  /* Previous/Next wrap inside the revealed set of the current
+   * picture's age band (category filter respected when the current
+   * picture is inside it), skipping sticker-locked bonus pictures. */
+  const navList = useMemo(() => {
     if (!page) return visiblePages;
+    if (revealOn) {
+      const bandRevealed = revealedPagesFor(pages, page.ageBand, progress.reveal, settings, completed)
+        .filter((p) => twinPages.some((x) => x.slug === p.slug));
+      const inCategory = effectiveCategory === 'All'
+        ? bandRevealed
+        : bandRevealed.filter((p) => p.categorySlug === effectiveCategory);
+      return inCategory.some((p) => p.slug === page.slug) ? inCategory : bandRevealed;
+    }
     return visiblePages.some((p) => p.slug === page.slug) ? visiblePages : twinPages;
-  }, [page, visiblePages, twinPages]);
+  }, [page, revealOn, pages, progress.reveal, settings, completed, twinPages, effectiveCategory, visiblePages]);
   const adjacentPage = (direction: 1 | -1): GamePage | null => {
-    if (!page || orderedPages.length < 2) return null;
-    const idx = orderedPages.findIndex((p) => p.slug === page.slug);
+    if (!page || navList.length < 2) return null;
+    const idx = navList.findIndex((p) => p.slug === page.slug);
     if (idx < 0) return null;
-    for (let step = 1; step < orderedPages.length; step++) {
-      const candidate = orderedPages[((idx + direction * step) % orderedPages.length + orderedPages.length) % orderedPages.length];
+    for (let step = 1; step < navList.length; step++) {
+      const candidate = navList[((idx + direction * step) % navList.length + navList.length) % navList.length];
       if (pageUnlocked(candidate, stickers)) return candidate;
     }
     return null;
@@ -262,6 +325,10 @@ export default function ColorTwin({ pages, categories, parentLinks, settings, bo
 
   const openPage = (p: GamePage) => {
     if (!pageUnlocked(p, stickers)) return;
+    if (revealOn && !isRevealed(pages, p, progress.reveal, settings, completed)) return;
+    if (justUnlocked === p.slug) setJustUnlocked(null);
+    if (revealOn) setAgeBand(p.ageBand);
+    setUnlockNote(false);
     setPage(p);
     setFills({});
     setHistory([]);
@@ -364,7 +431,7 @@ export default function ColorTwin({ pages, categories, parentLinks, settings, bo
     setDownloading(true);
     try {
       const canvas = await renderSheetCanvas(blank);
-      const blob = canvas ? await new Promise<Blob | null>((res) => canvas.toBlob(res, 'image/jpeg', 0.98)) : null;
+      const blob = canvas ? await new Promise<Blob | null>((res) => canvas.toBlob(res, 'image/jpeg', 1.0)) : null;
       if (!blob) { iosTab?.close(); return; }
       const url = URL.createObjectURL(blob);
       const fileName = `color-twin-${page.slug}-${orientation}${blank ? '-blank' : ''}.jpg`;
@@ -381,6 +448,23 @@ export default function ColorTwin({ pages, categories, parentLinks, settings, bo
       window.setTimeout(() => URL.revokeObjectURL(url), 60000);
       setCheer(null);
       setDownloadDone({ blank, fileName });
+      /* Downloading a sheet that is at least half colored also
+       * counts as finishing it for the reveal (sir's spec: fully
+       * colored OR downloaded after coloring), once per picture. */
+      if (!blank && total > 0 && colored >= Math.ceil(total / 2)) {
+        const completion = completeReveal(pages, progress.reveal, settings, page.slug, completedSlugs(progress));
+        if (completion.counted) {
+          setProgress((prev) => {
+            const next = { ...prev, reveal: completion.reveal };
+            saveProgress(next);
+            return next;
+          });
+          if (completion.unlocked) {
+            setJustUnlocked(completion.unlocked.slug);
+            setUnlockNote(true);
+          }
+        }
+      }
       pop(760);
     } finally {
       setDownloading(false);
@@ -397,15 +481,18 @@ export default function ColorTwin({ pages, categories, parentLinks, settings, bo
       numbersMatched: 0, numbersTotal: 0, ageBand: page.ageBand,
     });
     const newSticker = !progress.stickers[page.slug];
+    const completion = completeReveal(pages, progress.reveal, settings, page.slug, completedSlugs(progress));
     setProgress((prev) => {
       const next: ProgressState = {
+        ...prev,
         stars: { ...prev.stars, [page.slug]: Math.max(prev.stars[page.slug] || 0, earned) },
         stickers: { ...prev.stickers, [page.slug]: true },
-        gallery: prev.gallery,
+        reveal: completion.reveal,
       };
       saveProgress(next);
       return next;
     });
+    if (completion.unlocked) setJustUnlocked(completion.unlocked.slug);
     renderSheetCanvas(false).then((canvas) => {
       if (!canvas) return;
       const thumbCanvas = document.createElement('canvas');
@@ -427,7 +514,7 @@ export default function ColorTwin({ pages, categories, parentLinks, settings, bo
         return next;
       });
     });
-    setCheer({ stars: earned, newSticker });
+    setCheer({ stars: earned, newSticker, unlockedTitle: completion.unlocked?.title });
     pop(880);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [colored, total, page]);
@@ -520,12 +607,30 @@ export default function ColorTwin({ pages, categories, parentLinks, settings, bo
           <span className="cg-chip">🖼 {progress.gallery.length} in My Gallery</span>
           {upcoming && <span className="cg-chip cg-chip-next">{upcoming.stickers - stickers} more sticker{upcoming.stickers - stickers === 1 ? '' : 's'} to unlock {upcoming.label}</span>}
         </div>
+        {revealOn && (
+          <div className="cg-age-picker" role="tablist" aria-label="Choose your age">
+            {AGE_BANDS.map((a) => {
+              const bandTotal = bandPages(twinPages, a.id).length;
+              const bandRevealed = revealedPagesFor(pages, a.id, progress.reveal, settings, completed)
+                .filter((p) => twinPages.some((x) => x.slug === p.slug)).length;
+              return (
+                <button key={a.id} type="button" role="tab" aria-selected={ageBand === a.id}
+                  data-testid={`ct-age-${a.id}`}
+                  className={'cg-age-btn' + (ageBand === a.id ? ' active' : '')}
+                  onClick={() => chooseBand(a.id)}>
+                  {a.label}
+                  <span className="cg-age-btn-sub">{bandRevealed} open{bandTotal - bandRevealed > 0 ? ` · ${bandTotal - bandRevealed} surprises` : ''}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
         <div className="cg-tabs" role="tablist" aria-label="Picture categories">
-          <button type="button" role="tab" aria-selected={category === 'All'}
-            className={'cg-tab' + (category === 'All' ? ' active' : '')} onClick={() => setCategory('All')}>All</button>
-          {categories.map((c) => (
-            <button key={c.slug} type="button" role="tab" aria-selected={category === c.slug}
-              className={'cg-tab' + (category === c.slug ? ' active' : '')} onClick={() => setCategory(c.slug)}>
+          <button type="button" role="tab" aria-selected={(revealOn ? effectiveCategory : category) === 'All'}
+            className={'cg-tab' + ((revealOn ? effectiveCategory : category) === 'All' ? ' active' : '')} onClick={() => setCategory('All')}>All</button>
+          {(revealOn ? bandCategories : categories).map((c) => (
+            <button key={c.slug} type="button" role="tab" aria-selected={(revealOn ? effectiveCategory : category) === c.slug}
+              className={'cg-tab' + ((revealOn ? effectiveCategory : category) === c.slug ? ' active' : '')} onClick={() => setCategory(c.slug)}>
               {c.name}
             </button>
           ))}
@@ -536,7 +641,7 @@ export default function ColorTwin({ pages, categories, parentLinks, settings, bo
               const locked = !pageUnlocked(p, stickers);
               const earned = progress.stars[p.slug] || 0;
               return (
-                <button key={p.slug} type="button" className={'cg-card' + (locked ? ' cg-locked' : '')}
+                <button key={p.slug} type="button" className={'cg-card' + (locked ? ' cg-locked' : '') + (justUnlocked === p.slug ? ' cg-card-new' : '')}
                   onClick={() => openPage(p)} disabled={locked}
                   aria-label={locked ? `${p.title} — earn ${p.unlockStickers} stickers to unlock` : `Open ${p.title} Color Twin sheet`}>
                   <TwinThumb page={p} />
@@ -546,12 +651,18 @@ export default function ColorTwin({ pages, categories, parentLinks, settings, bo
                     {earned ? ` · ${'★'.repeat(earned)}` : ''}
                   </span>
                   {locked && <span className="cg-lock-badge">🔒 Earn {p.unlockStickers} stickers to unlock</span>}
+                  {justUnlocked === p.slug && <span className="cg-new-badge">🎉 New picture!</span>}
                 </button>
               );
             })}
           </div>
         ) : (
           <p className="cg-empty">No Color Twin sheets in this group yet — new pictures are added every week.</p>
+        )}
+        {revealOn && hiddenCount > 0 && (
+          <p className="cg-teaser" data-testid="ct-reveal-teaser" role="status">
+            🎁 {hiddenCount} more surprise{hiddenCount === 1 ? '' : 's'} waiting — finish a sheet to reveal the next one!
+          </p>
         )}
         {parentsArea}
       </div>
@@ -594,6 +705,7 @@ export default function ColorTwin({ pages, categories, parentLinks, settings, bo
               <span className="cg-cheer-sub">
                 {cheer.newSticker ? 'You earned a new sticker! ' : ''}Download your sheet as a JPG to print or keep.
               </span>
+              {cheer.unlockedTitle && <span className="cg-unlock-line" data-testid="ct-unlock-line">🎉 New picture unlocked — tap Next picture to see it!</span>}
               <span className="cg-cheer-actions">
                 <button type="button" className="cg-tool cg-tool-download" onClick={() => downloadJpg(false)} disabled={downloading}>
                   {downloading ? 'Preparing…' : '⬇ Download sheet (JPG)'}
@@ -615,6 +727,7 @@ export default function ColorTwin({ pages, categories, parentLinks, settings, bo
                 : 'Your colored sheet is ready to print or keep.'}{' '}
               Keep coloring this picture, or move to another one.
             </p>
+            {unlockNote && <p className="cg-unlock-line" data-testid="ct-unlock-line">🎉 New picture unlocked — tap Next picture to see it!</p>}
             <div className="ct-nav-pair ct-nav-pair-inline" aria-label="Picture navigation after download">
               <button type="button" className="cg-tool ct-nav-btn" data-testid="ct-download-prev" onClick={() => goToAdjacent(-1)} disabled={!previousPage}
                 aria-label="Previous picture" title={previousPage ? `Previous picture: ${previousPage.title}` : 'Previous picture'}>

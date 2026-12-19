@@ -3,6 +3,7 @@ import {
   AgeBand, DEFAULT_GAME_SETTINGS, GameCategory, GamePage, GameParentLink, GameSettings, GameStatus,
   ParentLinkKind, STARTER_GAME_CATEGORIES, STARTER_GAME_PAGES, STARTER_PARENT_LINKS,
 } from './game';
+import { parseRevealStartCounts } from './reveal';
 
 /**
  * Coloring game data layer (Admin panel build, 2026-12-18).
@@ -73,6 +74,8 @@ export function parseGameSettings(value: unknown): GameSettings {
         .filter(([, val]) => Array.isArray(val))
         .map(([k, val]) => [k, (val as unknown[]).filter((n): n is number => Number.isInteger(n))]))
       : {},
+    revealEnabled: v.revealEnabled !== false,
+    revealStartCounts: parseRevealStartCounts(v.revealStartCounts),
   };
 }
 
