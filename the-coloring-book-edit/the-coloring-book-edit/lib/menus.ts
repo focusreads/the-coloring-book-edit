@@ -44,6 +44,7 @@ export const DEFAULT_MENUS: Record<MenuKey, MenuItem[]> = {
   footerExploreMenu: [
     ['Home', '/'], ['Book Reviews', '/reviews'], ['Book Comparisons', '/comparisons'],
     ['Best Book Collections', '/collections'], ['Blog', '/blog'], ['Play & Color', '/play'],
+    ['Color Twin', '/play/color-twin'],
     ['About Us', '/about'], ['Contact Us', '/contact'],
   ].map(([label, href], i) => ({ id: `explore-${i}`, label, href, builtin: true })),
   footerTrustMenu: [
@@ -104,16 +105,19 @@ export function parseMenu(settings: Record<string, string>, key: MenuKey): MenuI
       }
       return [...list, item];
     };
-    // Color Twin (2026-12-19): stored header menus from before Color
-    // Twin get the built-in item once, right after Play & Color (else
-    // before Blog). Sir can rename/hide/reorder it in Admin.
+    // Color Twin (2026-12-19): stored menus from before Color Twin get
+    // the built-in item once, right after Play & Color (header: else
+    // before Blog; footer Explore: else appended). Sir can rename/hide/
+    // reorder it in Admin like any built-in item.
     const withTwinItem = (list: MenuItem[]): MenuItem[] => {
-      if (key !== 'headerMenu' || list.some((x) => x.href === '/play/color-twin')) return list;
-      const item: MenuItem = { id: 'header-color-twin', label: 'Color Twin', href: '/play/color-twin', builtin: true };
+      if (key === 'footerTrustMenu' || list.some((x) => x.href === '/play/color-twin')) return list;
+      const item: MenuItem = { id: `${key}-color-twin`, label: 'Color Twin', href: '/play/color-twin', builtin: true };
       const playIdx = list.findIndex((x) => x.href === '/play');
       if (playIdx >= 0) return [...list.slice(0, playIdx + 1), item, ...list.slice(playIdx + 1)];
-      const blogIdx = list.findIndex((x) => x.href === '/blog');
-      if (blogIdx >= 0) return [...list.slice(0, blogIdx), item, ...list.slice(blogIdx)];
+      if (key === 'headerMenu') {
+        const blogIdx = list.findIndex((x) => x.href === '/blog');
+        if (blogIdx >= 0) return [...list.slice(0, blogIdx), item, ...list.slice(blogIdx)];
+      }
       return [...list, item];
     };
     // One-menu migration (2026-12-12): a stored header menu from before the

@@ -64,13 +64,18 @@ test('download sets the post-download card and closes the celebration; openPage 
   assert.match(openPageBody, /setDownloadDone\(null\)/);
 });
 
-test('header menu carries a built-in Color Twin item after Play & Color', () => {
+test('header and footer menus carry a built-in Color Twin item after Play & Color', () => {
   const src = readFileSync(new URL('../lib/menus.ts', import.meta.url), 'utf8');
   assert.match(src, /\{ id: 'header-color-twin', label: 'Color Twin', href: '\/play\/color-twin', builtin: true \}/);
   const playIdx = src.indexOf("id: 'header-play'");
   const twinIdx = src.indexOf("id: 'header-color-twin'");
   const blogIdx = src.indexOf("id: 'header-10'");
-  assert.ok(playIdx >= 0 && twinIdx > playIdx && blogIdx > twinIdx, 'Color Twin sits between Play & Color and Blog');
+  assert.ok(playIdx >= 0 && twinIdx > playIdx && blogIdx > twinIdx, 'header Color Twin sits between Play & Color and Blog');
+  assert.match(src, /\['Color Twin', '\/play\/color-twin'\]/);
+  const footerPlayIdx = src.indexOf("['Play & Color', '/play']", src.indexOf('footerExploreMenu'));
+  const footerTwinIdx = src.indexOf("['Color Twin', '/play/color-twin']");
+  assert.ok(footerPlayIdx >= 0 && footerTwinIdx > footerPlayIdx, 'footer Color Twin follows Play & Color');
   assert.match(src, /const withTwinItem/);
+  assert.match(src, /key === 'footerTrustMenu' \|\| list\.some\(\(x\) => x\.href === '\/play\/color-twin'\)/);
   assert.match(src, /withTwinItem\(withPlayItem\(migrated\)\)/);
 });
