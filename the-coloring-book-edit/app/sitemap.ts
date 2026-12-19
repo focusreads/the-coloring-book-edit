@@ -15,7 +15,7 @@ const STATIC_PAGES: { path: string; priority: number }[] = [
   { path: '/blog', priority: 0.8 },
   { path: '/capybara', priority: 0.9 },
   { path: '/play', priority: 0.9 },
-  { path: '/play/color-twin', priority: 0.9 },
+  { path: '/play/color-twin', priority: 0.9 }, // Color Twin sheet game (added 2026-12-19)
   { path: '/reviews', priority: 0.9 },
   { path: '/collections', priority: 0.9 },
   { path: '/comparisons', priority: 0.8 },
