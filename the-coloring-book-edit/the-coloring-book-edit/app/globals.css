@@ -119,7 +119,7 @@ img{max-width:100%;height:auto;display:block}
 .subscribe-compact .subscribe-form label{display:block;font-weight:700;margin:0 0 6px;color:#fff}
 .subscribe-compact .subscribe-privacy{color:#A9A48F}
 .subscribe-thanks .subscribe-privacy{margin-top:12px}
-@media(max-width:640px){.subscribe-row{flex-direction:column}.subscribe-row .btn{width:100%}}
+@media(max-width:640px){.subscribe-row{flex-direction:column}.subscribe-row input{flex:0 0 auto;width:100%;box-sizing:border-box}.subscribe-row .btn{width:100%}}
 footer{background:#1E2F27;color:#CFC9B8;padding:60px 0 30px}
 .footer-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:36px}
 footer h3{color:#fff;margin-bottom:14px;font-size:19px}
