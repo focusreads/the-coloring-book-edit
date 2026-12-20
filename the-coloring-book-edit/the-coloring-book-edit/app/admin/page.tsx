@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import {
   LayoutDashboard, BookOpen, FolderOpen, FileText, SearchCheck, Image as ImageIcon,
   BarChart3, Palette, Users, Settings as SettingsIcon, DatabaseBackup, Mail,
-  Eye, EyeOff, LogOut, PanelLeftClose, PanelLeftOpen, Plus, PenLine, Globe, ShoppingBag, Gamepad2, KeyRound,
+  Eye, EyeOff, LogOut, PanelLeftClose, PanelLeftOpen, Plus, PenLine, Globe, ShoppingBag, Gamepad2, KeyRound, Shirt,
 } from 'lucide-react';
 import { DB } from '@/lib/types';
 import { sha256, useDB, logActivity, reloadRemote, analyticsExcluded, setAnalyticsExcluded } from '@/lib/store';
@@ -16,6 +16,7 @@ import {
   PanelConfig, PanelGroup, defaultPanelConfig, groupPanels, panelDef, panelTitle, parseDashboardPanels,
 } from '@/lib/dashboard-panels';
 import { BooksSection, CategoriesSection, ArticlesSection, CapybaraSection } from '@/components/admin-content';
+import { WildwayAdsSection } from '@/components/admin-wildway';
 import { GameSection } from '@/components/admin-game';
 import { LicenseSection } from '@/components/admin-license';
 import { SubscribersSection } from '@/components/admin-subscribers';
@@ -25,6 +26,7 @@ const SECTIONS = [
   ['dashboard', 'Dashboard', LayoutDashboard], ['books', 'Books Management', BookOpen],
   ['categories', 'Categories', FolderOpen],
   ['articles', 'Articles / Blog', FileText], ['capybara', 'Capybara Collection', ShoppingBag],
+  ['wildway', 'Wildway Ads', Shirt],
   ['game', 'Coloring Game', Gamepad2], ['license', 'Commercial License', KeyRound],
   ['seo', 'SEO Manager', SearchCheck],
   ['media', 'Media Library', ImageIcon], ['analytics', 'Analytics & Reports', BarChart3],
@@ -600,6 +602,7 @@ export default function AdminPage() {
         {section === 'categories' && <CategoriesSection {...props} />}
         {section === 'articles' && <ArticlesSection {...props} />}
         {section === 'capybara' && <CapybaraSection {...props} />}
+        {section === 'wildway' && <WildwayAdsSection {...props} />}
         {section === 'game' && <GameSection {...props} />}
         {section === 'license' && <LicenseSection notify={notify} />}
         {section === 'seo' && <SeoSection {...props} />}

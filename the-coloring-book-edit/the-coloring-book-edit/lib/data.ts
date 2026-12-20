@@ -5,6 +5,7 @@ import {
   AdminUser, AnalyticsEvent, EmailSubscriber, Feedback,
 } from './types';
 import { parseCapybaraProducts } from './capybara-products';
+import { parseWildwayAds, MAX_WILWAY_ADS } from './wildway-ads';
 import { parseDashboardPanels } from './dashboard-panels';
 import { fetchAdminGame, fetchGameContent, gameSliceChanged, syncGameDiff } from './coloring-game/data';
 // Production-stability primitives (2026-12-13): structured failure
@@ -152,8 +153,12 @@ function applySettings(db: DB, rows: Row[]) {
     // key and deletes the legacy ones (owner decision 2026-12-12).
     if (r.key === 'capybaraProducts' || r.key === 'hoodies' || r.key === 'supplies')
       productValues[r.key] = r.value;
+    // Wildway Prints ads (our own shop). Small JSON row (image URLs
+    // only in practice); absent key = owner-approved defaults.
+    if (r.key === 'wildwayAds') productValues.wildwayAds = r.value;
   }
   db.capybaraProducts = parseCapybaraProducts(productValues);
+  db.wildwayAds = parseWildwayAds(productValues);
   const panelsRow = rows.find((r) => r.key === 'dashboardPanels');
   db.dashboardPanels = parseDashboardPanels(panelsRow?.value);
 }
@@ -685,6 +690,13 @@ async function fetchPublicContentUncached(variant: PublicVariant): Promise<{ db:
     // settings already in db, so a settingsBase failure serves seed
     // settings plus any product rows that did arrive.
     if (settings.data?.length) applySettings(db, settings.data);
+    // Wildway ad artwork: inline base64 (if an Admin upload ever
+    // stored one) becomes a CDN-cached proxy URL in HTML, exactly
+    // like capybara artwork; /images/... and Storage URLs pass
+    // through normalized.
+    db.wildwayAds = db.wildwayAds.map((a) => a.imageUrl?.startsWith('data:')
+      ? { ...a, imageUrl: `/api/img/setting/wildwayAds/${encodeURIComponent(a.id)}` }
+      : { ...a, imageUrl: normalizeImgUrl(a.imageUrl || '') });
     // Coloring game (Play & Color, 2026-12-18): light tables, own
     // last-good + bundled starter fallback — a game-table failure
     // (including "SQL not run yet") never degrades the rest of the
@@ -749,7 +761,7 @@ export async function fetchPublicChrome(): Promise<DB> {
     const [cats, settings] = await Promise.all([
       safeSegment('categories', 'chrome', (signal) => sb.from('categories').select(PUBLIC_COLUMNS.categories).order('created_at').abortSignal(signal), [] as Row[]),
       safeSegment('settings', 'chrome', (signal) => sb.from('site_settings').select(PUBLIC_COLUMNS.settings)
-        .eq('is_secret', false).not('key', 'in', '(capybaraProducts,hoodies,supplies,dashboardPanels)').abortSignal(signal), [] as Row[]),
+        .eq('is_secret', false).not('key', 'in', '(capybaraProducts,hoodies,supplies,dashboardPanels,wildwayAds)').abortSignal(signal), [] as Row[]),
     ]);
     // Settings carry the footer social links: if that query failed,
     // stale chrome beats a seed footer with no links.
@@ -882,6 +894,7 @@ export async function fetchAdminDB(): Promise<DB> {
       ? { ...x, imageUrl: `/api/img/setting/${key}/${encodeURIComponent(x.id)}` }
       : { ...x, imageUrl: normalizeImgUrl(x.imageUrl || '') });
   db.capybaraProducts = proxify(db.capybaraProducts, 'capybaraProducts');
+  db.wildwayAds = proxify(db.wildwayAds, 'wildwayAds');
   // Coloring game admin data (2026-12-18): tolerant load — when the
   // game SQL has not been run yet, Admin shows the starter set with
   // an honest "SQL not run" notice instead of failing the panel.
@@ -1131,6 +1144,9 @@ export async function syncDiff(prev: DB, next: DB): Promise<void> {
   const capybaraChanged = JSON.stringify(prev.capybaraProducts) !== JSON.stringify(next.capybaraProducts);
   if (capybaraChanged)
     settingRows.push({ key: 'capybaraProducts', value: (await restoreArtwork('capybaraProducts', next.capybaraProducts)).slice(0, 240) /* 30 per kind x 8 kinds */, is_secret: false });
+  const wildwayChanged = JSON.stringify(prev.wildwayAds) !== JSON.stringify(next.wildwayAds);
+  if (wildwayChanged)
+    settingRows.push({ key: 'wildwayAds', value: (await restoreArtwork('wildwayAds', next.wildwayAds)).slice(0, MAX_WILWAY_ADS), is_secret: false });
   if (settingRows.length) {
     const { error } = await sb.from('site_settings').upsert(settingRows, { onConflict: 'key' });
     if (error) errors.push(`site_settings: ${error.message}`);

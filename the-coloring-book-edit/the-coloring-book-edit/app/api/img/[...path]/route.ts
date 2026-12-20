@@ -20,7 +20,7 @@ export const runtime = 'nodejs';
 
 const SLUG = /^[a-z0-9][a-z0-9-]{0,200}$/;
 const ITEM_ID = /^[A-Za-z0-9_-]{1,80}$/;
-const SETTING_KEYS = ['capybaraProducts', 'hoodies', 'supplies'];
+const SETTING_KEYS = ['capybaraProducts', 'hoodies', 'supplies', 'wildwayAds'];
 // Security audit M-2 (2026-12-18): image/svg+xml is deliberately NOT
 // served from stored values. An SVG can carry script; decoding a
 // DB-stored SVG and serving it from this origin would let an

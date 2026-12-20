@@ -4,6 +4,7 @@ import { fetchPublicContent } from '@/lib/data';
 import { CAPYBARA_OG_IMAGE, DISCLOSURE } from '@/lib/seed';
 import { ArticleCard, Breadcrumbs, CardImage, TrackPage, TrackedAmazonLink } from '@/components/site';
 import { CAPYBARA_KINDS, capybaraKindCta, capybaraKindLabel } from '@/lib/capybara-products';
+import { WildwayAdsSection } from '@/components/wildway-ads';
 
 export const revalidate = 300; // ISR: CDN-cached HTML, refreshed in background (perf fix 2026-12-12)
 export const metadata: Metadata = {
@@ -193,6 +194,20 @@ export default async function CapybaraPage() {
         {/* Empty shelves stay hidden (owner lean-pages rule): when no
             products are loaded yet, show stories only — never an
             empty "being curated" shelf. */}
+
+        {/* Wildway Prints shelf (placement P1, owner-approved sample
+            2026-12-21): our own capybara designs after the Amazon
+            shelves, before Stories. Clearly labeled own shop — never
+            mixed into an Amazon shelf. Hidden when no ads qualify. */}
+        <WildwayAdsSection
+          ads={db.wildwayAds}
+          settings={settings}
+          placement="P1"
+          themes={['capybara']}
+          max={4}
+          heading="From Our Shop: Capybara Tees & Hoodies"
+          intro="Our own capybara designs, printed to order on hoodies and tees. Wildway Prints is our own shop — not an Amazon listing."
+        />
 
         <section className="section capy-section">
           <div className="section-head">

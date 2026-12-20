@@ -1,5 +1,6 @@
 import { DB, Book, Article, Category } from './types';
 import { DEFAULT_GAME_SETTINGS, STARTER_GAME_CATEGORIES, STARTER_GAME_PAGES, STARTER_PARENT_LINKS } from './coloring-game/game';
+import { DEFAULT_WILWAY_ADS } from './wildway-ads';
 
 export const DISCLOSURE = 'As an Amazon Associate I earn from qualifying purchases.';
 
@@ -311,6 +312,8 @@ export function seedDB(): DB {
     categories: JSON.parse(JSON.stringify(categories)),
     articles: JSON.parse(JSON.stringify(articles)),
     affiliateLinks: [], pins: [], capybaraProducts: [], dashboardPanels: [],
+    // Wildway Prints ads: the owner-approved defaults (lib/wildway-ads.ts).
+    wildwayAds: JSON.parse(JSON.stringify(DEFAULT_WILWAY_ADS)),
     // Kids coloring game starter set (bundled last-known-good; the
     // live game tables + Storage files take over after the game SQL
     // and seed run — see lib/coloring-game/data.ts).
@@ -358,6 +361,9 @@ export function seedDB(): DB {
       // in Admin → Settings. ''/'on' = on, 'off' = off; empty
       // country list = BD.
       countryLockEnabled: 'on', countryLockCountries: 'BD',
+      // Wildway Prints ads (our own shop; Admin → Wildway Ads).
+      // Master + per-placement switches; ''/'on' = on, 'off' = off.
+      wildwayAdsEnabled: 'on', wildwayPlacementP1: 'on', wildwayLabel: '',
     },
     appearance: {
       logoText: 'The Coloring Book Edit', faviconUrl: '', heroImage: '', animations: 'on',

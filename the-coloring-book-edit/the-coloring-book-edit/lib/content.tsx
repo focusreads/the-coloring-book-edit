@@ -78,8 +78,12 @@ function renderInline(text: string): ReactNode[] {
     const start = match.index ?? 0;
     if (!isAllowedImageSrc(src) || !isAllowedExternal(href)) continue;
     if (start > last) segments.push({ text: text.slice(last, start) });
+    // Own-store links (wildwayprints.com etc.) are first-party, not
+    // paid placements: sponsored only for Amazon, mirroring the
+    // text-link path below (Wildway Ads build, 2026-12-21).
+    const sponsored = /(^|\.)amazon\.com$/.test(new URL(href).hostname) || new URL(href).hostname === 'amzn.to';
     segments.push({ text: '', node: (
-      <a key={`li-${key++}`} href={href} target="_blank" rel="noopener noreferrer sponsored">
+      <a key={`li-${key++}`} href={href} target="_blank" rel={sponsored ? 'noopener noreferrer sponsored' : 'noopener noreferrer'}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={src} alt={alt} loading="lazy" style={{ maxWidth: '100%', height: 'auto', borderRadius: 12 }} />
       </a>) });
