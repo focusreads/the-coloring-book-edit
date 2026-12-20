@@ -25,6 +25,9 @@ export interface Pin { id: string; title: string; description: string; imageUrl:
 export interface MediaFile { id: string; name: string; folder: string; alt: string; size: number; type: string; dataUrl: string; uploadedAt: string; }
 export interface Subscriber { id: string; email: string; date: string; consent: 'confirmed' | 'pending' | 'unsubscribed'; }
 export interface Feedback { id: string; name: string; email: string; subject: string; message: string; date: string; status: 'new' | 'read' | 'replied'; kind: string; }
+/** Email list subscriber (2026-12-19): rows live in the
+ *  email_subscribers table; Admin reads them under admin RLS. */
+export interface EmailSubscriber { id: string; email: string; source: string; status: 'subscribed' | 'unsubscribed'; date: string; }
 export interface AdminUser { id: string; name: string; email: string; role: 'Super Admin' | 'Editor' | 'Author'; status: 'active' | 'invited' | 'disabled'; }
 export interface AnalyticsEvent { id: string; type: 'pageview' | 'amazon_click'; path: string; label: string; source: string; date: string; visitorId?: string; sessionId?: string; referrerHost?: string; }
 export interface DB {

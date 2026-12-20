@@ -1,5 +1,6 @@
 import type { MetadataRoute } from 'next';
 import { fetchSitemapEntries } from '@/lib/data';
+import { fetchLicenseSettings } from '@/lib/license-settings.server';
 
 // Dynamic sitemap from live database rows (Fix Bundle A, 2026-12-13):
 // a dedicated light query (slug + timestamps only) replaces the old
@@ -42,6 +43,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     }
   };
   for (const p of STATIC_PAGES) put(p.path, newest, p.priority);
+  // Commercial License page (2026-12-19): listed only while the
+  // feature is enabled in Admin.
+  const license = await fetchLicenseSettings();
+  if (license.enabled) put('/license', newest, 0.7);
   for (const e of entries) put(e.path, e.lastModified, e.path.startsWith('/category/') ? 0.9 : 0.8);
   return [...byPath.values()];
 }

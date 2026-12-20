@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { fetchPublicContent } from '@/lib/data';
+import { fetchLicenseSettings } from '@/lib/license-settings.server';
 import { Breadcrumbs, TrackPage } from '@/components/site';
 import ColorTwin from '@/components/color-twin';
 import { DEFAULT_GAME_SETTINGS, publicGameView } from '@/lib/coloring-game/game';
@@ -59,7 +60,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function ColorTwinPage() {
-  const data = await gameData();
+  const [data, license] = await Promise.all([gameData(), fetchLicenseSettings()]);
   const settings = data?.settings || DEFAULT_GAME_SETTINGS;
   const pages = data?.pages || [];
   const categories = data?.categories || [];
@@ -87,7 +88,7 @@ export default async function ColorTwinPage() {
             <p>Color Twin is taking a short break while we add fresh pictures. Please come back soon — and meanwhile, play <Link href="/play">Play &amp; Color</Link> or explore our <Link href="/category/kids-coloring-books">kids coloring books</Link>.</p>
           </div>
         ) : pages.length ? (
-          <ColorTwin pages={pages} categories={categories} parentLinks={parentLinks} settings={settings} bookTitles={bookTitles} />
+          <ColorTwin pages={pages} categories={categories} parentLinks={parentLinks} settings={settings} bookTitles={bookTitles} licenseEnabled={license.enabled} />
         ) : (
           <div className="narrow" style={{ textAlign: 'center', padding: '32px 0' }}>
             <h2>New pictures coming soon</h2>

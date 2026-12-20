@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { DEFAULT_OG_IMAGE, DISCLOSURE, seedDB } from '@/lib/seed';
 import { fetchArticleBySlug, fetchArticleContent, fetchPublicContent, segmentDegraded } from '@/lib/data';
+import { fetchLicenseSettings } from '@/lib/license-settings.server';
 import { articleSeo, siteBase } from '@/lib/seo';
 
 export const revalidate = 300; // ISR: CDN-cached HTML, refreshed in background (perf fix 2026-12-12)
@@ -15,6 +16,8 @@ import { articleNeighbors, formatDisplayDate, publishedGuides, relatedArticles }
 import { renderContent, parseFaq } from '@/lib/content';
 import { displayArticleCategory } from '@/lib/article-category';
 import { AdSenseArticleAds } from '@/components/adsense';
+import { LicenseCta } from '@/components/license-code';
+import { SubscribeForm } from '@/components/subscribe-form';
 
 /* Relevant category shelves for internal linking, per guide. */
 const RELATED_CATEGORIES: Record<string, [string, string][]> = {
@@ -92,9 +95,10 @@ export default async function ArticlePage({ params }: { params: { slug: string }
   // settings and related-article data come from the last-good
   // public content when available and degrade to seed defaults —
   // never blocking the article itself.
-  const [direct, pub] = await Promise.all([
+  const [direct, pub, license] = await Promise.all([
     fetchArticleBySlug(params.slug),
     fetchPublicContent().catch(() => null),
+    fetchLicenseSettings(),
   ]);
   const articles = pub?.articles ?? (direct.article ? [direct.article] : []);
   const books = pub?.books ?? [];
@@ -174,6 +178,13 @@ export default async function ArticlePage({ params }: { params: { slug: string }
             </div>
           )}
           <div className="prose">{renderContent(a.content)}</div>
+          {/* Commercial License offer on printable coloring-pages
+              articles (2026-12-19): readers printing pages for
+              products they sell are exactly the license audience. */}
+          {license.enabled && a.slug.includes('coloring-pages') && (
+            <LicenseCta testId="article-license-cta"
+              text="Selling coloring books, worksheet packs or classroom materials? Our Commercial License lets you use these designs in products you sell — one payment, no expiry, watermark-free downloads." />
+          )}
           {/* Capybara product articles carry no direct Amazon link in the
               body (QA 2026-12-14); give readers one clear path to the
               featured find's shelf, where its Amazon button lives. */}
@@ -198,6 +209,10 @@ export default async function ArticlePage({ params }: { params: { slug: string }
               <Link href={`/books/${secretGarden.slug}`}>{secretGarden.title}</Link> by {secretGarden.author}</>}.
           </p>
           <ShareRow title={a.title} pinTitle={a.pinTitle} pinDescription={a.pinDescription} pinImage={a.pinImage} />
+          {/* Email list (2026-12-19): free printable pack in exchange
+              for a weekly-email signup. The printable hub reports its
+              own source so Admin can see where subscribers came from. */}
+          <SubscribeForm source={a.slug === 'free-printable-coloring-pages' ? 'printable-hub' : 'article'} />
           {(previousArticle || nextArticle) && (
             <nav className={`article-nav${previousArticle && nextArticle ? '' : ' single'}`} aria-label="More blog articles">
               {previousArticle ? (

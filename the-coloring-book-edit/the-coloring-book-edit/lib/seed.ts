@@ -341,14 +341,23 @@ export function seedDB(): DB {
       // Editable in Admin → Settings; clear name or URL to hide it.
       moreWebsiteName: 'Team IT Center', moreWebsiteUrl: 'https://teamitcenter.com',
       moreWebsiteDescription: 'Our training center for computer, design & digital skills.',
-      moreWebsite2Name: 'T-Shirts', moreWebsite2Url: 'https://wildwayprints.com/',
+      moreWebsite2Name: 'Wildway Prints', moreWebsite2Url: 'https://wildwayprints.com/',
       moreWebsite2Description: 'Our T-shirt shop — floral and cozy tees on WildWay Prints.',
+      moreWebsite3Name: 'FindFreelancer', moreWebsite3Url: 'https://findfreelancer.vercel.app',
+      moreWebsite3Description: 'Our guide to hiring trusted freelancers — compare services, costs and reviews.',
       gaId: '', searchConsole: '',
       // AdSense preparation only: empty until the owner is approved and
       // pastes his real Publisher ID in Admin → Settings. Nothing loads
       // and no ad boxes show while this is empty/invalid.
       adsensePublisherId: '', adsenseSlotId: '',
       maintenanceMessage: 'We are tidying the shelves. Please come back soon.',
+      // Country Lock (owner request 2026-12-20): visitors from the
+      // listed countries see a polite 403 page instead of the site
+      // (market is the USA; no fake BD visitors/clicks). The owner
+      // keeps full access via Admin login + bypass cookie. Editable
+      // in Admin → Settings. ''/'on' = on, 'off' = off; empty
+      // country list = BD.
+      countryLockEnabled: 'on', countryLockCountries: 'BD',
     },
     appearance: {
       logoText: 'The Coloring Book Edit', faviconUrl: '', heroImage: '', animations: 'on',

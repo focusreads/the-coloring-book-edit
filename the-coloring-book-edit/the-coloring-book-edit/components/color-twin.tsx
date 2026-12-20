@@ -17,6 +17,8 @@ import {
   parseRevealState, revealedPagesFor,
 } from '@/lib/coloring-game/reveal';
 import { TrackedAmazonLink } from '@/components/site';
+import { LicenseCta } from '@/components/license-code';
+import { authorizeDownload, drawWatermarkStrip } from '@/lib/license/watermark';
 import { DISCLOSURE } from '@/lib/seed';
 
 /**
@@ -38,6 +40,8 @@ export interface TwinProps {
   parentLinks: GameParentLink[];
   settings: GameSettings;
   bookTitles: Record<string, string>;
+  /** Commercial License feature on/off (parent-shelf offer). */
+  licenseEnabled?: boolean;
 }
 
 const PROGRESS_KEY = 'tcbe-game-progress-v1';
@@ -103,7 +107,7 @@ const renderFill = (v: string): string => {
   return `url(#ct-pat-${pid}-${hex.replace('#', '')})`;
 };
 
-export default function ColorTwin({ pages, categories, parentLinks, settings, bookTitles }: TwinProps) {
+export default function ColorTwin({ pages, categories, parentLinks, settings, bookTitles, licenseEnabled = false }: TwinProps) {
   const twinPages = useMemo(
     () => pages.filter((p) => twinPictureIncluded(p.slug, settings)),
     [pages, settings],
@@ -133,6 +137,17 @@ export default function ColorTwin({ pages, categories, parentLinks, settings, bo
   const [gateAnswer, setGateAnswer] = useState('');
   const [gateMsg, setGateMsg] = useState('');
   const [parentsOpen, setParentsOpen] = useState(false);
+  // Commercial License offer in the parent shelf: seeded from the
+  // server prop, refreshed once from the public settings endpoint.
+  const [licenseOn, setLicenseOn] = useState(licenseEnabled);
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/license/settings')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => { if (!cancelled && data) setLicenseOn(Boolean(data.enabled)); })
+      .catch(() => { /* keep the server-seeded value */ });
+    return () => { cancelled = true; };
+  }, []);
   const rightRef = useRef<SVGSVGElement | null>(null);
   const paintingRef = useRef(false);
   const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -431,6 +446,17 @@ export default function ColorTwin({ pages, categories, parentLinks, settings, bo
     setDownloading(true);
     try {
       const canvas = await renderSheetCanvas(blank);
+      /* Free sheets (colored and blank) carry the personal-use
+       * strip while the commercial license is on; licensed devices
+       * (stored code) download clean. The strip sits on the sheet's
+       * bottom margin, so the JPG stays print-ready at q1.0. */
+      if (canvas) {
+        const auth = await authorizeDownload(blank ? 'sheet-blank' : 'sheet-colored');
+        if (auth.watermark) {
+          const ctx = canvas.getContext('2d');
+          if (ctx) drawWatermarkStrip(ctx, canvas.width, canvas.height);
+        }
+      }
       const blob = canvas ? await new Promise<Blob | null>((res) => canvas.toBlob(res, 'image/jpeg', 1.0)) : null;
       if (!blob) { iosTab?.close(); return; }
       const url = URL.createObjectURL(blob);
@@ -588,6 +614,10 @@ export default function ColorTwin({ pages, categories, parentLinks, settings, bo
                 ))}
               </div>
             </>
+          )}
+          {licenseOn && (
+            <LicenseCta testId="parent-license-cta"
+              text="Use these designs in products you sell — coloring books, worksheets, classroom packs and more. One payment, no expiry, and licensed downloads carry no watermark." />
           )}
           <p className="cg-shelf-note">
             This game collects no personal information from children: no accounts, no chat, no ads in the play area.

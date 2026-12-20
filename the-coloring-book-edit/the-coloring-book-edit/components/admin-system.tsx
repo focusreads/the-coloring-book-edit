@@ -6,7 +6,8 @@ import { DB, AdminUser, MediaFile, uid } from '@/lib/types';
 import { seedDB } from '@/lib/seed';
 import { logActivity } from '@/lib/store';
 import { compressImageFile } from '@/lib/image';
-import { supabaseConfigured } from '@/lib/supabase';
+import { getSupabase, supabaseConfigured } from '@/lib/supabase';
+import { parseCountryLockSettings, validateCountryListInput } from '@/lib/country-lock/core';
 import { isValidAdsensePublisherId, isValidAdsenseSlotId } from '@/lib/adsense';
 import { EntityForm, SearchBar, badge, download, useConfirm } from './admin-ui';
 import { DEFAULT_MENUS, parseMenu, type MenuItem, type MenuKey } from '@/lib/menus';
@@ -454,8 +455,57 @@ export function UsersSection({ db, update, notify }: SectionProps) {
   );
 }
 
+/* Country Lock status (2026-12-20): shows the live lock state and
+ * whether THIS browser currently holds the owner's bypass cookie,
+ * so the owner can confirm his full access at a glance. The lock
+ * itself is edited in the two Country Lock fields above. */
+function CountryLockStatusPanel({ db, notify }: SectionProps) {
+  const lock = parseCountryLockSettings(db.settings);
+  const [status, setStatus] = useState<{ configured: boolean; bypassActive: boolean; expiresAt: string | null } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const load = async () => {
+    try {
+      const res = await fetch('/api/country-lock/bypass');
+      if (res.ok) setStatus(await res.json());
+    } catch { /* status stays unknown; panel says so */ }
+  };
+  useEffect(() => { void load(); }, []);
+  const refreshAccess = async () => {
+    setBusy(true);
+    try {
+      let token: string | undefined;
+      if (supabaseConfigured) {
+        const { data } = await getSupabase()?.auth.getSession() ?? { data: { session: null } };
+        token = data.session?.access_token;
+      }
+      const res = await fetch('/api/country-lock/bypass', {
+        method: 'POST',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (res.ok) notify('Owner access refreshed on this browser. Customer pages will open from Bangladesh for 30 days.');
+      else notify('Owner access could not be refreshed. Check the server secret note below, then try again.');
+      await load();
+    } finally { setBusy(false); }
+  };
+  const fmt = (iso: string | null) => iso
+    ? new Date(iso).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka' }) + ' (Asia/Dhaka)' : '—';
+  return (
+    <div className="a-panel">
+      <h2>Country Lock Status</h2>
+      <p className="hint">Visitors from blocked countries see a polite “Not available in your region” page instead of the website. The Admin panel always stays reachable, and after you sign in here this browser can also open customer pages from Bangladesh. Turn the lock off above at any time to open the site to everyone again.</p>
+      <p style={{ margin: '9px 0' }}>{lock.enabled ? '🔒' : '🔓'} Lock: <strong>{lock.enabled ? 'ON' : 'OFF'}</strong>{lock.enabled ? ` — blocked countries: ${lock.countries.join(', ')}` : ''}</p>
+      <p style={{ margin: '9px 0' }}>{status?.bypassActive ? '✅' : '⚠️'} Owner access on this browser: <strong>{status === null ? 'checking…' : status.bypassActive ? `Active until ${fmt(status.expiresAt)}` : 'Not active'}</strong></p>
+      <p style={{ margin: '9px 0' }}>{status?.configured ? '✅' : '⚠️'} Server secret: <strong>{status === null ? 'checking…' : status.configured ? 'Configured' : 'Missing — set COUNTRY_LOCK_SECRET in Vercel env vars (long random value), then redeploy'}</strong></p>
+      <div className="a-row" style={{ marginTop: 12 }}>
+        <button className="a-btn" onClick={refreshAccess} disabled={busy}>{busy ? 'Refreshing…' : 'Refresh Owner Access on This Browser'}</button>
+      </div>
+    </div>
+  );
+}
+
 export function SettingsSection(props: SectionProps) {
   return (
+    <>
     <SettingsForm {...props} storeKey="settings" title="Settings"
       hint="General, affiliate, social, email and integration settings. Google Analytics and Search Console are managed in SEO Manager. Header/footer menus are managed in Website Appearance. Sensitive values (API keys, SMTP passwords) belong in server environment variables — see .env.example — never in this form or frontend code."
       fields={[
@@ -487,9 +537,14 @@ export function SettingsSection(props: SectionProps) {
         { key: 'moreWebsite2Name', label: 'Footer “Our More Websites” #2 — Website Name (clear to hide)' },
         { key: 'moreWebsite2Url', label: 'Footer “Our More Websites” #2 — Website URL', type: 'url', placeholder: 'https://wildwayprints.com/' },
         { key: 'moreWebsite2Description', label: 'Footer “Our More Websites” #2 — Short Description' },
+        { key: 'moreWebsite3Name', label: 'Footer “Our More Websites” #3 — Website Name (clear to hide)' },
+        { key: 'moreWebsite3Url', label: 'Footer “Our More Websites” #3 — Website URL', type: 'url', placeholder: 'https://findfreelancer.vercel.app' },
+        { key: 'moreWebsite3Description', label: 'Footer “Our More Websites” #3 — Short Description' },
         { key: 'adminEmail', label: 'Admin Email', type: 'email' },
         { key: 'adsensePublisherId', label: 'Google AdSense Publisher ID (leave empty until approved; ads show on blog articles only)', placeholder: 'ca-pub-0000000000000000' },
         { key: 'adsenseSlotId', label: 'Google AdSense Article Ad Slot ID (optional, numbers only)', placeholder: '1234567890' },
+        { key: 'countryLockEnabled', label: 'Country Lock — Block Listed Countries from the Website (on = block, off = open to everyone)', placeholder: 'on' },
+        { key: 'countryLockCountries', label: 'Country Lock — Blocked Countries (2-letter codes, comma separated; empty = BD)', placeholder: 'BD' },
       ]}
       validate={(v) => {
         const pub = String(v.adsensePublisherId || '').trim();
@@ -510,7 +565,14 @@ export function SettingsSection(props: SectionProps) {
         const svcHidden = String(v.homeServicesHiddenCards || '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
         const svcBad = svcHidden.find((k) => !svcKeys.includes(k));
         if (svcBad) return `Unknown services card “${svcBad}”. Use only: ${svcKeys.join(', ')}.`;
+        const lockEnabled = String(v.countryLockEnabled || '').trim().toLowerCase();
+        if (lockEnabled && lockEnabled !== 'on' && lockEnabled !== 'off')
+          return 'Country Lock must be on, off, or left empty (empty = on).';
+        const lockCountriesErr = validateCountryListInput(String(v.countryLockCountries || ''));
+        if (lockCountriesErr) return lockCountriesErr;
       }} />
+    <CountryLockStatusPanel {...props} />
+    </>
   );
 }
 

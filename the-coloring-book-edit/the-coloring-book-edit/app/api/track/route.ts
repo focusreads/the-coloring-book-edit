@@ -3,7 +3,9 @@ import { getSupabase } from '@/lib/supabase';
 
 /**
  * Analytics event intake (click-tracking reliability fix, 2026-12-14;
- * abuse hardening, 2026-12-18 — security audit M-1).
+ * abuse hardening, 2026-12-18 — security audit M-1; failure
+ * visibility, 2026-12-19 — RPC errors now log + 500 instead of a
+ * silent 204, after a broken SQL regex stopped recording unseen).
  *
  * Why this exists: click events used to be sent from the browser
  * straight to the Supabase RPC with a fire-and-forget fetch. Clicks
@@ -135,8 +137,14 @@ export async function POST(req: Request) {
       for (const [k, t] of recentEvents) { if (now - t >= 5000) recentEvents.delete(k); if (recentEvents.size <= 4000) break; }
     }
     const sb = getSupabase();
-    if (!sb) return new Response(null, { status: 204 });
-    await sb.rpc('insert_event', {
+    if (!sb) {
+      // Failure visibility (2026-12-19): a missing client used to
+      // drop events silently. Log + 500 so it shows in Vercel logs;
+      // the beacon ignores the status, so pages are unaffected.
+      console.error('[track] Supabase client unavailable (env missing); event dropped');
+      return new Response(null, { status: 500 });
+    }
+    const { error } = await sb.rpc('insert_event', {
       p_type: body.type,
       p_label: label,
       p_path: path,
@@ -144,6 +152,16 @@ export async function POST(req: Request) {
       p_session: session,
       p_ref_host: refHost,
     });
-  } catch { /* analytics must never break the page */ }
+    if (error) {
+      // Failure visibility (2026-12-19): the RPC error used to be
+      // swallowed, hiding a broken insert_event regex that stopped
+      // all recording from 2026-12-18. Surface it in logs + status.
+      console.error('[track] insert_event failed:', error.code, error.message);
+      return new Response(null, { status: 500 });
+    }
+  } catch (err) {
+    console.error('[track] unexpected error:', err);
+    return new Response(null, { status: 500 });
+  }
   return new Response(null, { status: 204 });
 }

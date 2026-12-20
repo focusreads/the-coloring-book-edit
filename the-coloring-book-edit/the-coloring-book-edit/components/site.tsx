@@ -10,6 +10,7 @@ import { track, useDB } from '@/lib/store';
 import { visibleMenu } from '@/lib/menus';
 import { displayArticleCategory } from '@/lib/article-category';
 import { formatDisplayDate } from '@/lib/blog';
+import { SubscribeForm } from '@/components/subscribe-form';
 
 export const MOTIFS: Record<string, string> = {
   'adult-coloring-books': '🌿', 'floral-coloring-books': '🌸',
@@ -89,16 +90,37 @@ export function Header() {
   );
 }
 
-export function Footer() {
+export function Footer({ licenseEnabled = false }: { licenseEnabled?: boolean }) {
   const [db] = useDB();
+  // Commercial License link (2026-12-19): seeded from the server
+  // layout prop, then re-checked against the public settings
+  // endpoint so toggling the feature in Admin shows up at once.
+  const [licenseOn, setLicenseOn] = useState(licenseEnabled);
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/license/settings')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => { if (!cancelled && data) setLicenseOn(Boolean(data.enabled)); })
+      .catch(() => { /* keep the server-seeded value */ });
+    return () => { cancelled = true; };
+  }, []);
   const moreName = db.settings.moreWebsiteName ?? 'Team IT Center';
   const moreUrl = db.settings.moreWebsiteUrl ?? 'https://teamitcenter.com';
   const moreDesc = db.settings.moreWebsiteDescription ?? 'Our training center for computer, design & digital skills.';
   // Sir 2026-12-13: the T-Shirts option moved from the header into this
   // footer block, below Team IT Center (admin-editable, clear URL to hide).
-  const more2Name = db.settings.moreWebsite2Name ?? 'T-Shirts';
+  // Sir 2026-12-20: the shop's footer label is "Wildway Prints", not
+  // the legacy "T-Shirts" still stored in older settings rows — map
+  // that one legacy value so the rename shows without a DB edit.
+  const more2NameRaw = db.settings.moreWebsite2Name ?? 'Wildway Prints';
+  const more2Name = more2NameRaw === 'T-Shirts' ? 'Wildway Prints' : more2NameRaw;
   const more2Url = db.settings.moreWebsite2Url ?? 'https://wildwayprints.com/';
   const more2Desc = db.settings.moreWebsite2Description ?? 'Our T-shirt shop — floral and cozy tees on WildWay Prints.';
+  // Sir 2026-12-19: FindFreelancer joins the footer "Our More Websites"
+  // block as entry #3 (admin-editable, clear URL to hide).
+  const more3Name = db.settings.moreWebsite3Name ?? 'FindFreelancer';
+  const more3Url = db.settings.moreWebsite3Url ?? 'https://findfreelancer.vercel.app';
+  const more3Desc = db.settings.moreWebsite3Description ?? 'Our guide to hiring trusted freelancers — compare services, costs and reviews.';
   return (
     <footer>
       <div className="wrap">
@@ -115,6 +137,7 @@ export function Footer() {
             {visibleMenu(db.settings, 'footerExploreMenu').map((item) => (
               <Link key={item.id} href={item.href}>{item.label}</Link>
             ))}
+            {licenseOn && <Link href="/license" data-testid="footer-license-link">Commercial License</Link>}
           </div>
           <div>
             <h3>Coloring Book Categories</h3>
@@ -136,7 +159,10 @@ export function Footer() {
             <a href={safeExternalUrl(db.settings.instagramUrl || 'https://www.instagram.com/capy_barawow/')} target="_blank" rel="noopener noreferrer">Instagram</a>
             {db.settings.facebookUrl && <a href={safeExternalUrl(db.settings.facebookUrl)} target="_blank" rel="noopener noreferrer">Facebook</a>}
           </div>
-          {((moreName && moreUrl) || (more2Name && more2Url)) && (
+          {/* Email list (2026-12-19): compact signup in the footer so
+              every page offers the free printable pack. */}
+          <SubscribeForm source="footer" variant="compact" />
+          {((moreName && moreUrl) || (more2Name && more2Url) || (more3Name && more3Url)) && (
             <div>
               <h3>Our More Websites</h3>
               {moreName && moreUrl && (<>
@@ -146,6 +172,10 @@ export function Footer() {
               {more2Name && more2Url && (<>
                 <a href={safeExternalUrl(more2Url)} target="_blank" rel="noopener noreferrer">{more2Name}</a>
                 {more2Desc && <p>{more2Desc}</p>}
+              </>)}
+              {more3Name && more3Url && (<>
+                <a href={safeExternalUrl(more3Url)} target="_blank" rel="noopener noreferrer">{more3Name}</a>
+                {more3Desc && <p>{more3Desc}</p>}
               </>)}
             </div>
           )}
@@ -289,8 +319,8 @@ export function ShareRow({ title, pinTitle, pinDescription, pinImage }: { title:
   const share = async (kind: string) => {
     const url = window.location.href;
     if (kind === 'pinterest') {
-      const media = pinImage ? `&media=${encodeURIComponent(new URL(pinImage, url).href)}` : '';
-      const u = `https://www.pinterest.com/pin/create/button/?url=${encodeURIComponent(url)}${media}&description=${encodeURIComponent(pinDescription || title)}`;
+      const media = pinImage ? (/^https?:\/\//i.test(pinImage) ? pinImage : `${window.location.origin}${pinImage}`) : '';
+      const u = `https://www.pinterest.com/pin/create/button/?url=${encodeURIComponent(url)}&description=${encodeURIComponent(pinDescription || title)}${media ? `&media=${encodeURIComponent(media)}` : ''}`;
       window.open(u, '_blank', 'noopener,noreferrer,width=750,height=700');
       return;
     }

@@ -2,7 +2,7 @@ import { getSupabase, supabaseConfigured } from './supabase';
 import { seedDB, articles as seedArticles } from './seed';
 import {
   DB, Book, Article, Category, MediaFile,
-  AdminUser, AnalyticsEvent, Feedback,
+  AdminUser, AnalyticsEvent, EmailSubscriber, Feedback,
 } from './types';
 import { parseCapybaraProducts } from './capybara-products';
 import { parseDashboardPanels } from './dashboard-panels';
@@ -1207,4 +1207,31 @@ export async function setFeedbackStatus(id: string, status: Feedback['status']):
   return !error;
 }
 
+// Email list (2026-12-19): subscribers join through POST
+// /api/subscribe -> subscribe_email RPC; the table itself is
+// closed to anon reads, so this admin read runs under the
+// signed-in admin's RLS policy (same pattern as fetchFeedback).
+export async function fetchSubscribers(): Promise<{ ok: boolean; rows: EmailSubscriber[] }> {
+  const sb = getSupabase(); if (!sb) return { ok: false, rows: [] };
+  const { data, error } = await sb.from('email_subscribers')
+    .select('id,email,source,status,created_at')
+    .order('created_at', { ascending: false }).limit(1000);
+  if (error || !data) return { ok: false, rows: [] };
+  return {
+    ok: true,
+    rows: (data as Record<string, unknown>[]).map((r) => ({
+      id: String(r.id), email: s(r.email), source: s(r.source) || 'site',
+      status: (r.status === 'unsubscribed' ? 'unsubscribed' : 'subscribed') as EmailSubscriber['status'],
+      date: s(r.created_at).slice(0, 10),
+    })),
+  };
+}
+
 export { supabaseConfigured };
+
+/* Commercial License public settings live in
+ * lib/license-settings.server.ts (2026-12-19): the license backend
+ * is server-only (node:crypto), and this module is shared with
+ * client components, so the helper must not be imported from here.
+ * Server components import fetchLicenseSettings from that file;
+ * browser code uses GET /api/license/settings. */

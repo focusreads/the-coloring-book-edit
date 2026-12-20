@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import {
   LayoutDashboard, BookOpen, FolderOpen, FileText, SearchCheck, Image as ImageIcon,
   BarChart3, Palette, Users, Settings as SettingsIcon, DatabaseBackup, Mail,
-  Eye, EyeOff, LogOut, PanelLeftClose, PanelLeftOpen, Plus, PenLine, Globe, ShoppingBag, Gamepad2,
+  Eye, EyeOff, LogOut, PanelLeftClose, PanelLeftOpen, Plus, PenLine, Globe, ShoppingBag, Gamepad2, KeyRound,
 } from 'lucide-react';
 import { DB } from '@/lib/types';
 import { sha256, useDB, logActivity, reloadRemote, analyticsExcluded, setAnalyticsExcluded } from '@/lib/store';
@@ -17,23 +17,43 @@ import {
 } from '@/lib/dashboard-panels';
 import { BooksSection, CategoriesSection, ArticlesSection, CapybaraSection } from '@/components/admin-content';
 import { GameSection } from '@/components/admin-game';
+import { LicenseSection } from '@/components/admin-license';
+import { SubscribersSection } from '@/components/admin-subscribers';
 import { SeoSection, MediaSection, AppearanceSection, UsersSection, SettingsSection, BackupSection, FeedbackSection } from '@/components/admin-system';
 
 const SECTIONS = [
   ['dashboard', 'Dashboard', LayoutDashboard], ['books', 'Books Management', BookOpen],
   ['categories', 'Categories', FolderOpen],
   ['articles', 'Articles / Blog', FileText], ['capybara', 'Capybara Collection', ShoppingBag],
-  ['game', 'Coloring Game', Gamepad2],
+  ['game', 'Coloring Game', Gamepad2], ['license', 'Commercial License', KeyRound],
   ['seo', 'SEO Manager', SearchCheck],
   ['media', 'Media Library', ImageIcon], ['analytics', 'Analytics & Reports', BarChart3],
   ['appearance', 'Website Appearance', Palette], ['users', 'User Management', Users],
-  ['settings', 'Settings', SettingsIcon], ['feedback', 'Contact Messages', Mail], ['backup', 'Backup & Maintenance', DatabaseBackup],
+  ['settings', 'Settings', SettingsIcon], ['feedback', 'Contact Messages', Mail],
+  ['subscribers', 'Email Subscribers', Mail], ['backup', 'Backup & Maintenance', DatabaseBackup],
 ] as const;
 type SectionId = typeof SECTIONS[number][0];
 
 /* Improvement 11 — analytics come from the analytics_summary RPC via
  * lib/analytics.ts (single source of truth, Asia/Dhaka reporting days).
  * Failed/timed-out queries render an error state with Retry — never zeros. */
+/* Country Lock owner bypass (2026-12-20): after a verified Admin
+ * login, ask the server to set the signed bypass cookie so this
+ * browser can also open customer pages from Bangladesh. Best
+ * effort only — /admin stays reachable regardless, and the lock
+ * can always be turned off in Admin → Settings. */
+async function syncOwnerBypass(accessToken?: string | null) {
+  try {
+    await fetch('/api/country-lock/bypass', {
+      method: 'POST',
+      headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+    });
+  } catch { /* bypass refresh must never break Admin */ }
+}
+async function clearOwnerBypass() {
+  try { await fetch('/api/country-lock/bypass', { method: 'DELETE' }); } catch { /* ignore */ }
+}
+
 function existingLabels(db: DB) {
   return {
     books: new Set(db.books.map((b) => b.title)),
@@ -423,6 +443,7 @@ function AuthGate({ onLogin }: { onLogin: (email: string) => void }) {
         if (err) { setError(err.message); return; }
         if (data.user && await verifyProfile(data.user.id, email.toLowerCase())) {
           setAnalyticsExcluded(true); reloadRemote(); onLogin(email.toLowerCase());
+          void syncOwnerBypass(data.session?.access_token);
         }
       } finally { setBusy(false); }
       return;
@@ -436,9 +457,11 @@ function AuthGate({ onLogin }: { onLogin: (email: string) => void }) {
       localStorage.setItem('tcbe-admin', JSON.stringify({ email: email.toLowerCase(), hash, role: 'Super Admin' }));
       sessionStorage.setItem('tcbe-session', email.toLowerCase());
       setAnalyticsExcluded(true); onLogin(email.toLowerCase());
+      void syncOwnerBypass(null);
     } else if (saved.email === email.toLowerCase() && saved.hash === hash) {
       sessionStorage.setItem('tcbe-session', saved.email);
       setAnalyticsExcluded(true); onLogin(saved.email);
+      void syncOwnerBypass(null);
     } else setError('Email or password is incorrect.');
   };
 
@@ -495,9 +518,13 @@ export default function AdminPage() {
   useEffect(() => {
     if (supabaseConfigured) {
       const sb = getSupabase();
-      sb?.auth.getSession().then(({ data }) => { setUser(data.session?.user.email || null); setReady(true); });
-      const { data: sub } = sb?.auth.onAuthStateChange((_e, session) => {
+      sb?.auth.getSession().then(({ data }) => {
+        setUser(data.session?.user.email || null); setReady(true);
+        if (data.session) void syncOwnerBypass(data.session.access_token);
+      });
+      const { data: sub } = sb?.auth.onAuthStateChange((event, session) => {
         setUser(session?.user.email || null); reloadRemote();
+        if (session && (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED')) void syncOwnerBypass(session.access_token);
       }) || { data: { subscription: { unsubscribe: () => {} } } };
       return () => sub.subscription.unsubscribe();
     }
@@ -547,6 +574,7 @@ export default function AdminPage() {
           {collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
         </button>
         <button className="a-collapse" onClick={async () => {
+          await clearOwnerBypass();
           if (supabaseConfigured) { await getSupabase()?.auth.signOut(); reloadRemote(); }
           sessionStorage.removeItem('tcbe-session'); setUser(null);
         }}>
@@ -573,6 +601,7 @@ export default function AdminPage() {
         {section === 'articles' && <ArticlesSection {...props} />}
         {section === 'capybara' && <CapybaraSection {...props} />}
         {section === 'game' && <GameSection {...props} />}
+        {section === 'license' && <LicenseSection notify={notify} />}
         {section === 'seo' && <SeoSection {...props} />}
         {section === 'media' && <MediaSection {...props} />}
         {section === 'analytics' && <Analytics db={db} update={update} notify={notify} />}
@@ -580,6 +609,7 @@ export default function AdminPage() {
         {section === 'users' && <UsersSection {...props} />}
         {section === 'settings' && <SettingsSection {...props} />}
         {section === 'feedback' && <FeedbackSection {...props} />}
+        {section === 'subscribers' && <SubscribersSection {...props} />}
         {section === 'backup' && <BackupSection {...props} />}
       </main>
     </div>

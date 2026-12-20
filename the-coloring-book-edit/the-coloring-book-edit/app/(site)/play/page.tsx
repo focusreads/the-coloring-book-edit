@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { fetchPublicContent } from '@/lib/data';
+import { fetchLicenseSettings } from '@/lib/license-settings.server';
 import { Breadcrumbs, TrackPage } from '@/components/site';
 import ColoringGame from '@/components/coloring-game';
 import { DEFAULT_GAME_SETTINGS, publicGameView } from '@/lib/coloring-game/game';
@@ -53,7 +54,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function PlayPage() {
-  const data = await gameData();
+  const [data, license] = await Promise.all([gameData(), fetchLicenseSettings()]);
   const settings = data?.settings || DEFAULT_GAME_SETTINGS;
   const pages = data?.pages || [];
   const categories = data?.categories || [];
@@ -76,7 +77,7 @@ export default async function PlayPage() {
             <p>Our coloring game is taking a short break while we add fresh pictures. Please come back soon — and meanwhile, explore our <a href="/category/kids-coloring-books">kids coloring books</a>.</p>
           </div>
         ) : pages.length ? (
-          <ColoringGame pages={pages} categories={categories} parentLinks={parentLinks} settings={settings} bookTitles={bookTitles} />
+          <ColoringGame pages={pages} categories={categories} parentLinks={parentLinks} settings={settings} bookTitles={bookTitles} licenseEnabled={license.enabled} />
         ) : (
           <div className="narrow" style={{ textAlign: 'center', padding: '32px 0' }}>
             <h2>New pictures coming soon</h2>
