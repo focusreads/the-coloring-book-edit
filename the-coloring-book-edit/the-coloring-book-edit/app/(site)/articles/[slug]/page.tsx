@@ -197,7 +197,7 @@ export default async function ArticlePage({ params }: { params: { slug: string }
             {secretGarden && <> — or start with our pick,{' '}
               <Link href={`/books/${secretGarden.slug}`}>{secretGarden.title}</Link> by {secretGarden.author}</>}.
           </p>
-          <ShareRow title={a.title} pinTitle={a.pinTitle} pinDescription={a.pinDescription} />
+          <ShareRow title={a.title} pinTitle={a.pinTitle} pinDescription={a.pinDescription} pinImage={a.pinImage} />
           {(previousArticle || nextArticle) && (
             <nav className={`article-nav${previousArticle && nextArticle ? '' : ' single'}`} aria-label="More blog articles">
               {previousArticle ? (

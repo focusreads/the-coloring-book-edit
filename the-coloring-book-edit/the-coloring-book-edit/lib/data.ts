@@ -180,8 +180,8 @@ const PUBLIC_COLUMNS = {
   // loaded for the whole list — ~40 bodies made this query time out
   // under free-tier memory pressure and article pages took 23–42s.
   // The article page fetches its own body via fetchArticleContent().
-  articles: 'id,title,slug,category,excerpt,related_books,related_articles,seo_title,meta_description,focus_keyword,pin_title,pin_description,author_name,status,published_at,created_at',
-  reviews: 'id,book_id,book_slug,title,slug,category,excerpt,content,introduction,overview,key_features,pros,cons,who_should_buy,verdict,seo_title,meta_description,focus_keyword,pin_title,pin_description,author_name,status,published_at,created_at',
+  articles: 'id,title,slug,category,excerpt,related_books,related_articles,seo_title,meta_description,focus_keyword,pin_title,pin_description,pin_image_url,author_name,status,published_at,created_at',
+  reviews: 'id,book_id,book_slug,title,slug,category,excerpt,content,introduction,overview,key_features,pros,cons,who_should_buy,verdict,seo_title,meta_description,focus_keyword,pin_title,pin_description,pin_image_url,author_name,status,published_at,created_at',
   settings: 'key,value',
 } as const;
 // Heavy product settings fetched one key at a time. 'hoodies' and
@@ -326,6 +326,7 @@ export async function fetchArticleBySlug(slug: string): Promise<{ article: Artic
   // Storage phase 2) are served directly, never proxified.
   const fiu = s(row.featured_image_url);
   if (fiu && !/^https?:\/\//i.test(fiu)) mapped.featuredImage = `/api/img/article/${mapped.slug}`;
+  mapped.pinImage = normalizeImgUrl(mapped.pinImage);
   // Preserve the versioned seed refresh, as in fetchArticleContent.
   if (isPreviousSeedContent(slug, mapped.content) && seedCopy) mapped.content = seedCopy.content;
   return { article: mapped, failed: false };
@@ -653,10 +654,10 @@ async function fetchPublicContentUncached(variant: PublicVariant): Promise<{ db:
     const artImgUnknown = artImgs.failed && artImgs.source === 'none';
     const revImgUnknown = revImgs.failed && revImgs.source === 'none';
     const guides = (arts.data || []).map(mapArticle)
-      .map((a) => ({ ...a, featuredImage: artExtMap.get(a.slug) ?? (artImgUnknown || artImgSlugs.has(a.slug) ? `/api/img/article/${a.slug}` : ''), pinImage: '' }));
+      .map((a) => ({ ...a, featuredImage: artExtMap.get(a.slug) ?? (artImgUnknown || artImgSlugs.has(a.slug) ? `/api/img/article/${a.slug}` : ''), pinImage: normalizeImgUrl(a.pinImage) }));
     const reviews = (revs.data || []).map((r: Row) => mapReview(r, slugById))
       .filter((a) => !a.slug.startsWith('review-demo-'))
-      .map((a) => ({ ...a, featuredImage: revExtMap.get(a.slug) ?? (revImgUnknown || revImgSlugs.has(a.slug) ? `/api/img/review/${a.slug}` : ''), pinImage: '' }));
+      .map((a) => ({ ...a, featuredImage: revExtMap.get(a.slug) ?? (revImgUnknown || revImgSlugs.has(a.slug) ? `/api/img/review/${a.slug}` : ''), pinImage: normalizeImgUrl(a.pinImage) }));
     // Merge newly added seed articles that are not in Supabase yet, so they
     // are public immediately after deployment with no SQL. Once imported
     // (marker in site_settings), the database row alone governs the article,

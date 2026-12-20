@@ -284,12 +284,13 @@ export function CategoryCard({ category }: { category: Category }) {
   );
 }
 
-export function ShareRow({ title, pinTitle, pinDescription }: { title: string; pinTitle?: string; pinDescription?: string }) {
+export function ShareRow({ title, pinTitle, pinDescription, pinImage }: { title: string; pinTitle?: string; pinDescription?: string; pinImage?: string }) {
   const [copied, setCopied] = useState('');
   const share = async (kind: string) => {
     const url = window.location.href;
     if (kind === 'pinterest') {
-      const u = `https://www.pinterest.com/pin/create/button/?url=${encodeURIComponent(url)}&description=${encodeURIComponent(pinDescription || title)}`;
+      const media = pinImage ? `&media=${encodeURIComponent(new URL(pinImage, url).href)}` : '';
+      const u = `https://www.pinterest.com/pin/create/button/?url=${encodeURIComponent(url)}${media}&description=${encodeURIComponent(pinDescription || title)}`;
       window.open(u, '_blank', 'noopener,noreferrer,width=750,height=700');
       return;
     }

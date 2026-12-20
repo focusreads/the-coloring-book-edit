@@ -66,7 +66,7 @@ export default async function ReviewPage({ params }: { params: { slug: string } 
         {book && <div className="cta-box"><h2>Check this book on Amazon</h2>
           <p style={{ margin: '14px 0' }}><AmazonButton book={book} label="Check This Book on Amazon" /></p>
           <p className="meta" style={{ color: '#CFC9B8' }}>{DISCLOSURE}</p></div>}
-        <ShareRow title={a.title} pinTitle={a.pinTitle} pinDescription={a.pinDescription} />
+        <ShareRow title={a.title} pinTitle={a.pinTitle} pinDescription={a.pinDescription} pinImage={a.pinImage} />
       </article>
     </div>
   );
