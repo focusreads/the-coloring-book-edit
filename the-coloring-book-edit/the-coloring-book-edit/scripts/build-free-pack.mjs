@@ -7,11 +7,11 @@
  * pages.json (same library as the Play & Color game and the
  * printable hub), rasterized at 300 DPI and laid out with pdf-lib.
  *
- * Build-time only: @resvg/resvg-js is NOT a runtime dependency.
- * Install it anywhere and point RESVG_PATH at it, e.g.
- *   npm i --prefix /tmp/pdftools @resvg/resvg-js
- *   node scripts/build-free-pack.mjs
- * (the script also falls back to /tmp/pdftools automatically).
+ * Runs as part of `npm run build` (2026-12-20): the PDF is a
+ * binary that cannot ride the GitHub text push, so the build
+ * regenerates it from pages.json on every deploy.
+ * @resvg/resvg-js is a build dependency (RESVG_PATH override and
+ * the /tmp/pdftools fallback remain for local experiments).
  */
 import { createRequire } from 'node:module';
 import { readFileSync, writeFileSync } from 'node:fs';
