@@ -44,9 +44,9 @@ function complete(reveal, slug, completedBefore) {
 const freshReveal = () => ({ revealed: { '3-5': 0, '6-8': 0, '9-12': 0 }, counted: [], lastBand: '6-8' });
 
 test('band sizes support the research-backed starting counts', () => {
-  assert.equal(bandPages('3-5').length, 72);
-  assert.equal(bandPages('6-8').length, 133);
-  assert.equal(bandPages('9-12').length, 33);
+  assert.equal(bandPages('3-5').length, 79);
+  assert.equal(bandPages('6-8').length, 143);
+  assert.equal(bandPages('9-12').length, 36);
   for (const band of Object.keys(START)) assert.ok(START[band] < bandPages(band).length);
 });
 
@@ -92,9 +92,9 @@ test('legacy visitor keeps every already-finished picture revealed', () => {
 
 test('reveal OFF (Admin) shows the whole band', () => {
   const reveal = freshReveal();
-  assert.equal(revealedFor('3-5', reveal, new Set(), false).length, 72);
-  assert.equal(revealedFor('6-8', reveal, new Set(), false).length, 133);
-  assert.equal(revealedFor('9-12', reveal, new Set(), false).length, 33);
+  assert.equal(revealedFor('3-5', reveal, new Set(), false).length, 79);
+  assert.equal(revealedFor('6-8', reveal, new Set(), false).length, 143);
+  assert.equal(revealedFor('9-12', reveal, new Set(), false).length, 36);
 });
 
 test('finishing the last hidden picture unlocks nothing new', () => {
@@ -105,7 +105,7 @@ test('finishing the last hidden picture unlocks nothing new', () => {
     reveal = res.reveal;
     completed.add(p.slug);
   }
-  assert.equal(revealedFor('9-12', reveal, completed).length, 33);
+  assert.equal(revealedFor('9-12', reveal, completed).length, 36);
   const again = complete(reveal, bandPages('9-12')[0].slug, completed);
   assert.equal(again.unlocked, null);
 });

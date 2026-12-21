@@ -28,11 +28,11 @@ before(() => {
   gdata = require(join(out, 'coloring-game', 'data.js'));
 });
 
-test('starter set: 238 pages, 16 categories, 11 parent links, all published', () => {
-  assert.equal(game.STARTER_GAME_PAGES.length, 238);
+test('starter set: 258 pages, 16 categories, 11 parent links, all published', () => {
+  assert.equal(game.STARTER_GAME_PAGES.length, 258);
   const byAge = {};
   for (const p of game.STARTER_GAME_PAGES) byAge[p.ageBand] = (byAge[p.ageBand] || 0) + 1;
-  assert.deepEqual(byAge, { '3-5': 72, '6-8': 133, '9-12': 33 }, 'age-band counts (design batches 1+2+3 added 2026-12-20)');
+  assert.deepEqual(byAge, { '3-5': 79, '6-8': 143, '9-12': 36 }, 'age-band counts (design batches 1+2+3+4 added 2026-12-21)');
   assert.equal(game.STARTER_GAME_CATEGORIES.length, 16);
   assert.equal(game.STARTER_PARENT_LINKS.length, 11);
   for (const p of game.STARTER_GAME_PAGES) {
@@ -44,7 +44,7 @@ test('starter set: 238 pages, 16 categories, 11 parent links, all published', ()
     assert.equal(regions, p.regionCount, `${p.slug} region count`);
   }
   const slugs = new Set(game.STARTER_GAME_PAGES.map((p) => p.slug));
-  assert.equal(slugs.size, 238);
+  assert.equal(slugs.size, 258);
   for (const l of game.STARTER_PARENT_LINKS) assert.equal(game.validateParentLink(l), '', `starter link ${l.label}`);
 });
 
@@ -147,7 +147,7 @@ test('data layer: row mapping never writes artwork to the DB', () => {
 
 test('data layer: no Supabase env serves the starter set (never blank)', async () => {
   const content = await gdata.fetchGameContent();
-  assert.equal(content.pages.length, 238);
+  assert.equal(content.pages.length, 258);
   assert.equal(content.categories.length, 16);
   assert.equal(content.source, 'starter');
 });

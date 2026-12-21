@@ -13,7 +13,7 @@ import { readFileSync } from 'node:fs';
 const pages = JSON.parse(readFileSync(new URL('../lib/coloring-game/pages.json', import.meta.url), 'utf8')).pages;
 const palettes = JSON.parse(readFileSync(new URL('../lib/coloring-game/color-twin-palettes.json', import.meta.url), 'utf8'));
 
-test('all 238 pictures have Color Twin palettes, no extras', () => {
+test('all 258 pictures have Color Twin palettes, no extras', () => {
   const pageSlugs = pages.map((p) => p.slug).sort();
   assert.deepEqual(Object.keys(palettes).sort(), pageSlugs);
 });
