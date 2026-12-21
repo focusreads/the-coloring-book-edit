@@ -20,6 +20,7 @@ import { WildwayAdsSection } from '@/components/admin-wildway';
 import { GameSection } from '@/components/admin-game';
 import { LicenseSection } from '@/components/admin-license';
 import { SubscribersSection } from '@/components/admin-subscribers';
+import { fetchSubscribers } from '@/lib/data';
 import { SeoSection, MediaSection, AppearanceSection, UsersSection, SettingsSection, BackupSection, FeedbackSection } from '@/components/admin-system';
 
 const SECTIONS = [
@@ -199,6 +200,20 @@ function Dashboard({ db, go, update, notify }: { db: DB; go: (s: SectionId) => v
   const main = useAnalyticsSummary(dhakaDaysAgo(29), today, db.events);
   const allTime = useAnalyticsSummary(LAUNCH_DATE, today, db.events);
   const [excluded, setExcluded] = useState(analyticsExcluded());
+  /* Email Subscribers card (fix 2026-12-21): fed by the exact same
+   * fetchSubscribers() read as the Email Subscribers page, so the
+   * dashboard count can never disagree with that page. A failed
+   * read shows an honest error note — never a fake zero. */
+  const [subs, setSubs] = useState<{ state: 'loading' | 'ok' | 'error'; active: number; total: number }>({ state: 'loading', active: 0, total: 0 });
+  useEffect(() => {
+    let alive = true;
+    fetchSubscribers().then((res) => {
+      if (!alive) return;
+      if (res.ok) setSubs({ state: 'ok', active: res.rows.filter((r) => r.status === 'subscribed').length, total: res.rows.length });
+      else setSubs({ state: 'error', active: 0, total: 0 });
+    }).catch(() => { if (alive) setSubs({ state: 'error', active: 0, total: 0 }); });
+    return () => { alive = false; };
+  }, []);
   const layout = usePanelLayout(db, update, notify, ['dash-headline', 'dash-audience', 'dash-panels', 'dash-content', 'dash-side']);
 
   const renderAnalytics = () => {
@@ -299,6 +314,22 @@ function Dashboard({ db, go, update, notify }: { db: DB; go: (s: SectionId) => v
           'dash-content-articles-pub': contentCard(db.articles.filter((x) => x.status === 'published').length),
           'dash-content-categories': contentCard(db.categories.length),
           'dash-content-capybara': contentCard(db.capybaraProducts.length),
+          'dash-content-subscribers': (title: string) => (
+            <div className="a-card" role="button" tabIndex={0} title="Open Email Subscribers"
+              style={{ cursor: 'pointer' }}
+              onClick={() => go('subscribers')}
+              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go('subscribers'); } }}>
+              <p className="label"><Mail size={15} /> {title}</p>
+              <p className="value">{subs.state === 'ok' ? subs.active : subs.state === 'loading' ? '…' : '—'}</p>
+              <p style={{ color: '#A0A6B2', fontSize: 12, marginTop: 4 }}>
+                {subs.state === 'ok'
+                  ? `${subs.total} total · same list as the Email Subscribers page`
+                  : subs.state === 'loading'
+                    ? 'Loading the subscriber list…'
+                    : 'Could not load — open Email Subscribers and Refresh'}
+              </p>
+            </div>
+          ),
         })}
       </div>
       <div className="a-grid2">

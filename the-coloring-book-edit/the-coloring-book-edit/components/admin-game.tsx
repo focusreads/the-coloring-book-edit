@@ -1,5 +1,5 @@
 'use client';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { DB, GameCategory, GamePage, GameParentLink, GameSettings, slugify, uid } from '@/lib/types';
 import { logActivity } from '@/lib/store';
 import { getSupabase, supabaseConfigured } from '@/lib/supabase';
@@ -66,6 +66,54 @@ export function GameSection({ db, update, notify }: SectionProps) {
 }
 
 /* ---------------- Pictures ---------------- */
+
+/* Admin picture thumbnail (fix 2026-12-21): Supabase Storage serves
+ * the game SVGs with `Content-Disposition: attachment`, so an
+ * <img src> pointing at the Storage URL renders as a broken image
+ * in browsers. The public game avoids this by fetching the SVG text
+ * and inlining it; Admin now does the same (fetch ignores the
+ * disposition header). Fetches are lazy (only when the row scrolls
+ * into view) and cached per URL for the session. */
+const adminSvgCache = new Map<string, string>();
+
+function GameThumb({ item, large }: { item: GamePage; large?: boolean }) {
+  const [svg, setSvg] = useState(() => (item.svgUrl ? adminSvgCache.get(item.svgUrl) || '' : ''));
+  const [visible, setVisible] = useState(Boolean(large));
+  const ref = useRef<HTMLSpanElement>(null);
+
+  useEffect(() => {
+    if (visible || !ref.current || typeof IntersectionObserver === 'undefined') { setVisible(true); return; }
+    const io = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) { setVisible(true); io.disconnect(); }
+    }, { rootMargin: '200px' });
+    io.observe(ref.current);
+    return () => io.disconnect();
+  }, [visible]);
+
+  useEffect(() => {
+    if (!visible || item.thumbUrl || item.svgInline || !item.svgUrl || svg) return;
+    let alive = true;
+    fetch(item.svgUrl)
+      .then((r) => (r.ok ? r.text() : Promise.reject(new Error(String(r.status)))))
+      .then((text) => {
+        const clean = sanitizeSvg(text);
+        if (clean) adminSvgCache.set(item.svgUrl, clean);
+        if (alive) setSvg(clean);
+      })
+      .catch(() => { /* keep the palette placeholder; never a broken-image icon */ });
+    return () => { alive = false; };
+  }, [visible, item.thumbUrl, item.svgInline, item.svgUrl, svg]);
+
+  if (item.thumbUrl) return <img src={item.thumbUrl} alt="" style={large ? { width: '100%' } : undefined} />;
+  const inline = item.svgInline ? sanitizeSvg(item.svgInline) : svg;
+  if (inline) {
+    return (
+      <svg viewBox="0 0 800 600" style={{ width: '100%', height: large ? 'auto' : '100%' }} aria-hidden="true"
+        dangerouslySetInnerHTML={{ __html: inline }} />
+    );
+  }
+  return <span ref={ref} aria-hidden="true">🎨</span>;
+}
 
 function GamePictures({ db, update, notify }: SectionProps) {
   const confirm = useConfirm();
@@ -247,7 +295,7 @@ function GamePictures({ db, update, notify }: SectionProps) {
                 <div className="a-thumb" style={{ maxWidth: 260, background: '#fff', padding: 8 }}>
                   {svgText
                     ? <svg viewBox="0 0 800 600" style={{ width: '100%', height: 'auto' }} dangerouslySetInnerHTML={{ __html: svgText }} />
-                    : <img src={editing.svgUrl} alt={editing.title || 'Coloring page artwork'} style={{ width: '100%' }} />}
+                    : <GameThumb item={editing} large />}
                 </div>
               </div>
             )}
@@ -259,11 +307,7 @@ function GamePictures({ db, update, notify }: SectionProps) {
         <tbody>{list.map((item) => (
           <tr key={item.id}>
             <td><div className="a-cover" style={{ background: '#fff' }}>
-              {item.thumbUrl
-                ? <img src={item.thumbUrl} alt="" />
-                : item.svgInline
-                  ? <svg viewBox="0 0 800 600" style={{ width: '100%', height: '100%' }} dangerouslySetInnerHTML={{ __html: sanitizeSvg(item.svgInline) }} />
-                  : item.svgUrl ? <img src={item.svgUrl} alt="" /> : '🎨'}
+              <GameThumb item={item} />
             </div></td>
             <td><strong>{item.title}</strong><br /><small style={{ color: '#A0A6B2' }}>{item.slug}{item.colorByNumber ? ' · Numbers' : ''}{item.unlockStickers ? ` · Bonus (${item.unlockStickers} stickers)` : ''}</small></td>
             <td>{catName(item.categorySlug)}</td>

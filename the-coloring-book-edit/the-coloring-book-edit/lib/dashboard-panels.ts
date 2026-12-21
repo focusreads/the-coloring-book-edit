@@ -46,6 +46,7 @@ export const PANEL_REGISTRY: PanelDef[] = [
   { id: 'dash-content-articles-pub', title: 'Published Articles', group: 'dash-content' },
   { id: 'dash-content-categories', title: 'Total Categories', group: 'dash-content' },
   { id: 'dash-content-capybara', title: 'Capybara Products', group: 'dash-content' },
+  { id: 'dash-content-subscribers', title: 'Email Subscribers', group: 'dash-content' },
   // Dashboard — side panels
   { id: 'dash-quick-actions', title: 'Quick Actions', group: 'dash-side' },
   { id: 'dash-recent-activity', title: 'Recent Activity', group: 'dash-side' },
