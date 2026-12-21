@@ -10,6 +10,8 @@ export const revalidate = 300; // ISR: CDN-cached HTML, refreshed in background 
 // visit, then serve it from ISR cache instead of Supabase per visitor.
 export async function generateStaticParams() { return []; }
 import { BookCard, Breadcrumbs, EmptyState, TrackPage } from '@/components/site';
+import { WildwayAdsSection } from '@/components/wildway-ads';
+import { themesForBookCategory, wearHeadingForBookCategory } from '@/lib/wildway-ads';
 
 export async function generateMetadata({ params }: { params: { slug: string } }): Promise<Metadata> {
   const { categories } = await fetchPublicContent();
@@ -24,12 +26,12 @@ export async function generateMetadata({ params }: { params: { slug: string } })
     twitter: { card: 'summary_large_image', title: seoTitle, description: seoDescription, images: [DEFAULT_OG_IMAGE] } };
 }
 export default async function CategoryPage({ params }: { params: { slug: string } }) {
-  let { books, categories, settings } = await fetchPublicContent();
+  let { books, categories, settings, wildwayAds } = await fetchPublicContent();
   let c = categories.find((x) => x.slug === params.slug);
   if (!c) {
     // Same just-published protection as book pages: refetch fresh
     // once before declaring the category missing.
-    ({ books, categories, settings } = await fetchPublicContent({ fresh: true }));
+    ({ books, categories, settings, wildwayAds } = await fetchPublicContent({ fresh: true }));
     c = categories.find((x) => x.slug === params.slug);
   }
   // Last-Good Cache (2026-12-13): while the categories segment is
@@ -49,6 +51,17 @@ export default async function CategoryPage({ params }: { params: { slug: string 
         <p className="meta">{DISCLOSURE}</p></div>
         {list.length ? <div className="grid">{list.map((b) => <BookCard key={b.id} book={b} categoryName={c.name} />)}</div>
           : <EmptyState title="New picks are being added">We are curating real books for this shelf now. Check back soon, or browse our other collections in the meantime.</EmptyState>}
+        {/* Wildway Prints strip (placement C1): after the book grid
+            — shelves stay pure books; ads never interleave. Matched
+            to the category theme; hides when nothing matches. */}
+        <WildwayAdsSection
+          ads={wildwayAds}
+          settings={settings}
+          placement="C1"
+          themes={themesForBookCategory(c.slug)}
+          max={3}
+          heading={wearHeadingForBookCategory(c.slug)}
+        />
       </div></section>
     </>
   );

@@ -65,9 +65,12 @@ export const WILWAY_PLACEMENTS: string[] = [
   'P1', 'A1', 'H1', 'B1', 'K1', 'C1', 'L1', 'R1', 'R2', 'T1', 'M1', 'G1',
 ];
 
-/** Slots wired into pages in this rollout round (owner gate:
- *  P1 first; later rounds add the rest one at a time). */
-export const WILWAY_ACTIVE_PLACEMENTS: string[] = ['P1'];
+/** Slots wired into pages. Round 1 (2026-12-21): P1. Round 2
+ *  (2026-12-21, owner-approved): every remaining plan slot except
+ *  G1 (play/color-twin parent gate — separate owner decision). */
+export const WILWAY_ACTIVE_PLACEMENTS: string[] = [
+  'P1', 'A1', 'H1', 'B1', 'K1', 'C1', 'L1', 'R1', 'R2', 'T1', 'M1',
+];
 
 /** The three owner-approved mockups (sample accepted 2026-12-21). */
 export const DEFAULT_WILWAY_ADS: WildwayAd[] = [
@@ -80,8 +83,8 @@ export const DEFAULT_WILWAY_ADS: WildwayAd[] = [
     alt: 'Charcoal hoodie mockup with a raccoon knight riding a capybara under a dawn sun — Wildway Prints design',
     line: 'A brave little raccoon knight riding his capybara at sunrise. Printed to order in our own shop.',
     tag: 'Hoodie & Tee',
-    themes: ['capybara', 'animal', 'valentine'],
-    placements: ['P1', 'A1'],
+    themes: ['capybara', 'animal', 'valentine', 'general'],
+    placements: ['P1', 'A1', 'H1', 'B1', 'K1', 'C1', 'L1', 'R1', 'R2', 'T1', 'M1'],
     status: 'published',
     sortOrder: 1,
     ctaText: '',
@@ -95,8 +98,8 @@ export const DEFAULT_WILWAY_ADS: WildwayAd[] = [
     alt: "Cream hoodie mockup with eleven capybaras arranged in a heart and Happy Valentine's Day text — Wildway Prints design",
     line: 'Eleven little capybaras in a heart, with bows, scarves and a gift box. Printed to order in our own shop.',
     tag: 'Hoodie & Tee',
-    themes: ['capybara', 'valentine'],
-    placements: ['P1', 'A1'],
+    themes: ['capybara', 'valentine', 'general'],
+    placements: ['P1', 'A1', 'H1', 'B1', 'K1', 'C1', 'L1', 'R1', 'R2', 'T1', 'M1'],
     status: 'published',
     sortOrder: 2,
     ctaText: '',
@@ -110,8 +113,10 @@ export const DEFAULT_WILWAY_ADS: WildwayAd[] = [
     alt: 'Navy hoodie mockup with a cowboy walking a corgi and Proud Corgi Dad text — Wildway Prints design',
     line: 'For the dad whose best friend has four short legs. Printed to order in our own shop.',
     tag: 'Hoodie & Tee',
-    themes: ['animal', 'dog'],
-    placements: ['A1'],
+    themes: ['animal', 'dog', 'general'],
+    // Every wired slot except P1: the Capybara page shelf is
+    // capybara designs only (plan §2.7).
+    placements: ['A1', 'H1', 'B1', 'K1', 'C1', 'L1', 'R1', 'R2', 'T1', 'M1'],
     status: 'published',
     sortOrder: 3,
     ctaText: '',
@@ -290,4 +295,55 @@ export function themesForArticle(article: { category?: string; slug?: string; ti
   if (/(mandala|stress|calm|adult)/.test(hay)) return ['mandala', 'book-lover', 'cozy'];
   if (/(christmas|winter)/.test(hay)) return ['christmas-winter', 'cozy'];
   return ['general'];
+}
+
+/** Heading for the category-page strip (plan §2.5 "Wear the {theme}"). */
+export function wearHeadingForBookCategory(categorySlug: string): string {
+  switch ((categorySlug || '').toLowerCase()) {
+    case 'floral-coloring-books': return 'Wear the Flowers';
+    case 'animal-coloring-books': return 'Wear the Animals';
+    case 'kids-coloring-books': return 'Wear the Capybaras';
+    case 'mandala-coloring-books': return 'Wear the Calm';
+    case 'adult-coloring-books': return 'Wear the Cozy';
+    default: return 'Wear the Calm';
+  }
+}
+
+/**
+ * Design slugs an article must NOT re-show in its A1 block: a
+ * dedicated Wildway design article already links its own design in
+ * the body, so the end block shows other designs instead (plan
+ * §2.3). Detected by campaign URL in the body, with slug-keyword
+ * backstops for the known design articles.
+ */
+export function ownDesignSlugsForArticle(
+  article: { slug?: string; content?: string },
+  ads: WildwayAd[],
+): string[] {
+  const slug = (article.slug || '').toLowerCase();
+  const content = article.content || '';
+  const out = new Set<string>();
+  for (const ad of ads) {
+    if (ad.url && content.includes(ad.url)) out.add(ad.slug);
+  }
+  if (slug.includes('corgi')) out.add('proud-corgi-dad');
+  if (slug.includes('raccoon')) out.add('we-ride-at-dawn');
+  if (slug.includes('capybara') && /(t-shirt|shirt|hoodie)/.test(slug)) out.add('capybara-valentine');
+  return [...out];
+}
+
+/**
+ * Blog in-feed card (slot B1): one general design, rotating by
+ * page number so deeper pages show different designs (plan §2.2).
+ * Returns null when the slot is off or nothing qualifies.
+ */
+export function blogWildwayAd(
+  ads: WildwayAd[],
+  settings: Record<string, string>,
+  page: number,
+): WildwayAd | null {
+  const picks = pickWildwayAds(ads, settings, 'B1', ['general'], MAX_WILWAY_ADS, { allowGeneralFallback: true });
+  if (!picks.length) return null;
+  const p = Math.max(1, Math.floor(page) || 1);
+  return picks[(p - 1) % picks.length];
 }

@@ -6,9 +6,10 @@ import { hiddenCategorySlugs } from '@/lib/types';
 
 export const revalidate = 300; // ISR: CDN-cached HTML, refreshed in background (perf fix 2026-12-12)
 import { BookCard, Breadcrumbs, TrackPage } from '@/components/site';
+import { WildwayAdsSection } from '@/components/wildway-ads';
 export const metadata: Metadata = { title: 'Best Coloring Book Collections', description: 'Browse curated coloring book collections for adults and kids: floral, mandala, animal, stress-relief and beginner-friendly picks with honest notes.', keywords: ['coloring books', 'best coloring books', 'adult coloring books', 'floral coloring books', 'kids coloring books'], alternates: { canonical: '/collections' } };
 export default async function Collections() {
-  const { books, categories, settings } = await fetchPublicContent();
+  const { books, categories, settings, wildwayAds } = await fetchPublicContent();
   // One shelf per category slug (duplicate category rows must not
   // render the same shelf twice), and a shelf with zero published
   // books is hidden entirely — no heading, View All, or empty state
@@ -35,6 +36,18 @@ export default async function Collections() {
             <div className="grid">{list.map((b) => <BookCard key={b.id} book={b} categoryName={c.name} />)}</div>
           </div>
         ))}
+        {/* Wildway Prints section (placement L1): after the last
+            category shelf — never between shelves. General
+            bestsellers from our own shop. */}
+        <WildwayAdsSection
+          ads={wildwayAds}
+          settings={settings}
+          placement="L1"
+          themes={['general']}
+          max={4}
+          heading="Wear the Calm: Our Wildway Prints Designs"
+          options={{ allowGeneralFallback: true }}
+        />
       </section>
     </div>
   );

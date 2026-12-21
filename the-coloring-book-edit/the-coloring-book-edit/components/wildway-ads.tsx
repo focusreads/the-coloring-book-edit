@@ -42,7 +42,7 @@ export function WildwayAdCard({ ad, placement }: { ad: WildwayAd; placement: str
   );
 }
 
-export function WildwayAdsSection({ ads, settings, placement, themes, max, heading, intro, note, options }: {
+export function WildwayAdsSection({ ads, settings, placement, themes, max, heading, intro, note, options, shopButton }: {
   ads: WildwayAd[];
   settings: Record<string, string>;
   placement: string;
@@ -52,6 +52,8 @@ export function WildwayAdsSection({ ads, settings, placement, themes, max, headi
   intro?: string;
   note?: string;
   options?: PickOptions;
+  /** Homepage slot H1: centered "Visit Wildway Prints" button under the cards. */
+  shopButton?: boolean;
 }) {
   const picks = pickWildwayAds(ads, settings, placement, themes, max, options);
   if (!picks.length) return null;
@@ -65,6 +67,12 @@ export function WildwayAdsSection({ ads, settings, placement, themes, max, headi
       <div className="wildway-grid">
         {picks.map((ad) => <WildwayAdCard key={ad.id} ad={ad} placement={placement} />)}
       </div>
+      {shopButton && (
+        <p style={{ textAlign: 'center', marginTop: 28 }}>
+          <a className="btn" href={`https://wildwayprints.com/?utm_source=thecoloringbookedit&utm_medium=wildway-ad&utm_campaign=shop&utm_content=${placement.toLowerCase()}`}
+            target="_blank" rel="noopener">Visit Wildway Prints</a>
+        </p>
+      )}
       <p className="wildway-note">{note || WILWAY_SHOP_NOTE}</p>
     </section>
   );

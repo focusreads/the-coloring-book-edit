@@ -16,6 +16,8 @@ import { articleNeighbors, formatDisplayDate, publishedGuides, relatedArticles }
 import { renderContent, parseFaq } from '@/lib/content';
 import { displayArticleCategory } from '@/lib/article-category';
 import { AdSenseArticleAds } from '@/components/adsense';
+import { WildwayAdsSection } from '@/components/wildway-ads';
+import { ownDesignSlugsForArticle, themesForArticle } from '@/lib/wildway-ads';
 import { LicenseCta } from '@/components/license-code';
 import { SubscribeForm } from '@/components/subscribe-form';
 
@@ -103,6 +105,7 @@ export default async function ArticlePage({ params }: { params: { slug: string }
   const articles = pub?.articles ?? (direct.article ? [direct.article] : []);
   const books = pub?.books ?? [];
   const settings = pub?.settings ?? seedDB().settings;
+  const wildwayAds = pub?.wildwayAds ?? seedDB().wildwayAds;
   let a = direct.article;
   if (!a) {
     a = articles.filter((x) => x.kind === 'article' && x.status === 'published').find((x) => x.slug === params.slug) ?? null;
@@ -196,6 +199,24 @@ export default async function ArticlePage({ params }: { params: { slug: string }
             </div>
           )}
           <div className="disclosure"><strong>{DISCLOSURE}</strong> Links to books and capybara gifts on this site go to Amazon; we may earn a commission at no extra cost to you.</div>
+          {/* Wildway Prints end block (placement A1; T1 on the
+              printable hub): our own shop after the disclosure,
+              before any AdSense slot. Theme-matched; a dedicated
+              design article never re-shows its own design. Themed
+              pages with no matching design hide the block. */}
+          <WildwayAdsSection
+            ads={wildwayAds}
+            settings={settings}
+            placement={a.slug === 'free-printable-coloring-pages' ? 'T1' : 'A1'}
+            themes={a.slug === 'free-printable-coloring-pages'
+              ? ['capybara', 'animal', 'floral']
+              : themesForArticle(a)}
+            max={3}
+            heading={a.slug === 'free-printable-coloring-pages'
+              ? 'Love Coloring? Wear It Too'
+              : 'From Our Shop: Wear the Calm'}
+            options={{ excludeSlugs: ownDesignSlugsForArticle(a, wildwayAds) }}
+          />
           {/* AdSense preparation: renders nothing until a valid ca-pub- ID
               is saved in Admin → Settings. Article pages only. */}
           <AdSenseArticleAds publisherId={settings.adsensePublisherId} slotId={settings.adsenseSlotId} />

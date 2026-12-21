@@ -9,6 +9,8 @@ import { blogPageHref, paginateBlog, parseBlogPage, publishedGuides } from '@/li
 
 export const revalidate = 300; // ISR: CDN-cached HTML, refreshed in background (perf fix 2026-12-12)
 import { ArticleCard, Breadcrumbs, EmptyState, TrackPage } from '@/components/site';
+import { WildwayAdCard } from '@/components/wildway-ads';
+import { blogWildwayAd } from '@/lib/wildway-ads';
 
 export function generateMetadata({ searchParams }: { searchParams: { page?: string } }): Metadata {
   const page = parseBlogPage(searchParams.page) ?? 1;
@@ -34,12 +36,22 @@ export function generateMetadata({ searchParams }: { searchParams: { page?: stri
 }
 
 export default async function Blog({ searchParams }: { searchParams: { page?: string } }) {
-  const { articles } = await fetchPublicContent();
+  const db = await fetchPublicContent();
+  const { articles } = db;
   const guides = publishedGuides(articles);
   const requestedPage = parseBlogPage(searchParams.page);
   const blogPage = requestedPage === null ? null : paginateBlog(guides, requestedPage);
   if (!blogPage) notFound();
   const { items: pageGuides, page, totalPages, startIndex } = blogPage;
+  // Wildway Prints in-feed card (placement B1): one shop card after
+  // the 4th article card, rotating by page number. Visually distinct
+  // (Our Shop badge + brand strip), never position 1, max 1 per page.
+  const blogAd = blogWildwayAd(db.wildwayAds, db.settings, page);
+  const gridCards = pageGuides.map((a) => <ArticleCard key={a.id} article={a} />);
+  if (blogAd) {
+    gridCards.splice(Math.min(4, gridCards.length), 0,
+      <WildwayAdCard key="wildway-infeed" ad={blogAd} placement="B1" />);
+  }
   const base = siteBase();
   const jsonLd = {
     '@context': 'https://schema.org',
@@ -71,7 +83,7 @@ export default async function Blog({ searchParams }: { searchParams: { page?: st
             <p className="meta">{DISCLOSURE}</p>
           </div>
           {pageGuides.length
-            ? <div className="grid">{pageGuides.map((a) => <ArticleCard key={a.id} article={a} />)}</div>
+            ? <div className="grid">{gridCards}</div>
             : <EmptyState title="New guides are being written">Our next coloring guides will appear here soon. Check back shortly.</EmptyState>}
           {totalPages > 1 && (
             <nav className="pagination" aria-label="Blog pages">

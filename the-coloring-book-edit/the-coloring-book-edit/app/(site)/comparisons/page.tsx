@@ -6,6 +6,7 @@ import { isBookArticle, isProductArticle } from '@/lib/blog';
 
 export const revalidate = 300; // ISR: CDN-cached HTML, refreshed in background (perf fix 2026-12-12)
 import { AmazonButton, BookCover, Breadcrumbs, EmptyState, TrackPage } from '@/components/site';
+import { WildwayAdsSection } from '@/components/wildway-ads';
 export const metadata: Metadata = { title: 'Floral Coloring Book Comparisons', description: 'Compare the best floral coloring books for adults side by side by format, page count, trim size and verified features, with honest editorial notes.', keywords: ['floral coloring books', 'best floral coloring books', 'flower coloring books for adults', 'coloring book comparisons'], alternates: { canonical: '/comparisons' } };
 
 // Short editorial notes + verified features (Improvement 05, 2026-12-13).
@@ -71,7 +72,7 @@ const NOTES: Record<string, { note: string; features: string }> = {
 };
 
 export default async function Comparisons() {
-  const { books, articles } = await fetchPublicContent();
+  const { books, articles, wildwayAds, settings } = await fetchPublicContent();
   const list = books.filter((b) => b.status === 'published' && b.categorySlug === 'floral-coloring-books');
   const reviewByBook = new Map(articles.filter((a) => a.kind === 'review' && a.status === 'published').map((a) => [a.bookSlug, a.slug]));
   // Every published book has a full editorial article that links to its
@@ -157,6 +158,17 @@ export default async function Comparisons() {
           <h2>How to choose between them</h2>
           <p>If you love detailed garden work, start with the floral collection. If you prefer decorative bouquets and wreaths, start with the gentler floral picks. Beginners usually finish more pages in books with bolder lines and larger shapes, while experienced colorists may enjoy finer detail. Every book in this comparison is a real edition with verified details, and we add new titles only when we can describe them honestly.</p>
         </div>
+        {/* Wildway Prints end strip (placement M1): floral designs
+            after the comparison content — never inside the table or
+            cards. Hides until a floral design exists. */}
+        <WildwayAdsSection
+          ads={wildwayAds}
+          settings={settings}
+          placement="M1"
+          themes={['floral', 'wildflower']}
+          max={2}
+          heading="Prefer to Wear Your Flowers?"
+        />
       </section>
     </div>
   );

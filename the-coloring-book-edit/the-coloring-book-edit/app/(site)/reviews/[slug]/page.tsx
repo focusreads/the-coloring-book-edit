@@ -10,6 +10,8 @@ export const revalidate = 300; // ISR: CDN-cached HTML, refreshed in background 
 // visit, then serve it from ISR cache instead of Supabase per visitor.
 export async function generateStaticParams() { return []; }
 import { AmazonButton, Breadcrumbs, ShareRow, TrackPage } from '@/components/site';
+import { WildwayAdsSection } from '@/components/wildway-ads';
+import { themesForArticle, themesForBookCategory } from '@/lib/wildway-ads';
 import { renderContent } from '@/lib/content';
 import { displayArticleCategory } from '@/lib/article-category';
 
@@ -34,10 +36,10 @@ export async function generateMetadata({ params }: { params: { slug: string } })
     } };
 }
 export default async function ReviewPage({ params }: { params: { slug: string } }) {
-  let { articles, books } = await fetchPublicContent();
+  let { articles, books, wildwayAds, settings } = await fetchPublicContent();
   let a = articles.filter((x) => x.kind === 'review' && x.status === 'published').find((x) => x.slug === params.slug);
   if (!a) {
-    ({ articles, books } = await fetchPublicContent({ fresh: true }));
+    ({ articles, books, wildwayAds, settings } = await fetchPublicContent({ fresh: true }));
     a = articles.filter((x) => x.kind === 'review' && x.status === 'published').find((x) => x.slug === params.slug);
   }
   // Last-Good Cache (2026-12-13): a reviews-segment timeout must
@@ -67,6 +69,18 @@ export default async function ReviewPage({ params }: { params: { slug: string } 
           <p style={{ margin: '14px 0' }}><AmazonButton book={book} label="Check This Book on Amazon" /></p>
           <p className="meta" style={{ color: '#CFC9B8' }}>{DISCLOSURE}</p></div>}
         <ShareRow title={a.title} pinTitle={a.pinTitle} pinDescription={a.pinDescription} pinImage={a.pinImage} />
+        {/* Wildway Prints strip (placement R2): end of the review,
+            after the Amazon CTA box and ShareRow — never inside the
+            pros/cons or verdict zones. Matched to the reviewed
+            book's category. */}
+        <WildwayAdsSection
+          ads={wildwayAds}
+          settings={settings}
+          placement="R2"
+          themes={book ? themesForBookCategory(book.categorySlug) : themesForArticle(a)}
+          max={2}
+          heading="Love This Theme? Wear It"
+        />
       </article>
     </div>
   );

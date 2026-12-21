@@ -363,7 +363,11 @@ export function seedDB(): DB {
       countryLockEnabled: 'on', countryLockCountries: 'BD',
       // Wildway Prints ads (our own shop; Admin → Wildway Ads).
       // Master + per-placement switches; ''/'on' = on, 'off' = off.
-      wildwayAdsEnabled: 'on', wildwayPlacementP1: 'on', wildwayLabel: '',
+      wildwayAdsEnabled: 'on', wildwayLabel: '',
+      wildwayPlacementP1: 'on', wildwayPlacementA1: 'on', wildwayPlacementH1: 'on',
+      wildwayPlacementB1: 'on', wildwayPlacementK1: 'on', wildwayPlacementC1: 'on',
+      wildwayPlacementL1: 'on', wildwayPlacementR1: 'on', wildwayPlacementR2: 'on',
+      wildwayPlacementT1: 'on', wildwayPlacementM1: 'on',
     },
     appearance: {
       logoText: 'The Coloring Book Edit', faviconUrl: '', heroImage: '', animations: 'on',

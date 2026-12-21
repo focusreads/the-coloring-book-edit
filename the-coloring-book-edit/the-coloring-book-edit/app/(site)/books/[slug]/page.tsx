@@ -10,6 +10,8 @@ export const revalidate = 300; // ISR: CDN-cached HTML, refreshed in background 
 // visit, then serve it from ISR cache instead of Supabase per visitor.
 export async function generateStaticParams() { return []; }
 import { AmazonButton, BookCard, BookCover, Breadcrumbs, ShareRow, TrackPage } from '@/components/site';
+import { WildwayAdsSection } from '@/components/wildway-ads';
+import { themesForBookCategory } from '@/lib/wildway-ads';
 
 export async function generateMetadata({ params }: { params: { slug: string } }): Promise<Metadata> {
   const { books } = await fetchPublicContent();
@@ -31,12 +33,12 @@ export async function generateMetadata({ params }: { params: { slug: string } })
     } };
 }
 export default async function BookPage({ params }: { params: { slug: string } }) {
-  let { books, categories, articles } = await fetchPublicContent();
+  let { books, categories, articles, wildwayAds, settings } = await fetchPublicContent();
   let b = books.find((x) => x.slug === params.slug && x.status === 'published');
   if (!b) {
     // A just-published book can be missing from this instance's cached
     // snapshot; refetch fresh once before declaring 404.
-    ({ books, categories, articles } = await fetchPublicContent({ fresh: true }));
+    ({ books, categories, articles, wildwayAds, settings } = await fetchPublicContent({ fresh: true }));
     b = books.find((x) => x.slug === params.slug && x.status === 'published');
   }
   // Last-Good Cache (2026-12-13): a database timeout must never
@@ -102,6 +104,18 @@ export default async function BookPage({ params }: { params: { slug: string } })
           <div className="grid">{related.map((r) => <BookCard key={r.id} book={r} categoryName={cat?.name} />)}</div>
         </section>
       )}
+      {/* Wildway Prints strip (placement K1): end of page only,
+          after "You May Also Like" — never near the Amazon CTA box
+          above. Matched to the book's category; hides when no
+          design matches the theme. */}
+      <WildwayAdsSection
+        ads={wildwayAds}
+        settings={settings}
+        placement="K1"
+        themes={themesForBookCategory(b.categorySlug)}
+        max={3}
+        heading="Love This Theme? Wear It"
+      />
     </div>
   );
 }

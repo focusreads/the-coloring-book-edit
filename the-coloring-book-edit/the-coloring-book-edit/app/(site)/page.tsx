@@ -24,6 +24,7 @@ export const metadata: Metadata = {
   },
 };
 import { BookCard, ArticleCard, CategoryCard, EmptyState, TrackPage } from '@/components/site';
+import { WildwayAdsSection } from '@/components/wildway-ads';
 
 export default async function Home() {
   const db = await fetchPublicContent();
@@ -97,6 +98,24 @@ export default async function Home() {
             </>
           : <EmptyState title="Books are on their way">Our newest coloring books are being added now. In the meantime, browse our editor&apos;s picks and coloring guides.</EmptyState>}
       </div></section>
+
+      {/* Wildway Prints section (placement H1): our own shop after
+          Latest Coloring Books, before Coloring Guides. Books keep
+          the top; the shop catches browsers before the guides.
+          Hidden when no ads qualify. */}
+      <div className="wrap">
+        <WildwayAdsSection
+          ads={db.wildwayAds}
+          settings={db.settings}
+          placement="H1"
+          themes={['general']}
+          max={4}
+          heading="Wear the Calm: Our Wildway Prints Designs"
+          intro="Our own coloring-inspired designs, printed to order on hoodies and tees in our shop, Wildway Prints."
+          shopButton
+          options={{ allowGeneralFallback: true }}
+        />
+      </div>
 
       <section className="section"><div className="wrap">
         <div className="section-head"><p className="eyebrow">Learn &amp; color better</p><h2>Coloring Guides</h2></div>

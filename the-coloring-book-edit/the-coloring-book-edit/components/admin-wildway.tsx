@@ -29,12 +29,29 @@ const normList = (v: unknown, allowed: string[]): string[] => {
  * (lib/wildway-ads.ts); the first save persists this list and the
  * defaults stop applying. Only wildwayprints.com URLs are accepted,
  * so a typo can never send buyers to another store. */
+const PLACEMENT_LABELS: Record<string, string> = {
+  P1: 'Capybara page shelf (P1)',
+  A1: 'Article end block (A1)',
+  H1: 'Homepage section (H1)',
+  B1: 'Blog in-feed card (B1)',
+  K1: 'Book page strip (K1)',
+  C1: 'Category page strip (C1)',
+  L1: 'Collections strip (L1)',
+  R1: 'Reviews index strip (R1)',
+  R2: 'Review page strip (R2)',
+  T1: 'Printable hub cards (T1)',
+  M1: 'Comparisons strip (M1)',
+};
+
 export function WildwayAdsSection({ db, update, notify }: SectionProps) {
   const confirm = useConfirm();
   const [q, setQ] = useState('');
   const [editing, setEditing] = useState<WildwayAd | null>(null);
   const [master, setMaster] = useState((db.settings.wildwayAdsEnabled || 'on') === 'off' ? 'off' : 'on');
-  const [p1, setP1] = useState((db.settings.wildwayPlacementP1 || 'on') === 'off' ? 'off' : 'on');
+  const [placementToggles, setPlacementToggles] = useState<Record<string, string>>(() =>
+    Object.fromEntries(WILWAY_ACTIVE_PLACEMENTS.map((p) => [
+      p, (db.settings[`wildwayPlacement${p}`] || 'on') === 'off' ? 'off' : 'on',
+    ])));
   const [label, setLabel] = useState(db.settings.wildwayLabel || '');
 
   const sorted = [...db.wildwayAds].sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0) || a.name.localeCompare(b.name));
@@ -117,12 +134,16 @@ export function WildwayAdsSection({ db, update, notify }: SectionProps) {
   };
 
   const saveControls = () => {
+    const placementSettings: Record<string, string> = {};
+    for (const p of WILWAY_ACTIVE_PLACEMENTS) {
+      placementSettings[`wildwayPlacement${p}`] = placementToggles[p] === 'off' ? 'off' : 'on';
+    }
     update((d) => logActivity({
       ...d,
       settings: {
         ...d.settings,
         wildwayAdsEnabled: master,
-        wildwayPlacementP1: p1,
+        ...placementSettings,
         wildwayLabel: label.trim(),
       },
     }, 'Wildway Ads display settings saved'));
@@ -135,7 +156,7 @@ export function WildwayAdsSection({ db, update, notify }: SectionProps) {
       <p className="hint">
         Design ads for our own shop, Wildway Prints. {liveCount} published of {db.wildwayAds.length} ads.
         Cards show the mockup (never cropped), the design name and the Wildway logo — no prices or ratings.
-        The whole card opens that design&rsquo;s exact wildwayprints.com page. Live placement now: P1 (Capybara page shelf).
+        The whole card opens that design&rsquo;s exact wildwayprints.com page. Live placements now: {WILWAY_ACTIVE_PLACEMENTS.join(', ')}.
         Until you save here the first time, the website shows the three approved default ads.
       </p>
 
@@ -149,13 +170,16 @@ export function WildwayAdsSection({ db, update, notify }: SectionProps) {
               <option value="off">Off — hide all Wildway ads</option>
             </select>
           </div>
-          <div>
-            <label>Capybara page shelf (P1)</label>
-            <select value={p1} onChange={(e) => setP1(e.target.value)}>
-              <option value="on">On</option>
-              <option value="off">Off</option>
-            </select>
-          </div>
+          {WILWAY_ACTIVE_PLACEMENTS.map((p) => (
+            <div key={p}>
+              <label>{PLACEMENT_LABELS[p] || p}</label>
+              <select value={placementToggles[p] || 'on'}
+                onChange={(e) => setPlacementToggles({ ...placementToggles, [p]: e.target.value })}>
+                <option value="on">On</option>
+                <option value="off">Off</option>
+              </select>
+            </div>
+          ))}
           <div>
             <label>Shelf label (blank = “From our shop · Wildway Prints”)</label>
             <input type="text" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="From our shop · Wildway Prints" />
