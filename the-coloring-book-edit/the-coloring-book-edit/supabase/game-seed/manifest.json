@@ -1,0 +1,321 @@
+{
+  "bucket": "site-media",
+  "prefix": "game/",
+  "files": [
+    {
+      "slug": "capybara-pond",
+      "file": "game/capybara-pond.svg",
+      "url": "https://ydqbdukxwgohotrbwqyo.supabase.co/storage/v1/object/public/site-media/game/capybara-pond.svg",
+      "bytes": 7932,
+      "regions": 34
+    },
+    {
+      "slug": "capybara-orange-tree",
+      "file": "game/capybara-orange-tree.svg",
+      "url": "https://ydqbdukxwgohotrbwqyo.supabase.co/storage/v1/object/public/site-media/game/capybara-orange-tree.svg",
+      "bytes": 9316,
+      "regions": 43
+    },
+    {
+      "slug": "capybara-swim",
+      "file": "game/capybara-swim.svg",
+      "url": "https://ydqbdukxwgohotrbwqyo.supabase.co/storage/v1/object/public/site-media/game/capybara-swim.svg",
+      "bytes": 6385,
+      "regions": 26
+    },
+    {
+      "slug": "capybara-picnic",
+      "file": "game/capybara-picnic.svg",
+      "url": "https://ydqbdukxwgohotrbwqyo.supabase.co/storage/v1/object/public/site-media/game/capybara-picnic.svg",
+      "bytes": 10354,
+      "regions": 45
+    },
+    {
+      "slug": "capybara-birthday",
+      "file": "game/capybara-birthday.svg",
+      "url": "https://ydqbdukxwgohotrbwqyo.supabase.co/storage/v1/object/public/site-media/game/capybara-birthday.svg",
+      "bytes": 8476,
+      "regions": 42
+    },
+    {
+      "slug": "capybara-sleep",
+      "file": "game/capybara-sleep.svg",
+      "url": "https://ydqbdukxwgohotrbwqyo.supabase.co/storage/v1/object/public/site-media/game/capybara-sleep.svg",
+      "bytes": 4954,
+      "regions": 23
+    },
+    {
+      "slug": "capybara-garden",
+      "file": "game/capybara-garden.svg",
+      "url": "https://ydqbdukxwgohotrbwqyo.supabase.co/storage/v1/object/public/site-media/game/capybara-garden.svg",
+      "bytes": 12812,
+      "regions": 58
+    },
+    {
+      "slug": "capybara-rain",
+      "file": "game/capybara-rain.svg",
+      "url": "https://ydqbdukxwgohotrbwqyo.supabase.co/storage/v1/object/public/site-media/game/capybara-rain.svg",
+      "bytes": 5583,
+      "regions": 25
+    },
+    {
+      "slug": "capybara-face",
+      "file": "game/capybara-face.svg",
+      "url": "https://ydqbdukxwgohotrbwqyo.supabase.co/storage/v1/object/public/site-media/game/capybara-face.svg",
+      "bytes": 3343,
+      "regions": 12
+    },
+    {
+      "slug": "cat-yarn",
+      "file": "game/cat-yarn.svg",
+      "url": "https://ydqbdukxwgohotrbwqyo.supabase.co/storage/v1/object/public/site-media/game/cat-yarn.svg",
+      "bytes": 7391,
+      "regions": 31
+    },
+    {
+      "slug": "dog-house",
+      "file": "game/dog-house.svg",
+      "url": "https://ydqbdukxwgohotrbwqyo.supabase.co/storage/v1/object/public/site-media/game/dog-house.svg",
+      "bytes": 6049,
+      "regions": 25
+    },
+    {
+      "slug": "owl-night",
+      "file": "game/owl-night.svg",
+      "url": "https://ydqbdukxwgohotrbwqyo.supabase.co/storage/v1/object/public/site-media/game/owl-night.svg",
+      "bytes": 6112,
+      "regions": 31
+    },
+    {
+      "slug": "fish-sea",
+      "file": "game/fish-sea.svg",
+      "url": "https://ydqbdukxwgohotrbwqyo.supabase.co/storage/v1/object/public/site-media/game/fish-sea.svg",
+      "bytes": 4073,
+      "regions": 22
+    },
+    {
+      "slug": "turtle-beach",
+      "file": "game/turtle-beach.svg",
+      "url": "https://ydqbdukxwgohotrbwqyo.supabase.co/storage/v1/object/public/site-media/game/turtle-beach.svg",
+      "bytes": 4802,
+      "regions": 19
+    },
+    {
+      "slug": "elephant-tree",
+      "file": "game/elephant-tree.svg",
+      "url": "https://ydqbdukxwgohotrbwqyo.supabase.co/storage/v1/object/public/site-media/game/elephant-tree.svg",
+      "bytes": 6479,
+      "regions": 28
+    },
+    {
+      "slug": "lion-sun",
+      "file": "game/lion-sun.svg",
+      "url": "https://ydqbdukxwgohotrbwqyo.supabase.co/storage/v1/object/public/site-media/game/lion-sun.svg",
+      "bytes": 9294,
+      "regions": 39
+    },
+    {
+      "slug": "rabbit-carrot",
+      "file": "game/rabbit-carrot.svg",
+      "url": "https://ydqbdukxwgohotrbwqyo.supabase.co/storage/v1/object/public/site-media/game/rabbit-carrot.svg",
+      "bytes": 8820,
+      "regions": 38
+    },
+    {
+      "slug": "penguin-snow",
+      "file": "game/penguin-snow.svg",
+      "url": "https://ydqbdukxwgohotrbwqyo.supabase.co/storage/v1/object/public/site-media/game/penguin-snow.svg",
+      "bytes": 5372,
+      "regions": 20
+    },
+    {
+      "slug": "butterfly-garden",
+      "file": "game/butterfly-garden.svg",
+      "url": "https://ydqbdukxwgohotrbwqyo.supabase.co/storage/v1/object/public/site-media/game/butterfly-garden.svg",
+      "bytes": 8423,
+      "regions": 36
+    },
+    {
+      "slug": "happy-fish",
+      "file": "game/happy-fish.svg",
+      "url": "https://ydqbdukxwgohotrbwqyo.supabase.co/storage/v1/object/public/site-media/game/happy-fish.svg",
+      "bytes": 2501,
+      "regions": 12
+    },
+    {
+      "slug": "sunflower-bee",
+      "file": "game/sunflower-bee.svg",
+      "url": "https://ydqbdukxwgohotrbwqyo.supabase.co/storage/v1/object/public/site-media/game/sunflower-bee.svg",
+      "bytes": 8985,
+      "regions": 37
+    },
+    {
+      "slug": "tulip-garden",
+      "file": "game/tulip-garden.svg",
+      "url": "https://ydqbdukxwgohotrbwqyo.supabase.co/storage/v1/object/public/site-media/game/tulip-garden.svg",
+      "bytes": 6440,
+      "regions": 25
+    },
+    {
+      "slug": "rose-bouquet",
+      "file": "game/rose-bouquet.svg",
+      "url": "https://ydqbdukxwgohotrbwqyo.supabase.co/storage/v1/object/public/site-media/game/rose-bouquet.svg",
+      "bytes": 6261,
+      "regions": 23
+    },
+    {
+      "slug": "daisy-garden",
+      "file": "game/daisy-garden.svg",
+      "url": "https://ydqbdukxwgohotrbwqyo.supabase.co/storage/v1/object/public/site-media/game/daisy-garden.svg",
+      "bytes": 8827,
+      "regions": 41
+    },
+    {
+      "slug": "watering-flowers",
+      "file": "game/watering-flowers.svg",
+      "url": "https://ydqbdukxwgohotrbwqyo.supabase.co/storage/v1/object/public/site-media/game/watering-flowers.svg",
+      "bytes": 9862,
+      "regions": 43
+    },
+    {
+      "slug": "flower-pot",
+      "file": "game/flower-pot.svg",
+      "url": "https://ydqbdukxwgohotrbwqyo.supabase.co/storage/v1/object/public/site-media/game/flower-pot.svg",
+      "bytes": 7482,
+      "regions": 33
+    },
+    {
+      "slug": "rainbow-garden",
+      "file": "game/rainbow-garden.svg",
+      "url": "https://ydqbdukxwgohotrbwqyo.supabase.co/storage/v1/object/public/site-media/game/rainbow-garden.svg",
+      "bytes": 9571,
+      "regions": 40
+    },
+    {
+      "slug": "bee-hive",
+      "file": "game/bee-hive.svg",
+      "url": "https://ydqbdukxwgohotrbwqyo.supabase.co/storage/v1/object/public/site-media/game/bee-hive.svg",
+      "bytes": 9360,
+      "regions": 42
+    },
+    {
+      "slug": "sunny-flower",
+      "file": "game/sunny-flower.svg",
+      "url": "https://ydqbdukxwgohotrbwqyo.supabase.co/storage/v1/object/public/site-media/game/sunny-flower.svg",
+      "bytes": 3588,
+      "regions": 12
+    },
+    {
+      "slug": "christmas-tree",
+      "file": "game/christmas-tree.svg",
+      "url": "https://ydqbdukxwgohotrbwqyo.supabase.co/storage/v1/object/public/site-media/game/christmas-tree.svg",
+      "bytes": 6425,
+      "regions": 32
+    },
+    {
+      "slug": "snowman-winter",
+      "file": "game/snowman-winter.svg",
+      "url": "https://ydqbdukxwgohotrbwqyo.supabase.co/storage/v1/object/public/site-media/game/snowman-winter.svg",
+      "bytes": 7256,
+      "regions": 32
+    },
+    {
+      "slug": "reindeer-face",
+      "file": "game/reindeer-face.svg",
+      "url": "https://ydqbdukxwgohotrbwqyo.supabase.co/storage/v1/object/public/site-media/game/reindeer-face.svg",
+      "bytes": 5225,
+      "regions": 24
+    },
+    {
+      "slug": "christmas-stocking",
+      "file": "game/christmas-stocking.svg",
+      "url": "https://ydqbdukxwgohotrbwqyo.supabase.co/storage/v1/object/public/site-media/game/christmas-stocking.svg",
+      "bytes": 5184,
+      "regions": 24
+    },
+    {
+      "slug": "christmas-wreath",
+      "file": "game/christmas-wreath.svg",
+      "url": "https://ydqbdukxwgohotrbwqyo.supabase.co/storage/v1/object/public/site-media/game/christmas-wreath.svg",
+      "bytes": 7577,
+      "regions": 35
+    },
+    {
+      "slug": "santa-hat-gifts",
+      "file": "game/santa-hat-gifts.svg",
+      "url": "https://ydqbdukxwgohotrbwqyo.supabase.co/storage/v1/object/public/site-media/game/santa-hat-gifts.svg",
+      "bytes": 5575,
+      "regions": 26
+    },
+    {
+      "slug": "christmas-ball",
+      "file": "game/christmas-ball.svg",
+      "url": "https://ydqbdukxwgohotrbwqyo.supabase.co/storage/v1/object/public/site-media/game/christmas-ball.svg",
+      "bytes": 3911,
+      "regions": 12
+    },
+    {
+      "slug": "letter-a-apple",
+      "file": "game/letter-a-apple.svg",
+      "url": "https://ydqbdukxwgohotrbwqyo.supabase.co/storage/v1/object/public/site-media/game/letter-a-apple.svg",
+      "bytes": 5236,
+      "regions": 21
+    },
+    {
+      "slug": "letter-b-butterfly",
+      "file": "game/letter-b-butterfly.svg",
+      "url": "https://ydqbdukxwgohotrbwqyo.supabase.co/storage/v1/object/public/site-media/game/letter-b-butterfly.svg",
+      "bytes": 5445,
+      "regions": 22
+    },
+    {
+      "slug": "letter-c-cat",
+      "file": "game/letter-c-cat.svg",
+      "url": "https://ydqbdukxwgohotrbwqyo.supabase.co/storage/v1/object/public/site-media/game/letter-c-cat.svg",
+      "bytes": 4415,
+      "regions": 17
+    },
+    {
+      "slug": "letter-d-dog",
+      "file": "game/letter-d-dog.svg",
+      "url": "https://ydqbdukxwgohotrbwqyo.supabase.co/storage/v1/object/public/site-media/game/letter-d-dog.svg",
+      "bytes": 6016,
+      "regions": 25
+    },
+    {
+      "slug": "number-1-sun",
+      "file": "game/number-1-sun.svg",
+      "url": "https://ydqbdukxwgohotrbwqyo.supabase.co/storage/v1/object/public/site-media/game/number-1-sun.svg",
+      "bytes": 4712,
+      "regions": 19
+    },
+    {
+      "slug": "number-2-balloons",
+      "file": "game/number-2-balloons.svg",
+      "url": "https://ydqbdukxwgohotrbwqyo.supabase.co/storage/v1/object/public/site-media/game/number-2-balloons.svg",
+      "bytes": 4063,
+      "regions": 15
+    },
+    {
+      "slug": "number-3-stars",
+      "file": "game/number-3-stars.svg",
+      "url": "https://ydqbdukxwgohotrbwqyo.supabase.co/storage/v1/object/public/site-media/game/number-3-stars.svg",
+      "bytes": 5264,
+      "regions": 25
+    },
+    {
+      "slug": "number-5-flowers",
+      "file": "game/number-5-flowers.svg",
+      "url": "https://ydqbdukxwgohotrbwqyo.supabase.co/storage/v1/object/public/site-media/game/number-5-flowers.svg",
+      "bytes": 9039,
+      "regions": 40
+    },
+    {
+      "slug": "big-star",
+      "file": "game/big-star.svg",
+      "url": "https://ydqbdukxwgohotrbwqyo.supabase.co/storage/v1/object/public/site-media/game/big-star.svg",
+      "bytes": 2664,
+      "regions": 12
+    }
+  ]
+}

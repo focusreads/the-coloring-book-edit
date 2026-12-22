@@ -10,11 +10,11 @@ import { readFileSync } from 'node:fs';
 const data = JSON.parse(readFileSync(new URL('../lib/coloring-game/pages.json', import.meta.url), 'utf8'));
 const pages = data.pages;
 
-test('exactly 258 pages with the planned category split', () => {
-  assert.equal(pages.length, 258);
+test('exactly 238 pages with the planned category split', () => {
+  assert.equal(pages.length, 238);
   const byCat = {};
   for (const p of pages) byCat[p.category] = (byCat[p.category] || 0) + 1;
-  assert.deepEqual(byCat, {'Capybara': 17, 'Animals': 59, 'Flowers': 13, 'Christmas': 10, 'Letters & Numbers': 46, 'Dinosaurs': 10, 'Space': 11, 'Vehicles': 18, 'Fantasy': 12, 'Birthday': 9, 'Professions': 11, 'Food': 11, 'Ocean': 9, 'Farm': 8, 'Weather': 7, 'Music': 7});
+  assert.deepEqual(byCat, {'Capybara': 16, 'Animals': 59, 'Flowers': 13, 'Christmas': 9, 'Letters & Numbers': 46, 'Dinosaurs': 8, 'Space': 11, 'Vehicles': 18, 'Fantasy': 12, 'Birthday': 7, 'Professions': 9, 'Food': 11, 'Ocean': 6, 'Farm': 5, 'Weather': 4, 'Music': 4});
   assert.deepEqual(data.categories, ['Capybara', 'Animals', 'Flowers', 'Christmas', 'Letters & Numbers', 'Dinosaurs', 'Vehicles', 'Space', 'Fantasy', 'Professions', 'Food', 'Birthday', 'Ocean', 'Farm', 'Weather', 'Music']);
 });
 
