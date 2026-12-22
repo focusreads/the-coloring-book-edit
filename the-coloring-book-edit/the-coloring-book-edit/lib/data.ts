@@ -15,6 +15,49 @@ import { fetchAdminGame, fetchGameContent, gameSliceChanged, syncGameDiff } from
 // segmentWithLastGood() so a failed segment serves its own last
 // successful snapshot and can never poison the fallback.
 import { safeSegment, logQueryFailure, createLastGoodRegistry, segmentWithLastGood, logSegmentStatus } from './data-resilience.mjs';
+// Route A survival layer (2026-12-21 preview): bundled public snapshot
+// + repo-static media. A Supabase segment that FAILS with no last-good
+// copy serves its snapshot rows through the same assembly below, so
+// public pages keep rendering during a Supabase restriction window
+// (402s). Successful live segments are never replaced, and Admin
+// never reads the snapshot. Storage/proxy media URLs render as
+// /media/... (staged files only); database values stay untouched.
+// Server-only: the browser keeps its last-good/seed chrome behavior
+// and never downloads the snapshot bundle.
+import { rewriteMediaUrl, rewriteMediaText } from './media-rewrite.mjs';
+import {
+  snapshotCategories, snapshotBooks, snapshotArticles, snapshotReviews,
+  snapshotSettingsBase, snapshotSettingsRow, snapshotImageSlugs,
+  snapshotExternalImages, snapshotArticleBySlug, snapshotGame,
+} from './snapshot/snapshot.mjs';
+import { mapGameCategory, mapGamePage, mapGameParentLink, parseGameSettings } from './coloring-game/data';
+
+type SnapshotBundle = { snapshot: any; mediaIndex: any };
+let snapshotBundle: SnapshotBundle | null = null;
+let snapshotBundleTried = false;
+async function loadSnapshotBundle(): Promise<SnapshotBundle | null> {
+  if (typeof window !== 'undefined') return null;
+  if (snapshotBundleTried) return snapshotBundle;
+  snapshotBundleTried = true;
+  try {
+    const [snap, idx] = await Promise.all([
+      import('./snapshot/public-snapshot.json'),
+      import('./snapshot/media-index.json'),
+    ]);
+    snapshotBundle = {
+      snapshot: (snap as any).default ?? snap,
+      mediaIndex: (idx as any).default ?? idx,
+    };
+  } catch {
+    snapshotBundle = null;
+  }
+  return snapshotBundle;
+}
+const rw = (bundle: SnapshotBundle | null, url: string): string =>
+  (bundle ? rewriteMediaUrl(url, bundle.mediaIndex) : url);
+const rwText = (bundle: SnapshotBundle | null, text: string): string =>
+  (bundle ? rewriteMediaText(text, bundle.mediaIndex) : text);
+const isSnapshotSource = (r: { source: string }) => (r.source as string) === 'snapshot';
 
 /**
  * Supabase data layer.
@@ -284,21 +327,32 @@ export async function fetchPublicContent(opts?: { products?: boolean; fresh?: bo
  * ISR then keeps the last good page instead of caching an empty body.
  */
 export async function fetchArticleContent(slug: string): Promise<string | null> {
+  const bundle = await loadSnapshotBundle();
+  const snapshotContent = () => {
+    const row = bundle ? snapshotArticleBySlug(bundle.snapshot, slug) : null;
+    return row ? rwText(bundle, s(row.content)) : null;
+  };
   const sb = getSupabase();
-  if (!sb) return null;
+  if (!sb) return snapshotContent();
   const r = await safeSegment('article-content', 'article', (signal) => sb.from('articles')
     .select('content,featured_image_url')
     .eq('slug', slug).eq('status', 'published').abortSignal(signal).maybeSingle(), null);
-  if (r.failed) throw new Error('article content fetch degraded: supabase query timeout');
+  if (r.failed) {
+    // Route A: serve the bundled body during a Supabase outage; only
+    // a slug the snapshot does not know keeps the retryable throw.
+    const fromSnapshot = snapshotContent();
+    if (fromSnapshot !== null) return fromSnapshot;
+    throw new Error('article content fetch degraded: supabase query timeout');
+  }
   if (!r.data) return null;
   const content = s((r.data as Row).content);
   // Preserve the versioned seed refresh: an unedited row still carrying
   // the previous seed body shows the refreshed seed copy (read-only).
   if (isPreviousSeedContent(slug, content)) {
     const seedCopy = seedArticles.find((a) => a.slug === slug);
-    if (seedCopy) return seedCopy.content;
+    if (seedCopy) return rwText(bundle, seedCopy.content);
   }
-  return content;
+  return rwText(bundle, content);
 }
 
 /**
@@ -315,26 +369,44 @@ export async function fetchArticleContent(slug: string): Promise<string | null> 
  */
 export async function fetchArticleBySlug(slug: string): Promise<{ article: Article | null; failed: boolean }> {
   const seedCopy = seedArticles.find((a) => a.slug === slug);
+  const bundle = await loadSnapshotBundle();
+  // Route A article mapping shared by the live and snapshot paths:
+  // staged Storage/proxy artwork renders as /media/... (see
+  // lib/media-rewrite.mjs); unstaged values keep their live behavior.
+  const finish = (row: Row): Article => {
+    const mapped = mapArticle(row);
+    const fiu = s(row.featured_image_url);
+    if (fiu && /^https?:\/\//i.test(fiu)) mapped.featuredImage = rw(bundle, fiu);
+    else if (fiu) mapped.featuredImage = rw(bundle, `/api/img/article/${mapped.slug}`);
+    mapped.pinImage = rw(bundle, normalizeImgUrl(mapped.pinImage));
+    // Preserve the versioned seed refresh, as in fetchArticleContent.
+    // The hash check runs on the raw stored body, before rewriting.
+    if (isPreviousSeedContent(slug, mapped.content) && seedCopy) mapped.content = seedCopy.content;
+    mapped.content = rwText(bundle, mapped.content);
+    return mapped;
+  };
+  const fromSnapshot = (): Article | null => {
+    const row = bundle ? snapshotArticleBySlug(bundle.snapshot, slug) : null;
+    return row ? finish(row) : null;
+  };
   const sb = getSupabase();
-  if (!sb) return { article: seedCopy ?? null, failed: false };
+  if (!sb) return { article: fromSnapshot() ?? seedCopy ?? null, failed: false };
   const r = await safeSegment('article-by-slug', 'article', (signal) => sb.from('articles')
     .select(`${PUBLIC_COLUMNS.articles},content,featured_image_url`)
     .eq('slug', slug).eq('status', 'published').abortSignal(signal).maybeSingle(), null,
     { attempts: 3, timeoutMs: 8000 });
-  if (r.failed) return { article: null, failed: true };
-  if (!r.data) return { article: seedCopy ?? null, failed: false };
-  const row = r.data as Row;
-  const mapped = mapArticle(row);
-  // Mirror public-list rendering: artwork is served via the image
-  // proxy whenever the row carries a database-served image (see
-  // fetchPublicContentUncached). External URLs (Supabase Storage,
-  // Storage phase 2) are served directly, never proxified.
-  const fiu = s(row.featured_image_url);
-  if (fiu && !/^https?:\/\//i.test(fiu)) mapped.featuredImage = `/api/img/article/${mapped.slug}`;
-  mapped.pinImage = normalizeImgUrl(mapped.pinImage);
-  // Preserve the versioned seed refresh, as in fetchArticleContent.
-  if (isPreviousSeedContent(slug, mapped.content) && seedCopy) mapped.content = seedCopy.content;
-  return { article: mapped, failed: false };
+  if (r.failed) {
+    // Route A: the bundled snapshot answers during a Supabase outage.
+    // A slug the snapshot does not know stays failed=true so the page
+    // keeps its retryable behavior instead of caching a false 404.
+    const snapArticle = fromSnapshot();
+    return snapArticle ? { article: snapArticle, failed: false } : { article: null, failed: true };
+  }
+  if (!r.data) return {
+    article: seedCopy ? { ...seedCopy, featuredImage: rw(bundle, seedCopy.featuredImage), pinImage: rw(bundle, seedCopy.pinImage), content: rwText(bundle, seedCopy.content) } : null,
+    failed: false,
+  };
+  return { article: finish(r.data as Row), failed: false };
 }
 
 /**
@@ -385,11 +457,31 @@ export async function fetchSitemapEntries(): Promise<SitemapEntry[]> {
   // rows instead of the seed list; seed-static entries remain the
   // fallback when the database is unreachable, so the build and the
   // sitemap never fail on a slow database.
+  const bundle = await loadSnapshotBundle();
+  // Route A: a failed sitemap segment falls back to its bundled
+  // snapshot group, so the sitemap keeps every live URL during a
+  // Supabase outage instead of shrinking to the seed list.
+  const snapshotGroup = (name: string): SitemapEntry[] | null => {
+    if (!bundle) return null;
+    const snap = bundle.snapshot;
+    const toEntries = (rows: Row[], toPath: (slug: string) => string, skipDemo = false) => rows
+      .filter((row) => s(row.slug) && row.status === 'published' && !(skipDemo && Boolean(row.is_demo)))
+      .map((row) => ({ path: toPath(s(row.slug)), lastModified: sitemapDate(row) }));
+    if (name === 'sitemap:categories') return (snap.tables.categories || [])
+      .filter((row: Row) => s(row.slug))
+      .map((row: Row) => ({ path: `/category/${s(row.slug)}`, lastModified: sitemapDate(row) }));
+    if (name === 'sitemap:books') return toEntries(snap.tables.books || [], (slug) => `/books/${slug}`, true);
+    if (name === 'sitemap:articles') return toEntries(snap.tables.articles || [], (slug) => `/articles/${slug}`);
+    if (name === 'sitemap:reviews') return toEntries(snap.tables.book_reviews || [], (slug) => `/reviews/${slug}`);
+    return null;
+  };
   const sb = getSupabase();
   if (!sb) {
     if (process.env.NODE_ENV === 'production')
       logQueryFailure({ query: 'supabase-client', route: 'sitemap', error: { code: 'CONFIG', message: 'Supabase env vars missing' } });
-    return seedSitemapEntries();
+    const fromSnapshot = ['sitemap:categories', 'sitemap:books', 'sitemap:articles', 'sitemap:reviews']
+      .flatMap((name) => snapshotGroup(name) ?? []);
+    return fromSnapshot.length ? fromSnapshot : seedSitemapEntries();
   }
   // Each segment is independent and logs its own failure (route=
   // sitemap): one failed query never removes the other URL groups.
@@ -403,7 +495,7 @@ export async function fetchSitemapEntries(): Promise<SitemapEntry[]> {
     skipDemo = false,
   ): Promise<SitemapEntry[] | null> => {
     const r = await safeSegment(name, 'sitemap', run, null, segmentOpts);
-    if (r.failed) return null;
+    if (r.failed) return snapshotGroup(name);
     return ((r.data || []) as Row[])
       .filter((row) => s(row.slug) && !(skipDemo && Boolean(row.is_demo)))
       .map((row) => ({ path: toPath(s(row.slug)), lastModified: sitemapDate(row) }));
@@ -418,6 +510,62 @@ export async function fetchSitemapEntries(): Promise<SitemapEntry[]> {
   // Total failure: seed-static entries keep the sitemap valid.
   if (parts.every((p) => p === null)) return seedSitemapEntries();
   return parts.flatMap((p) => p ?? []);
+}
+
+/**
+ * Route A whole-DB snapshot build (2026-12-21 preview). Used only
+ * when Supabase is not configured at all, or as the build-time last
+ * resort: the same mappers/settings/game parsing as the live
+ * assembly, fed by bundled snapshot rows. The normal outage path
+ * substitutes snapshot rows per failed segment inside
+ * fetchPublicContentUncached instead, so live segments keep winning.
+ */
+function buildSnapshotDB(bundle: SnapshotBundle, variant: PublicVariant): DB {
+  const snap = bundle.snapshot;
+  const db = seedDB();
+  db.categories = snapshotCategories(snap).map(mapCategory)
+    .map((c) => ({ ...c, imageUrl: rw(bundle, c.imageUrl) }));
+  const bookImgSlugs = new Set(snapshotImageSlugs(snap, 'books', 'cover_url').map((r: Row) => s(r.slug)));
+  const artImgSlugs = new Set(snapshotImageSlugs(snap, 'articles', 'featured_image_url').map((r: Row) => s(r.slug)));
+  const revImgSlugs = new Set(snapshotImageSlugs(snap, 'book_reviews', 'featured_image_url').map((r: Row) => s(r.slug)));
+  const extMap = (rows: Row[], field: string) => new Map(rows
+    .map((r: Row) => [s(r.slug), rw(bundle, s(r[field]))] as const)
+    .filter(([, u]) => Boolean(u)));
+  const bookExtMap = extMap(snapshotExternalImages(snap, 'books', 'cover_url'), 'cover_url');
+  const artExtMap = extMap(snapshotExternalImages(snap, 'articles', 'featured_image_url'), 'featured_image_url');
+  const revExtMap = extMap(snapshotExternalImages(snap, 'book_reviews', 'featured_image_url'), 'featured_image_url');
+  db.books = snapshotBooks(snap).map(mapBook).filter((b) => !b.demo)
+    .map((b) => ({ ...b, coverUrl: bookExtMap.get(b.slug) ?? (bookImgSlugs.has(b.slug) ? rw(bundle, `/api/img/book/${b.slug}`) : '') }));
+  const slugById = new Map(db.books.map((b) => [b.id, b.slug]));
+  const guides = snapshotArticles(snap).map(mapArticle)
+    .map((a) => ({ ...a, featuredImage: artExtMap.get(a.slug) ?? (artImgSlugs.has(a.slug) ? rw(bundle, `/api/img/article/${a.slug}`) : ''), pinImage: rw(bundle, normalizeImgUrl(a.pinImage)) }));
+  const reviews = snapshotReviews(snap).map((r: Row) => mapReview(r, slugById))
+    .filter((a) => !a.slug.startsWith('review-demo-'))
+    .map((a) => ({ ...a, featuredImage: revExtMap.get(a.slug) ?? (revImgSlugs.has(a.slug) ? rw(bundle, `/api/img/review/${a.slug}`) : ''), pinImage: rw(bundle, normalizeImgUrl(a.pinImage)) }));
+  db.articles = [...guides, ...reviews];
+  const settingsRows = [...snapshotSettingsBase(snap, PRODUCT_SETTING_KEYS)];
+  if (variant === 'products') {
+    for (const key of PRODUCT_SETTING_KEYS) {
+      const row = snapshotSettingsRow(snap, key);
+      if (row) settingsRows.push(row);
+    }
+  }
+  if (settingsRows.length) applySettings(db, settingsRows);
+  db.wildwayAds = db.wildwayAds.map((a) => a.imageUrl?.startsWith('data:')
+    ? { ...a, imageUrl: rw(bundle, `/api/img/setting/wildwayAds/${encodeURIComponent(a.id)}`) }
+    : { ...a, imageUrl: rw(bundle, normalizeImgUrl(a.imageUrl || '')) });
+  if (variant === 'products') {
+    db.capybaraProducts = db.capybaraProducts.map((x) => x.imageUrl?.startsWith('data:')
+      ? { ...x, imageUrl: rw(bundle, `/api/img/setting/capybaraProducts/${encodeURIComponent(x.id)}`) }
+      : { ...x, imageUrl: rw(bundle, normalizeImgUrl(x.imageUrl || '')) });
+  }
+  const game = snapshotGame(snap);
+  db.gamePages = game.pages.map(mapGamePage)
+    .map((p) => ({ ...p, svgUrl: rw(bundle, p.svgUrl), thumbUrl: rw(bundle, p.thumbUrl) }));
+  db.gameCategories = game.categories.map(mapGameCategory);
+  db.gameParentLinks = game.parentLinks.map(mapGameParentLink);
+  db.gameSettings = parseGameSettings(game.settingsValue);
+  return db;
 }
 
 /* Reliability fix 2026-12-12: Supabase (Nano) intermittently times out
@@ -449,11 +597,19 @@ async function fetchPublicContentUncached(variant: PublicVariant): Promise<{ db:
   // the 60s page budget. If both attempts fail, the build fail-safe
   // above stops the deploy instead of shipping empty shelves.
   const buildOpts = { attempts: 2, timeoutMs: 20000 };
+  // Route A (2026-12-21 preview): bundled snapshot bundle for the
+  // per-segment substitution below + media rewriting. Null in the
+  // browser, where behavior stays exactly as before.
+  const bundle = await loadSnapshotBundle();
+  const snapSub = <T extends { failed: boolean; source: string; data: unknown }>(r: T, rows: unknown): T =>
+    (bundle && r.failed && r.source === 'none' && rows
+      ? { ...r, data: rows, source: 'snapshot' }
+      : r) as T;
   const sb = getSupabase();
   if (!sb) {
     if (process.env.NODE_ENV === 'production')
       logQueryFailure({ query: 'supabase-client', route: variant, error: { code: 'CONFIG', message: 'Supabase env vars missing' } });
-    return { db: seed, complete: false };
+    return { db: bundle ? buildSnapshotDB(bundle, variant) : seed, complete: false };
   }
   const stale = publicCaches[variant]?.db;
   try {
@@ -480,7 +636,7 @@ async function fetchPublicContentUncached(variant: PublicVariant): Promise<{ db:
       if (delayMs > 0) return (async () => { await new Promise((r) => setTimeout(r, delayMs)); return q; })();
       return q;
     };
-    const [cats, books, settingsBase] = await Promise.all([
+    const [catsRaw, booksRaw, settingsBaseRaw] = await Promise.all([
       segmentWithLastGood(lastGood, 'categories', variant, (signal) => sb.from('categories').select(PUBLIC_COLUMNS.categories).order('created_at').abortSignal(signal), [] as Row[], isBuild ? buildOpts : {}),
       // Last-Good Cache (2026-12-13): core attempts 3 → 2 with
       // abort-on-timeout (no zombie queries) + jittered backoff.
@@ -489,6 +645,13 @@ async function fetchPublicContentUncached(variant: PublicVariant): Promise<{ db:
       segmentWithLastGood(lastGood, 'books', variant, booksRun, [] as Row[], isBuild ? buildOpts : { attempts: 2 }),
       segmentWithLastGood(lastGood, 'settings-base', variant, settingsBaseRun, [] as Row[], isBuild ? buildOpts : {}),
     ]);
+    // Route A substitution: a segment that failed with no last-good
+    // copy anywhere serves its bundled snapshot rows (source
+    // 'snapshot', failed stays true so the cycle never earns the
+    // fresh TTL and the next request retries the database).
+    const cats = snapSub(catsRaw, bundle ? snapshotCategories(bundle.snapshot) : null);
+    const books = snapSub(booksRaw, bundle ? snapshotBooks(bundle.snapshot) : null);
+    const settingsBase = snapSub(settingsBaseRaw, bundle ? snapshotSettingsBase(bundle.snapshot, PRODUCT_SETTING_KEYS) : null);
     let settings: { data: Row[] | null; error: unknown } = { data: settingsBase.data, error: settingsBase.failed && settingsBase.source === 'none' ? settingsBase.error : null };
     let capybaraRowFailed = false;
     let capybaraRowArrived = false;
@@ -508,8 +671,9 @@ async function fetchPublicContentUncached(variant: PublicVariant): Promise<{ db:
       // first good copy; last-good serving carries later distress.
       // Durable cure remains slimming the row (media URLs instead of
       // inline base64), tracked separately.
-      const productResults = await Promise.all(PRODUCT_SETTING_KEYS.map((key) =>
-        segmentWithLastGood(lastGood, `settings:${key}`, variant, (signal) => sb.from('site_settings').select(PUBLIC_COLUMNS.settings).eq('key', key).abortSignal(signal).maybeSingle(), null as Row | null, isBuild ? { attempts: 2, timeoutMs: 30000 } : { attempts: 2, timeoutMs: 30000 })));
+      const productResults = (await Promise.all(PRODUCT_SETTING_KEYS.map((key) =>
+        segmentWithLastGood(lastGood, `settings:${key}`, variant, (signal) => sb.from('site_settings').select(PUBLIC_COLUMNS.settings).eq('key', key).abortSignal(signal).maybeSingle(), null as Row | null, isBuild ? { attempts: 2, timeoutMs: 30000 } : { attempts: 2, timeoutMs: 30000 }))))
+        .map((r, i) => snapSub(r, bundle ? snapshotSettingsRow(bundle.snapshot, PRODUCT_SETTING_KEYS[i]) : null));
       productResults.forEach((r, i) => {
         // A row served from last-good counts as arrived (2026-12-13):
         // only a failure with no copy anywhere is degradation.
@@ -532,7 +696,7 @@ async function fetchPublicContentUncached(variant: PublicVariant): Promise<{ db:
         error: capybaraRowFailed && !capybaraRowArrived ? productError : null,
       };
     }
-    const [arts, revs, bookImgs, artImgs, revImgs, bookExt, artExt, revExt] = await Promise.all([
+    const [artsRaw, revsRaw, bookImgsRaw, artImgsRaw, revImgsRaw, bookExtRaw, artExtRaw, revExtRaw] = await Promise.all([
       segmentWithLastGood(lastGood, 'articles', variant, (signal) => sb.from('articles').select(PUBLIC_COLUMNS.articles).eq('status', 'published').order('created_at', { ascending: false }).abortSignal(signal), [] as Row[], isBuild ? buildOpts : { attempts: 2 }),
       segmentWithLastGood(lastGood, 'reviews', variant, (signal) => sb.from('book_reviews').select(PUBLIC_COLUMNS.reviews).eq('status', 'published').order('created_at', { ascending: false }).abortSignal(signal), [] as Row[], isBuild ? buildOpts : {}),
       // Which rows have artwork (slug only — fast, no base64 transfer).
@@ -547,6 +711,14 @@ async function fetchPublicContentUncached(variant: PublicVariant): Promise<{ db:
       segmentWithLastGood(lastGood, 'article-images-external', variant, (signal) => sb.from('articles').select('slug,featured_image_url').eq('status', 'published').like('featured_image_url', 'http%').abortSignal(signal), [] as Row[], isBuild ? buildOpts : {}),
       segmentWithLastGood(lastGood, 'review-images-external', variant, (signal) => sb.from('book_reviews').select('slug,featured_image_url').eq('status', 'published').like('featured_image_url', 'http%').abortSignal(signal), [] as Row[], isBuild ? buildOpts : {}),
     ]);
+    const arts = snapSub(artsRaw, bundle ? snapshotArticles(bundle.snapshot) : null);
+    const revs = snapSub(revsRaw, bundle ? snapshotReviews(bundle.snapshot) : null);
+    const bookImgs = snapSub(bookImgsRaw, bundle ? snapshotImageSlugs(bundle.snapshot, 'books', 'cover_url') : null);
+    const artImgs = snapSub(artImgsRaw, bundle ? snapshotImageSlugs(bundle.snapshot, 'articles', 'featured_image_url') : null);
+    const revImgs = snapSub(revImgsRaw, bundle ? snapshotImageSlugs(bundle.snapshot, 'book_reviews', 'featured_image_url') : null);
+    const bookExt = snapSub(bookExtRaw, bundle ? snapshotExternalImages(bundle.snapshot, 'books', 'cover_url') : null);
+    const artExt = snapSub(artExtRaw, bundle ? snapshotExternalImages(bundle.snapshot, 'articles', 'featured_image_url') : null);
+    const revExt = snapSub(revExtRaw, bundle ? snapshotExternalImages(bundle.snapshot, 'book_reviews', 'featured_image_url') : null);
     // Record this cycle's segment outcomes for detail-page 404
     // protection (segmentDegraded) before any return path below.
     for (const [name, r] of [['books', books], ['articles', arts], ['categories', cats], ['reviews', revs]] as const)
@@ -573,9 +745,15 @@ async function fetchPublicContentUncached(variant: PublicVariant): Promise<{ db:
     //    copy anywhere → throw (empty Capybara shelf protection).
     // Throwing makes ISR keep serving the previous good page; the
     // next regeneration retries against a recovering database.
-    const booksHasGood = !books.failed || books.source === 'last-good' || Boolean(stale?.books?.length);
-    const artsHasGood = !arts.failed || arts.source === 'last-good' || Boolean(stale?.articles?.length);
-    const catsHasGood = !cats.failed || cats.source === 'last-good' || Boolean(stale?.categories?.length);
+    // Route A: a snapshot-served segment counts as having a good
+    // copy (the bundled rows are real published content), so the
+    // render guard below throws only when no layer — live,
+    // last-good, stale, or snapshot — can supply the segment. At
+    // build time this also lets a Route A deploy prerender real
+    // shelves from the snapshot instead of failing the build.
+    const booksHasGood = !books.failed || books.source === 'last-good' || isSnapshotSource(books) || Boolean(stale?.books?.length);
+    const artsHasGood = !arts.failed || arts.source === 'last-good' || isSnapshotSource(arts) || Boolean(stale?.articles?.length);
+    const catsHasGood = !cats.failed || cats.source === 'last-good' || isSnapshotSource(cats) || Boolean(stale?.categories?.length);
     const booksDown = books.failed && !booksHasGood;
     // Categories down with no copy anywhere would make every
     // category page 404 (QA finding 2026-12-13: all 5 category
@@ -612,7 +790,7 @@ async function fetchPublicContentUncached(variant: PublicVariant): Promise<{ db:
     logSegmentStatus({
       segment: 'shelf:books',
       status: books.failed ? 'fallback' : 'ok',
-      source: books.failed ? (books.source === 'last-good' ? 'last-good' : 'none') : 'db',
+      source: (books.failed ? (isSnapshotSource(books) ? 'last-good' : books.source === 'last-good' ? 'last-good' : 'none') : 'db') as 'db' | 'last-good' | 'none',
       cacheAgeMs: books.cacheAgeMs,
       route: variant,
     });
@@ -626,7 +804,8 @@ async function fetchPublicContentUncached(variant: PublicVariant): Promise<{ db:
     // own last-good rows on failure (segmentWithLastGood). The
     // stale whole-DB copy remains a final fallback for segments
     // with no registry copy yet.
-    if ((!cats.failed || cats.source === 'last-good') && cats.data?.length) db.categories = cats.data.map(mapCategory);
+    if ((!cats.failed || cats.source === 'last-good' || isSnapshotSource(cats)) && cats.data?.length)
+      db.categories = cats.data.map(mapCategory).map((c) => ({ ...c, imageUrl: rw(bundle, c.imageUrl) }));
     else if (cats.failed && stale) db.categories = stale.categories;
     // Trust the database for books/articles/reviews, even when empty.
     // Safety net: legacy demo-flagged rows never reach public pages.
@@ -641,15 +820,18 @@ async function fetchPublicContentUncached(variant: PublicVariant): Promise<{ db:
     // genuine 404, so real covers are never blanked by a timeout.
     const bookImgUnknown = bookImgs.failed && bookImgs.source === 'none';
     // External artwork URLs (Storage phase 2) win over the proxy.
+    // Route A: staged Storage URLs render as /media/... and staged
+    // proxy references resolve to their static file, so public
+    // pages stop depending on Supabase Storage/DB for artwork.
     const extMap = (rows: Row[] | null | undefined, field: string) => new Map((rows || [])
-      .map((r: Row) => [s(r.slug), s(r[field])] as const)
-      .filter(([, u]) => /^https?:\/\//i.test(u)));
+      .map((r: Row) => [s(r.slug), rw(bundle, s(r[field]))] as const)
+      .filter(([, u]) => /^https?:\/\//i.test(u) || u.startsWith('/media/')));
     const bookExtMap = extMap(bookExt.data, 'cover_url');
     const artExtMap = extMap(artExt.data, 'featured_image_url');
     const revExtMap = extMap(revExt.data, 'featured_image_url');
-    if (!books.failed || books.source === 'last-good') {
+    if (!books.failed || books.source === 'last-good' || isSnapshotSource(books)) {
       db.books = (books.data || []).map(mapBook).filter((b) => !b.demo)
-        .map((b) => ({ ...b, coverUrl: bookExtMap.get(b.slug) ?? (bookImgUnknown || bookImgSlugs.has(b.slug) ? `/api/img/book/${b.slug}` : '') }));
+        .map((b) => ({ ...b, coverUrl: bookExtMap.get(b.slug) ?? (bookImgUnknown || bookImgSlugs.has(b.slug) ? rw(bundle, `/api/img/book/${b.slug}`) : '') }));
     } else if (stale) {
       db.books = stale.books;
     }
@@ -659,10 +841,12 @@ async function fetchPublicContentUncached(variant: PublicVariant): Promise<{ db:
     const artImgUnknown = artImgs.failed && artImgs.source === 'none';
     const revImgUnknown = revImgs.failed && revImgs.source === 'none';
     const guides = (arts.data || []).map(mapArticle)
-      .map((a) => ({ ...a, featuredImage: artExtMap.get(a.slug) ?? (artImgUnknown || artImgSlugs.has(a.slug) ? `/api/img/article/${a.slug}` : ''), pinImage: normalizeImgUrl(a.pinImage) }));
+      .map((a) => ({ ...a, featuredImage: artExtMap.get(a.slug) ?? (artImgUnknown || artImgSlugs.has(a.slug) ? rw(bundle, `/api/img/article/${a.slug}`) : ''), pinImage: normalizeImgUrl(a.pinImage) }))
+      .map((a) => ({ ...a, pinImage: rw(bundle, a.pinImage) }));
     const reviews = (revs.data || []).map((r: Row) => mapReview(r, slugById))
       .filter((a) => !a.slug.startsWith('review-demo-'))
-      .map((a) => ({ ...a, featuredImage: revExtMap.get(a.slug) ?? (revImgUnknown || revImgSlugs.has(a.slug) ? `/api/img/review/${a.slug}` : ''), pinImage: normalizeImgUrl(a.pinImage) }));
+      .map((a) => ({ ...a, featuredImage: revExtMap.get(a.slug) ?? (revImgUnknown || revImgSlugs.has(a.slug) ? rw(bundle, `/api/img/review/${a.slug}`) : ''), pinImage: normalizeImgUrl(a.pinImage) }))
+      .map((a) => ({ ...a, pinImage: rw(bundle, a.pinImage) }));
     // Merge newly added seed articles that are not in Supabase yet, so they
     // are public immediately after deployment with no SQL. Once imported
     // (marker in site_settings), the database row alone governs the article,
@@ -680,7 +864,7 @@ async function fetchPublicContentUncached(variant: PublicVariant): Promise<{ db:
       const seedCopy = seedArticles.find((a) => a.slug === g.slug);
       return seedCopy ? { ...g, content: seedCopy.content } : g;
     });
-    db.articles = [...refreshedGuides, ...pendingSeed.map((a) => ({ ...a })), ...reviews];
+    db.articles = [...refreshedGuides, ...pendingSeed.map((a) => ({ ...a, featuredImage: rw(bundle, a.featuredImage), pinImage: rw(bundle, a.pinImage), content: rwText(bundle, a.content) })), ...reviews];
     // Articles failed with no registry copy (partial serving): a
     // stale article list beats an empty blog until the next cycle.
     // When the registry supplied last-good rows, guides above
@@ -695,8 +879,8 @@ async function fetchPublicContentUncached(variant: PublicVariant): Promise<{ db:
     // like capybara artwork; /images/... and Storage URLs pass
     // through normalized.
     db.wildwayAds = db.wildwayAds.map((a) => a.imageUrl?.startsWith('data:')
-      ? { ...a, imageUrl: `/api/img/setting/wildwayAds/${encodeURIComponent(a.id)}` }
-      : { ...a, imageUrl: normalizeImgUrl(a.imageUrl || '') });
+      ? { ...a, imageUrl: rw(bundle, `/api/img/setting/wildwayAds/${encodeURIComponent(a.id)}`) }
+      : { ...a, imageUrl: rw(bundle, normalizeImgUrl(a.imageUrl || '')) });
     // Coloring game (Play & Color, 2026-12-18): light tables, own
     // last-good + bundled starter fallback — a game-table failure
     // (including "SQL not run yet") never degrades the rest of the
@@ -710,8 +894,8 @@ async function fetchPublicContentUncached(variant: PublicVariant): Promise<{ db:
       // Replace base64 artwork with CDN-cached proxy URLs in HTML.
       const proxify = <T extends { id: string; imageUrl: string }>(items: T[], key: string): T[] =>
         items.map((x) => x.imageUrl?.startsWith('data:')
-          ? { ...x, imageUrl: `/api/img/setting/${key}/${encodeURIComponent(x.id)}` }
-          : { ...x, imageUrl: normalizeImgUrl(x.imageUrl || '') });
+          ? { ...x, imageUrl: rw(bundle, `/api/img/setting/${key}/${encodeURIComponent(x.id)}`) }
+          : { ...x, imageUrl: rw(bundle, normalizeImgUrl(x.imageUrl || '')) });
       db.capybaraProducts = proxify(db.capybaraProducts, 'capybaraProducts');
     }
     // complete = every segment answered fresh this cycle; only a
@@ -727,7 +911,11 @@ async function fetchPublicContentUncached(variant: PublicVariant): Promise<{ db:
     // or the seed fallback.
     if ((e as { lastGoodGuard?: boolean })?.lastGoodGuard) throw e;
     if (stale) return { db: stale, complete: false };
-    if (process.env.NEXT_PHASE === 'phase-production-build') return { db: seed, complete: false };
+    // Route A: at build time the bundled snapshot beats the seed
+    // fallback, so a deploy built during a Supabase outage still
+    // prerenders the real catalog.
+    if (process.env.NEXT_PHASE === 'phase-production-build')
+      return { db: bundle ? buildSnapshotDB(bundle, variant) : seed, complete: false };
     throw e;
   }
 }
@@ -754,8 +942,23 @@ let chromeCache: { at: number; db: DB } | null = null;
 export async function fetchPublicChrome(): Promise<DB> {
   const seed = seedDB();
   seed.books = []; seed.articles = []; seed.capybaraProducts = [];
+  // Route A: server-side chrome falls back to snapshot categories +
+  // settings during an outage; in the browser bundle is null and the
+  // last-good/seed behavior below is unchanged.
+  const bundle = await loadSnapshotBundle();
+  const snapshotChrome = (): DB | null => {
+    if (!bundle) return null;
+    const db = seedDB();
+    db.books = []; db.articles = []; db.capybaraProducts = [];
+    db.categories = snapshotCategories(bundle.snapshot).map(mapCategory)
+      .map((c) => ({ ...c, imageUrl: rw(bundle, c.imageUrl) }));
+    const rows = snapshotSettingsBase(bundle.snapshot, PRODUCT_SETTING_KEYS)
+      .filter((r: Row) => r.key !== 'dashboardPanels' && r.key !== 'wildwayAds');
+    if (rows.length) applySettings(db, rows);
+    return db;
+  };
   const sb = getSupabase();
-  if (!sb) return chromeCache?.db ?? seed;
+  if (!sb) return chromeCache?.db ?? snapshotChrome() ?? seed;
   if (chromeCache && Date.now() - chromeCache.at < PUBLIC_TTL_MS) return chromeCache.db;
   try {
     const [cats, settings] = await Promise.all([
@@ -767,13 +970,21 @@ export async function fetchPublicChrome(): Promise<DB> {
     // stale chrome beats a seed footer with no links.
     if (settings.failed && chromeCache) return chromeCache.db;
     const db = seed;
-    if (!cats.failed && cats.data?.length) db.categories = cats.data.map(mapCategory);
+    if (!cats.failed && cats.data?.length) db.categories = cats.data.map(mapCategory)
+      .map((c) => ({ ...c, imageUrl: rw(bundle, c.imageUrl) }));
     else if (cats.failed && chromeCache) db.categories = chromeCache.db.categories;
+    else if (cats.failed && bundle) db.categories = snapshotCategories(bundle.snapshot).map(mapCategory)
+      .map((c) => ({ ...c, imageUrl: rw(bundle, c.imageUrl) }));
     if (!settings.failed && settings.data?.length) applySettings(db, settings.data);
+    else if (settings.failed && bundle) {
+      const rows = snapshotSettingsBase(bundle.snapshot, PRODUCT_SETTING_KEYS)
+        .filter((r: Row) => r.key !== 'dashboardPanels' && r.key !== 'wildwayAds');
+      if (rows.length) applySettings(db, rows);
+    }
     if (!settings.failed) chromeCache = { at: Date.now(), db };
     return db;
   } catch {
-    return chromeCache?.db ?? seed;
+    return chromeCache?.db ?? snapshotChrome() ?? seed;
   }
 }
 

@@ -12,7 +12,12 @@ import type { ReactNode } from 'react';
  * that is not a simple site-internal path stays plain text, so there is no
  * HTML-injection risk from admin-entered content.
  */
-const INTERNAL_LINK = /\[([^\]\n]+)\]\((\/[a-z0-9\-_/]*[a-z0-9\-_])\)/gi;
+// Route A (2026-12-21 preview): the path charset includes the dot so
+// site-internal printable links (/printables/<file>.pdf) render as
+// links when media rewriting makes them relative. The charset stays
+// closed (no quotes, spaces, or protocol-relative URLs), so the
+// no-injection property above is unchanged.
+const INTERNAL_LINK = /\[([^\]\n]+)\]\((\/[a-z0-9\-_/.]*[a-z0-9\-_])\)/gi;
 const BOLD = /\*\*([^*\n]+)\*\*/g;
 
 /**

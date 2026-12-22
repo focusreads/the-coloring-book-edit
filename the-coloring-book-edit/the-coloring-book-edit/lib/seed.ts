@@ -8,8 +8,8 @@ export const DISCLOSURE = 'As an Amazon Associate I earn from qualifying purchas
 // original artwork, verified HTTP 200 image/webp. Book/article/review pages
 // use their own cover/hero; these are only the site-wide and collection
 // defaults so homepage, category and /capybara shares show a picture.
-export const DEFAULT_OG_IMAGE = 'https://ydqbdukxwgohotrbwqyo.supabase.co/storage/v1/object/public/site-media/article-what-makes-a-good-floral-coloring-book.webp';
-export const CAPYBARA_OG_IMAGE = 'https://ydqbdukxwgohotrbwqyo.supabase.co/storage/v1/object/public/site-media/product-capybara-backpack-24pcs-school-set.webp';
+export const DEFAULT_OG_IMAGE = '/media/article-what-makes-a-good-floral-coloring-book.webp';
+export const CAPYBARA_OG_IMAGE = '/media/product-capybara-backpack-24pcs-school-set.webp';
 
 export const categories: Category[] = [
   ['Adult Coloring Books', 'adult-coloring-books', 'The best adult coloring books for stress relief and relaxation — detailed, calming designs made for grown-up coloring time.'],
