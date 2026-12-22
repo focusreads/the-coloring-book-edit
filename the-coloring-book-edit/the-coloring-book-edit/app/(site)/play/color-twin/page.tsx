@@ -19,7 +19,7 @@ import { clampDescription } from '@/lib/seo';
 // this page never renders blank.
 export const revalidate = 300;
 
-const OG_IMAGE = 'https://ydqbdukxwgohotrbwqyo.supabase.co/storage/v1/object/public/site-media/play-og.png'; // Supabase Storage (site rule: storage holds images)
+const OG_IMAGE = '/play-og.png'; // repo-static (Route A, 2026-12-21 preview; metadataBase makes it absolute)
 
 const TITLE = 'Color Twin — Side-by-Side Coloring Pages to Print & Color Online';
 const DESCRIPTION = 'Color Twin puts two copies of one coloring page on a single US Letter sheet: a black-and-white panel to keep, and a twin panel to color online or with one-tap Generate colors. Download your finished sheet as a print-ready JPG, or print a blank sheet to color by hand. Free, no sign-up.';

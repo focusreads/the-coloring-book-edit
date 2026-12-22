@@ -4,6 +4,46 @@ import {
   ParentLinkKind, STARTER_GAME_CATEGORIES, STARTER_GAME_PAGES, STARTER_PARENT_LINKS,
 } from './game';
 import { parseRevealStartCounts } from './reveal';
+// Route A survival layer (2026-12-21 preview): public game artwork
+// renders from repo-static /media/game/... when staged, and a failed
+// game-table read serves the bundled snapshot (all published
+// designs) before the 45-page starter set. Admin game data
+// (fetchAdminGame) never uses the snapshot or the rewrite. The
+// helpers load lazily with the bundle (server-only), which also
+// keeps this module compilable by the plain-tsc test build.
+type GameBundle = {
+  snapshot: any; mediaIndex: any;
+  rewriteMediaUrl: (url: string, index: any) => string;
+  snapshotGame: (snap: any) => any;
+};
+let gameBundle: GameBundle | null = null;
+let gameBundleTried = false;
+async function loadGameBundle(): Promise<GameBundle | null> {
+  if (typeof window !== 'undefined') return null;
+  if (gameBundleTried) return gameBundle;
+  gameBundleTried = true;
+  try {
+    const [snap, idx, rwMod, snapMod] = await Promise.all([
+      import('../snapshot/public-snapshot.json'),
+      import('../snapshot/media-index.json'),
+      import('../media-rewrite.mjs'),
+      import('../snapshot/snapshot.mjs'),
+    ]);
+    gameBundle = {
+      snapshot: (snap as any).default ?? snap,
+      mediaIndex: (idx as any).default ?? idx,
+      rewriteMediaUrl: (rwMod as any).rewriteMediaUrl,
+      snapshotGame: (snapMod as any).snapshotGame,
+    };
+  } catch {
+    gameBundle = null;
+  }
+  return gameBundle;
+}
+const rwGame = (bundle: GameBundle | null, url: string): string =>
+  (bundle ? bundle.rewriteMediaUrl(url, bundle.mediaIndex) : url);
+const rewriteGamePages = (bundle: GameBundle | null, pages: GamePage[]): GamePage[] =>
+  pages.map((p) => ({ ...p, svgUrl: rwGame(bundle, p.svgUrl), thumbUrl: rwGame(bundle, p.thumbUrl) }));
 
 /**
  * Coloring game data layer (Admin panel build, 2026-12-18).
@@ -84,8 +124,9 @@ export interface GameContent {
   categories: GameCategory[];
   parentLinks: GameParentLink[];
   settings: GameSettings;
-  /** 'supabase' = live tables answered; 'starter' = bundled fallback. */
-  source: 'supabase' | 'starter';
+  /** 'supabase' = live tables answered; 'snapshot' = Route A bundled
+   *  snapshot during an outage; 'starter' = bundled starter fallback. */
+  source: 'supabase' | 'snapshot' | 'starter';
   /** True when the database could not be read (down / SQL not run). */
   degraded: boolean;
 }
@@ -115,8 +156,22 @@ async function timed<T>(run: () => PromiseLike<T>, ms = 8000): Promise<T> {
  * same payload can serve Admin previews. Never throws.
  */
 export async function fetchGameContent(): Promise<GameContent> {
+  const bundle = await loadGameBundle();
+  const snapshotContent = (): GameContent | null => {
+    if (!bundle) return null;
+    const game = bundle.snapshotGame(bundle.snapshot);
+    if (!game.pages.length) return null;
+    return {
+      pages: rewriteGamePages(bundle, game.pages.map(mapGamePage)),
+      categories: game.categories.map(mapGameCategory),
+      parentLinks: game.parentLinks.map(mapGameParentLink),
+      settings: parseGameSettings(game.settingsValue),
+      source: 'snapshot',
+      degraded: true,
+    };
+  };
   const sb = getSupabase();
-  if (!sb) return starterGameContent();
+  if (!sb) return snapshotContent() ?? starterGameContent();
   try {
     const [pages, cats, links, settingsRow] = await Promise.all([
       timed(() => sb.from('game_pages').select(GAME_PAGE_COLUMNS).order('sort_order')),
@@ -126,7 +181,7 @@ export async function fetchGameContent(): Promise<GameContent> {
     ]);
     if (pages.error || cats.error || links.error) throw new Error(pages.error?.message || cats.error?.message || links.error?.message);
     const content: GameContent = {
-      pages: ((pages.data || []) as Row[]).map(mapGamePage),
+      pages: rewriteGamePages(bundle, ((pages.data || []) as Row[]).map(mapGamePage)),
       categories: ((cats.data || []) as Row[]).map(mapGameCategory),
       parentLinks: ((links.data || []) as Row[]).map(mapGameParentLink),
       settings: parseGameSettings((settingsRow.data as Row | null)?.value),
@@ -146,7 +201,9 @@ export async function fetchGameContent(): Promise<GameContent> {
     return content;
   } catch {
     if (lastGoodGame) return { ...lastGoodGame, degraded: true };
-    return { ...starterGameContent(), degraded: true };
+    // Route A: the bundled snapshot (every published design) serves
+    // before the 45-page starter set during a Supabase outage.
+    return snapshotContent() ?? { ...starterGameContent(), degraded: true };
   }
 }
 

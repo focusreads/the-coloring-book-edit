@@ -1,4 +1,10 @@
 import { getSupabase } from '@/lib/supabase';
+// Route A (2026-12-21 preview): staged artwork answers from the
+// bundled media index with a redirect to its repo-static file,
+// before any database read — old /api/img references (cached HTML,
+// stored values) keep working during a Supabase restriction window.
+import mediaIndex from '@/lib/snapshot/media-index.json';
+import { resolveProxyPath } from '@/lib/media-rewrite.mjs';
 
 /**
  * Artwork proxy (perf fix 2026-12-12).
@@ -295,6 +301,8 @@ async function serveSettingImage(value: string, origin: string, imgKey: string):
 }
 
 export async function GET(req: Request, { params }: { params: { path: string[] } }) {
+  const staticPath = resolveProxyPath(params.path || [], mediaIndex);
+  if (staticPath) return Response.redirect(new URL(staticPath, new URL(req.url).origin), 302);
   const sb = getSupabase();
   if (!sb) return dbError();
   const [kind, a, b] = params.path || [];

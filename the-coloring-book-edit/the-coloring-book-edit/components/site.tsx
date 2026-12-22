@@ -227,7 +227,7 @@ export function CardImage({ src, alt, width, height, sizes, eager }: {
     );
   }
   const onError = () => setRetriedSrc(src);
-  if (src.startsWith('/api/img/') || src.startsWith('/images/')) {
+  if (src.startsWith('/api/img/') || src.startsWith('/images/') || src.startsWith('/media/')) {
     return <Image src={src} alt={alt} width={width} height={height} sizes={sizes} style={style} onError={onError}
       {...(eager ? { loading: 'eager' as const } : {})} />;
   }

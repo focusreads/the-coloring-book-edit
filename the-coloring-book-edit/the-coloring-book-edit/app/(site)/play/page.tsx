@@ -15,7 +15,7 @@ import { clampDescription, clampTitle } from '@/lib/seo';
 // starter set serves instead — this page never renders blank.
 export const revalidate = 300;
 
-const OG_IMAGE = 'https://ydqbdukxwgohotrbwqyo.supabase.co/storage/v1/object/public/site-media/play-og.png'; // Supabase Storage (site rule: storage holds images)
+const OG_IMAGE = '/play-og.png'; // repo-static (Route A, 2026-12-21 preview; metadataBase makes it absolute)
 
 async function gameData() {
   try {
